@@ -128,6 +128,7 @@ interface ModalMoKhoaLuongProps {
   isOpen: boolean;
   selectedMonth: number;
   selectedYear: number;
+  targetLabel?: string;
   unlockReason: string;
   isSubmitting: boolean;
   onChangeReason: (reason: string) => void;
@@ -139,6 +140,7 @@ export const ModalMoKhoaLuong: React.FC<ModalMoKhoaLuongProps> = ({
   isOpen,
   selectedMonth,
   selectedYear,
+  targetLabel,
   unlockReason,
   isSubmitting,
   onChangeReason,
@@ -155,11 +157,13 @@ export const ModalMoKhoaLuong: React.FC<ModalMoKhoaLuongProps> = ({
             <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
               <Unlock className="w-6 h-6" />
             </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Mở Khóa Sổ Bảng Lương</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              {targetLabel ? 'Mở Khóa Phiếu Lương Cá Nhân' : 'Mở Khóa Sổ Bảng Lương'}
+            </h3>
             <p className="text-xs text-slate-500">
-              Bạn đang yêu cầu mở khóa sổ bảng lương{' '}
+              Bạn đang yêu cầu mở khóa{' '}
               <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                Tháng {selectedMonth}/{selectedYear}
+                {targetLabel || `bảng lương Tháng ${selectedMonth}/${selectedYear}`}
               </strong>
               . Hành động này sẽ được ghi nhận vào nhật ký kiểm toán hệ thống.
             </p>

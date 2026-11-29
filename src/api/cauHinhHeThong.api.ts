@@ -50,4 +50,12 @@ export const systemConfigApi = {
     const res = await apiClient.put<any>('/he-thong/cau-hinh', { danh_sach_cau_hinh });
     return res.data?.data || res.data;
   },
+
+  /**
+   * 4. [Admin] Xem toàn bộ giá trị thật của API Key AI khi bấm Hiện Key
+   */
+  async revealAiKeys(): Promise<Record<string, string>> {
+    const res = await apiClient.get<any>('/he-thong/cau-hinh/hien-key-ai');
+    return res.data?.data || res.data || {};
+  },
 };

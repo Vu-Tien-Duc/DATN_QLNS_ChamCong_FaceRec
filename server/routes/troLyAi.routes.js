@@ -6,6 +6,7 @@ const path = require('path');
 const router = express.Router();
 const {
   chat,
+  chatStream,
   getModes,
   getProviders,
   getDocuments,
@@ -105,6 +106,7 @@ router.get('/nha-cung-cap', verifyToken, getProviders);
 
 // Endpoint trò chuyện AI (JSON hoặc multipart/form-data đính kèm ảnh/PDF/Word)
 router.post('/tro-chuyen', verifyToken, aiChatRateLimit, handleOptionalChatUpload, chat);
+router.post('/tro-chuyen-stream', verifyToken, aiChatRateLimit, handleOptionalChatUpload, chatStream);
 
 // Các endpoint quản lý Kho tài liệu RAG
 router.get('/tai-lieu', verifyToken, getDocuments);

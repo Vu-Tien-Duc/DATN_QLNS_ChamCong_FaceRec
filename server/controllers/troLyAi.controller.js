@@ -2,6 +2,7 @@
 const {
   isAiAdminUser,
   processAiChat,
+  processAiChatStream,
   getAvailableModes,
   getAvailableProviders,
   getRagDocumentList,
@@ -10,6 +11,22 @@ const {
   removeRagDocument,
 } = require('../services/ai/troLyAi.service');
 
+const formatChatControllerError = (error, user) => {
+  const status = error.statusCode || error.status || 500;
+  const isAdmin = isAiAdminUser(user);
+  return {
+    status,
+    body: {
+      success: false,
+      message:
+        status >= 500 && !isAdmin
+          ? 'Có lỗi xảy ra khi xử lý phản hồi từ Trợ lý AI. Vui lòng thử lại sau.'
+          : error.message || 'Có lỗi xảy ra khi xử lý phản hồi từ Trợ lý AI.',
+      ...(isAdmin ? { error: error.message } : {}),
+    },
+  };
+};
+
 // POST /api/tro-ly-ai/tro-chuyen - Trò chuyện AI (hỗ trợ JSON và ảnh / PDF / Word đính kèm)
 const chat = async (req, res) => {
   try {
@@ -17,16 +34,80 @@ const chat = async (req, res) => {
     return res.status(200).json({ success: true, data: responseData });
   } catch (error) {
     console.error('[AI Controller] Lỗi khi xử lý chat:', error);
-    const status = error.statusCode || error.status || 500;
-    const isAdmin = isAiAdminUser(req.user);
-    return res.status(status).json({
-      success: false,
-      message:
-        status >= 500 && !isAdmin
-          ? 'Có lỗi xảy ra khi xử lý phản hồi từ Trợ lý AI. Vui lòng thử lại sau.'
-          : error.message || 'Có lỗi xảy ra khi xử lý phản hồi từ Trợ lý AI.',
-      ...(isAdmin ? { error: error.message } : {}),
+    const { status, body } = formatChatControllerError(error, req.user);
+    return res.status(status).json(body);
+  }
+};
+
+// POST /api/tro-ly-ai/tro-chuyen-stream - Trò chuyện AI dạng SSE Streaming
+const chatStream = async (req, res) => {
+  const abortController = new AbortController();
+  let headersSent = false;
+  let keepaliveTimer = null;
+
+  const ensureStreamHeaders = () => {
+    if (headersSent || res.headersSent) return;
+    headersSent = true;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+  };
+
+  const writeSseEvent = (event, payload) => {
+    if (res.writableEnded || abortController.signal.aborted) return;
+    ensureStreamHeaders();
+    res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  res.on('close', () => {
+    if (!res.writableEnded && !res.writableFinished) {
+      abortController.abort();
+    }
+  });
+
+  try {
+    const responseData = await processAiChatStream({
+      body: req.body,
+      file: req.file || null,
+      user: req.user,
+      signal: abortController.signal,
+      onReady: () => {
+        if (res.writableEnded || abortController.signal.aborted) return;
+        ensureStreamHeaders();
+        res.write(': stream-open\n\n');
+        keepaliveTimer = setInterval(() => {
+          if (!res.writableEnded && !abortController.signal.aborted) {
+            res.write(': keepalive\n\n');
+          }
+        }, 10000);
+      },
+      onChunk: (delta) => writeSseEvent('chunk', { delta }),
     });
+    if (!abortController.signal.aborted && !res.writableEnded) {
+      writeSseEvent('done', { success: true, data: responseData });
+      res.end();
+    }
+  } catch (error) {
+    if (abortController.signal.aborted) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
+    console.error('[AI Controller] Lỗi khi xử lý chat stream:', error);
+    const { status, body } = formatChatControllerError(error, req.user);
+    if (!headersSent && !res.headersSent) {
+      return res.status(status).json(body);
+    }
+    writeSseEvent('error', body);
+    if (!res.writableEnded) res.end();
+  } finally {
+    if (keepaliveTimer) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
   }
 };
 
@@ -113,6 +194,7 @@ const removeDocument = async (req, res) => {
 
 module.exports = {
   chat,
+  chatStream,
   getModes,
   getProviders,
   getDocuments,

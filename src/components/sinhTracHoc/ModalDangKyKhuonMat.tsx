@@ -277,7 +277,6 @@ export const FaceRegistrationModal: React.FC<FaceRegistrationModalProps> = ({
   const isCapturingRef = useRef<boolean>(false);
   const isStepTransitioningRef = useRef<boolean>(false);
 
-  const [isStepTransitioning, setIsStepTransitioning] = useState<boolean>(false);
   const [stepSuccessFlash, setStepSuccessFlash] = useState<string | null>(null);
   const noFaceFramesRef = useRef<number>(0);
 
@@ -492,7 +491,6 @@ export const FaceRegistrationModal: React.FC<FaceRegistrationModalProps> = ({
       smoothProgressRef.current = 0;
       noFaceFramesRef.current = 0;
       lastCaptureTimeRef.current = Date.now();
-      setIsStepTransitioning(false);
       isStepTransitioningRef.current = false;
       setStepSuccessFlash(null);
       setErrorMsg('');
@@ -1336,14 +1334,12 @@ export const FaceRegistrationModal: React.FC<FaceRegistrationModalProps> = ({
         setCapturedImages(nextImages);
 
         setStepSuccessFlash(ANGLES_CONFIG[currentStepIndex].label);
-        setIsStepTransitioning(true);
         isStepTransitioningRef.current = true;
 
         const allFinished = ANGLES_CONFIG.every((a) => Boolean(nextImages[a.key]?.previewUrl));
 
         setTimeout(() => {
           setStepSuccessFlash(null);
-          setIsStepTransitioning(false);
           isStepTransitioningRef.current = false;
           isCapturingRef.current = false;
           lastCaptureTimeRef.current = Date.now();

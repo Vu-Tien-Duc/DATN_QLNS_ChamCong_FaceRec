@@ -1213,6 +1213,23 @@ export const FaceAttendanceScannerModal: React.FC<FaceAttendanceScannerModalProp
                 </div>
               )}
 
+              {!cameraLoading && !isCameraActive && errorMsg && (
+                <div className="flex flex-col items-center justify-center gap-3 text-center px-6">
+                  <AlertCircle className="w-9 h-9 text-rose-400" />
+                  <p className="text-xs font-semibold text-rose-200 max-w-xs leading-relaxed">
+                    {errorMsg}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={startCamera}
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Thử mở lại Camera</span>
+                  </button>
+                </div>
+              )}
+
               {submitting && (
                 <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center gap-3 text-white z-20 px-4 text-center">
                   <Loader2 className="w-10 h-10 animate-spin text-cyan-400" />

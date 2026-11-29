@@ -13,7 +13,12 @@ const { sequelize } = require('../config/db');
 const models = require('../models');
 const { errorHandler } = require('../middlewares/xuLyLoi.middleware');
 const nhaCungCapAi = require('../services/ai/nhaCungCapAi.service');
-const { getLecturerContextData } = require('../services/ai/nguCanhAi.service');
+const {
+  getLecturerContextData,
+  buildAIContext,
+  getSmartMockReply,
+  detectAutoAiMode,
+} = require('../services/ai/nguCanhAi.service');
 const { searchRelevantChunks } = require('../services/ai/khoTriThucRag.service');
 const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
 const { getAuditLogs } = require('../services/heThong/nhatKyKiemToan.service');
@@ -59,7 +64,7 @@ const createTestApp = () => {
   });
   app.use('/api/tro-ly-ai', require('../routes/troLyAi.routes'));
   app.use('/api/nhat-ky-kiem-toan', require('../routes/nhatKyKiemToan.routes'));
-  app.use('/api/he-thong/cau-hinh', require('../routes/cauHinhHeThong.routes'));
+  app.use('/api/he-thong', require('../routes/cauHinhHeThong.routes'));
   app.use('/api/thong-bao', require('../routes/thongBao.routes'));
   app.use('/api/cham-cong', require('../routes/chamCong.routes'));
   app.use(errorHandler);
@@ -139,11 +144,12 @@ describe('Luồng 9 - Trợ lý AI, RAG & Gateway', () => {
     assert.throws(() => nhaCungCapAi.sanitizeModelName('gemini-2.5-flash/../../secret'), /không hợp lệ/);
     assert.equal(nhaCungCapAi.sanitizeModelName('gemini-2.5-flash'), 'gemini-2.5-flash');
 
-    // 2. Danh sách model Gemini hợp lệ (không chứa gemini-3.5-flash-lite / gemini-3.8-flash)
+    // 2. Danh sách model Gemini hợp lệ (ưu tiên model 3.x đang mở cho key mới và vẫn giữ 2.5 fallback)
     const chain = nhaCungCapAi.getGeminiChatModelChain();
-    assert.equal(chain.includes('gemini-3.5-flash-lite'), false);
-    assert.equal(chain.includes('gemini-3.8-flash'), false);
+    assert.equal(chain[0], 'gemini-3.5-flash-lite');
+    assert.equal(chain.includes('gemini-3.6-flash'), true);
     assert.equal(chain.includes('gemini-2.5-flash'), true);
+    assert.equal(chain.includes('gemini-3.8-flash'), false);
 
     // 3. Failover Gemini -> Groq không truyền chéo model gemini-2.5-flash sang Groq và xử lý HTML 502 không vỡ SyntaxError
     const origGem = process.env.GEMINI_API_KEY;
@@ -196,6 +202,88 @@ describe('Luồng 9 - Trợ lý AI, RAG & Gateway', () => {
     assert.equal(failoverRes.provider, 'groq');
     assert.equal(failoverRes.model, 'llama-3.3-70b-versatile');
     assert.deepEqual(calledModels, ['llama-3.3-70b-versatile']);
+
+    // 3b. Khi Google báo model 2.5 cũ ngừng cho key mới và gợi ý models/gemini-3.5-flash-lite -> tự thử thành công ngay
+    stub(global, 'fetch', async (url) => {
+      const targetUrl = String(url);
+      if (targetUrl.includes('models/gemini-2.5-flash:generateContent')) {
+        return {
+          ok: false,
+          status: 404,
+          statusText: 'Not Found',
+          text: async () =>
+            JSON.stringify({
+              error: {
+                message:
+                  'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements.',
+              },
+            }),
+        };
+      }
+      if (targetUrl.includes('models/gemini-3.5-flash-lite:generateContent')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              candidates: [{ content: { parts: [{ text: 'Phản hồi trực tiếp từ Gemini 3.5 Flash-Lite' }] } }],
+              usageMetadata: { totalTokenCount: 28 },
+            }),
+        };
+      }
+      throw new Error(`Unexpected URL ${targetUrl}`);
+    });
+
+    const geminiAutoRes = await nhaCungCapAi.generateAIResponse({
+      prompt: 'Cho tôi 1 đề về toán',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+    });
+    assert.equal(geminiAutoRes.provider, 'gemini');
+    assert.equal(geminiAutoRes.model, 'gemini-3.5-flash-lite');
+
+    // 3c. Ở lượt kế tiếp, model 2.5 vừa lỗi 404 bị bỏ qua ngay và SSE stream trả từng cụm từ từ gemini-3.5-flash-lite
+    const streamedUrls = [];
+    const encoder = new TextEncoder();
+    stub(global, 'fetch', async (url) => {
+      const targetUrl = String(url);
+      streamedUrls.push(targetUrl);
+      if (!targetUrl.includes('models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse')) {
+        throw new Error(`Expected direct call to gemini-3.5-flash-lite stream, got ${targetUrl}`);
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"Xin chào "}]}}]}\n\n'
+            )
+          );
+          controller.enqueue(
+            encoder.encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"Thầy/Cô!"}]}}],"usageMetadata":{"totalTokenCount":12}}\n\n'
+            )
+          );
+          controller.close();
+        },
+      });
+      return {
+        ok: true,
+        status: 200,
+        body: stream,
+      };
+    });
+
+    const receivedChunks = [];
+    const streamRes = await nhaCungCapAi.generateAIResponseStream({
+      prompt: 'Chào stream',
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      onChunk: (delta) => receivedChunks.push(delta),
+    });
+    assert.equal(streamedUrls.length, 1);
+    assert.deepEqual(receivedChunks, ['Xin chào ', 'Thầy/Cô!']);
+    assert.equal(streamRes.text, 'Xin chào Thầy/Cô!');
+    assert.equal(streamRes.model, 'gemini-3.5-flash-lite');
 
     // 4. Route POST /api/tro-ly-ai/tro-chuyen với key tiếng Việt, chặn path injection & ẩn fallbackErrors với user thường
     stub(models.CauHinhHeThong, 'findAll', async () => []);
@@ -289,6 +377,154 @@ describe('Luồng 9 - Trợ lý AI, RAG & Gateway', () => {
     const chunks = await searchRelevantChunks({ query: 'đi muộn', userId: USER_GV });
     assert.equal(authCalled, false);
     assert.equal(chunks.length, 1);
+  });
+
+  it('nguCanhAi tra cứu đúng phép của nhân sự được nhắc tên theo RBAC và không nhầm với phép của Admin', async () => {
+    const USER_TARGET = '44444444-4444-4444-8444-444444444444';
+    stub(models.NguoiDung, 'findByPk', async (id) => {
+      if (id === USER_ADMIN) {
+        return {
+          id: USER_ADMIN,
+          ho_ten: 'Quản trị viên Hệ thống',
+          ma_can_bo: 'ADMIN01',
+          vai_tro_chinh: 'admin',
+          don_vi_chinh_id: DEPT_1,
+          don_vi_chinh: { id: DEPT_1, ten_phong_ban: 'Phòng Hành chính' },
+          ho_so: { han_muc_phep_nam: 12 },
+          danh_sach_vai_tro: [{ ma_vai_tro: 'admin', don_vi_id: DEPT_1, duoc_uy_quyen: false }],
+        };
+      }
+      if (id === USER_TARGET) {
+        return {
+          id: USER_TARGET,
+          ho_ten: 'Vũ Tiến Đức',
+          ma_can_bo: 'GV009',
+          vai_tro_chinh: 'giang_vien',
+          don_vi_chinh_id: DEPT_1,
+          don_vi_chinh: { id: DEPT_1, ten_phong_ban: 'Khoa CNTT' },
+          ho_so: { han_muc_phep_nam: 12 },
+          danh_sach_vai_tro: [{ ma_vai_tro: 'giang_vien', don_vi_id: DEPT_1, duoc_uy_quyen: false }],
+        };
+      }
+      return {
+        id: USER_GV,
+        ho_ten: 'Nguyễn Văn A',
+        ma_can_bo: 'GV001',
+        vai_tro_chinh: 'giang_vien',
+        don_vi_chinh_id: DEPT_1,
+        don_vi_chinh: { id: DEPT_1, ten_phong_ban: 'Khoa CNTT' },
+        ho_so: { han_muc_phep_nam: 12 },
+        danh_sach_vai_tro: [{ ma_vai_tro: 'giang_vien', don_vi_id: DEPT_1, duoc_uy_quyen: false }],
+      };
+    });
+    stub(models.NguoiDung, 'findAll', async () => [
+      { id: USER_ADMIN, ho_ten: 'Quản trị viên Hệ thống', ma_can_bo: 'ADMIN01', don_vi_chinh_id: DEPT_1 },
+      { id: USER_TARGET, ho_ten: 'Vũ Tiến Đức', ma_can_bo: 'GV009', don_vi_chinh_id: DEPT_1 },
+      { id: USER_GV, ho_ten: 'Nguyễn Văn A', ma_can_bo: 'GV001', don_vi_chinh_id: DEPT_1 },
+    ]);
+    stub(models.NgayNghiLe, 'findOne', async () => null);
+    stub(models.NgayNghiLe, 'findAll', async () => []);
+    stub(models.LichTrinh, 'findAll', async () => []);
+    stub(models.NgoaiLeLichTrinh, 'findAll', async () => []);
+    stub(models.DonNghiPhep, 'findAll', async (query) => {
+      if (query?.where?.nguoi_dung_id === USER_TARGET) {
+        return [{ id: 'don-1', loai_don: 'nghi_phep', trang_thai: 'approved', so_ngay: 2, ngay_bat_dau: '2026-11-10', ngay_ket_thuc: '2026-11-11' }];
+      }
+      return [];
+    });
+    stub(models.NhatKyChamCong, 'findAll', async () => []);
+
+    // 1. Admin hỏi phép của Vũ Tiến Đức -> trả về đúng số phép còn lại 10/12 của Vũ Tiến Đức
+    const adminCtx = await buildAIContext({
+      userId: USER_ADMIN,
+      prompt: 'số ngày nghỉ phép còn lại của Vũ Tiến đức',
+      mode: 'hr_work',
+    });
+    assert.equal(adminCtx.mockContext.targetStaff?.user?.ho_ten, 'Vũ Tiến Đức');
+    const adminReply = getSmartMockReply({
+      prompt: 'số ngày nghỉ phép còn lại của Vũ Tiến đức',
+      mockContext: adminCtx.mockContext,
+      mode: 'hr_work',
+    });
+    assert.ok(adminReply.includes('Vũ Tiến Đức'));
+    assert.ok(adminReply.includes('10 ngày'));
+
+    // 2. Giảng viên thường hỏi phép của đồng nghiệp khác -> từ chối theo RBAC
+    const gvCtx = await buildAIContext({
+      userId: USER_GV,
+      prompt: 'số ngày nghỉ phép còn lại của Vũ Tiến đức',
+      mode: 'hr_work',
+    });
+    assert.equal(gvCtx.mockContext.forbiddenTargetName, 'Vũ Tiến Đức');
+    const gvReply = getSmartMockReply({
+      prompt: 'số ngày nghỉ phép còn lại của Vũ Tiến đức',
+      mockContext: gvCtx.mockContext,
+      mode: 'hr_work',
+    });
+    assert.ok(gvReply.includes('không có quyền'));
+
+    // 3. Câu hỏi mở đầu "cho tôi..." không bị hiểu nhầm là tra cứu nhân sự không tồn tại
+    const generalCtx = await buildAIContext({
+      userId: USER_ADMIN,
+      prompt: 'cho tôi 1 đề về toán',
+      mode: 'hr_work',
+    });
+    assert.equal(generalCtx.mockContext.notFoundTargetQuery, null);
+  });
+
+  it('Tự động phân tích câu hỏi để chọn đúng Mode & Provider phù hợp không cần chọn tay', () => {
+    // Mode detection
+    assert.equal(
+      detectAutoAiMode({
+        prompt: 'Đặt 5 điểm bất kỳ trong hình vuông cạnh 2. Chứng minh có hai điểm cách nhau không quá √2.',
+      }),
+      'general'
+    );
+    assert.equal(
+      detectAutoAiMode({ prompt: 'số ngày nghỉ phép còn lại của Vũ Tiến đức' }),
+      'hr_work'
+    );
+    assert.equal(
+      detectAutoAiMode({ prompt: 'Soạn đề cương chi tiết học phần Lập trình Web thang Bloom' }),
+      'research'
+    );
+    assert.equal(
+      detectAutoAiMode({ prompt: 'Thiết kế bảng hỏi khảo sát Likert 5 mức độ' }),
+      'survey'
+    );
+    assert.equal(
+      detectAutoAiMode({ prompt: 'Đọc giúp tôi', hasImageAttachment: true }),
+      'rag_doc'
+    );
+
+    // Provider selection
+    const origGem = process.env.GEMINI_API_KEY;
+    const origGroq = process.env.GROQ_API_KEY;
+    const origDeep = process.env.DEEPSEEK_API_KEY;
+    process.env.GEMINI_API_KEY = 'fake-gem';
+    process.env.GROQ_API_KEY = 'fake-groq';
+    process.env.DEEPSEEK_API_KEY = 'fake-deep';
+    restores.push(() => {
+      if (origGem === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = origGem;
+      if (origGroq === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = origGroq;
+      if (origDeep === undefined) delete process.env.DEEPSEEK_API_KEY;
+      else process.env.DEEPSEEK_API_KEY = origDeep;
+    });
+
+    const mathOrder = nhaCungCapAi.resolveAutoProviderOrder({
+      prompt: 'Đặt 5 điểm bất kỳ trong hình vuông cạnh 2. Chứng minh có hai điểm cách nhau không quá √2.',
+      mode: 'general',
+    });
+    assert.deepEqual(mathOrder, ['deepseek', 'gemini', 'groq']);
+
+    const imgOrder = nhaCungCapAi.resolveAutoProviderOrder({
+      prompt: 'Đọc ảnh này',
+      mode: 'rag_doc',
+      hasMultimodalAttachments: true,
+    });
+    assert.deepEqual(imgOrder, ['gemini']);
   });
 });
 
@@ -564,6 +800,23 @@ describe('Luồng 9 - Cấu hình hệ thống & Geofence', () => {
     assert.equal('vi_do' in gpsRes.body.data, true);
     assert.equal('kinh_do' in gpsRes.body.data, true);
     assert.equal('ban_kinh_met' in gpsRes.body.data, true);
+
+    // 7. GET /api/he-thong/cau-hinh/hien-key-ai chỉ cho phép Admin lấy key thật và có ghi audit log
+    const revealRes = await dispatchExpress(app, {
+      url: '/api/he-thong/cau-hinh/hien-key-ai',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(revealRes.status, 200);
+    assert.equal(revealRes.body.data.GEMINI_API_KEY, 'AIzaSyNewRealKey5678');
+    assert.ok(auditCreated.some((a) => a.hanh_dong === 'REVEAL_AI_API_KEYS'));
+
+    stubAuthUser('giang_vien', USER_GV);
+    const gvToken = signUser('giang_vien', USER_GV);
+    const forbiddenRevealRes = await dispatchExpress(app, {
+      url: '/api/he-thong/cau-hinh/hien-key-ai',
+      headers: { Authorization: `Bearer ${gvToken}` },
+    });
+    assert.equal(forbiddenRevealRes.status, 403);
   });
 });
 

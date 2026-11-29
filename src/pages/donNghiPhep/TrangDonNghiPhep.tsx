@@ -263,9 +263,6 @@ export const LeaveRequests: React.FC = () => {
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Tracking broken avatars
-  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
-
   // Filter States
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [searchKeyword, setSearchKeyword] = useState<string>('');

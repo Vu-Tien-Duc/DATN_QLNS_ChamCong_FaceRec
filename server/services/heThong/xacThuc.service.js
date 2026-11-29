@@ -350,8 +350,6 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
     throw new ServiceError('Tài khoản hoặc mật khẩu không chính xác.', 401);
   }
 
-  await clearUserLoginFailures(user.id);
-
   const isUserActive = user.kich_hoat !== false && user.trang_thai_lam_viec !== 'da_nghi_viec';
   if (!isUserActive) {
     throw new ServiceError('Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ phòng Tổ chức Cán bộ.', 403);
@@ -363,19 +361,25 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
   const expiresDays = parseInt(process.env.REFRESH_TOKEN_EXPIRES_DAYS || '7', 10);
   const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000);
 
-  await MaLamMoi.create({
-    chuoi_token: hashToken(refreshTokenString),
-    ma_nhom_token: tokenFamily,
-    nguoi_dung_id: user.id,
-    dia_chi_ip: ipAddress || null,
-    thiet_bi: userAgent || null,
-    het_han_luc: expiresAt,
-  });
-
-  await NguoiDung.update(
-    { lan_dang_nhap_cuoi: new Date() },
-    { where: { id: user.id } }
-  );
+  const [, , , faceTemplate] = await Promise.all([
+    clearUserLoginFailures(user.id),
+    MaLamMoi.create({
+      chuoi_token: hashToken(refreshTokenString),
+      ma_nhom_token: tokenFamily,
+      nguoi_dung_id: user.id,
+      dia_chi_ip: ipAddress || null,
+      thiet_bi: userAgent || null,
+      het_han_luc: expiresAt,
+    }),
+    NguoiDung.update(
+      { lan_dang_nhap_cuoi: new Date() },
+      { where: { id: user.id } }
+    ),
+    MauKhuonMat.findOne({
+      where: { nguoi_dung_id: user.id, mac_dinh: true },
+      attributes: ['ngay_dang_ky', 'so_luong_mau', 'anh_dai_dien', 'mo_hinh_ai', 'so_chieu_vector', 'mac_dinh', 'trang_thai'],
+    }).catch(() => null),
+  ]);
 
   NhatKyKiemToan.create({
     nguoi_thuc_hien_id: user.id,
@@ -386,14 +390,6 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
     dia_chi_ip: ipAddress || null,
     chi_tiet: { email: user.email, role: user.vai_tro_chinh },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
-
-  let faceTemplate = null;
-  try {
-    faceTemplate = await MauKhuonMat.findOne({
-      where: { nguoi_dung_id: user.id, mac_dinh: true },
-      attributes: ['ngay_dang_ky', 'so_luong_mau', 'anh_dai_dien', 'mo_hinh_ai', 'so_chieu_vector', 'mac_dinh', 'trang_thai'],
-    });
-  } catch (_) {}
 
   return {
     token,

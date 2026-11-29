@@ -387,10 +387,6 @@ export const Schedules: React.FC = () => {
   // Shift dropdown filter state
   const [isShiftFilterOpen, setIsShiftFilterOpen] = useState<boolean>(false);
 
-  // Searchable department dropdown filter state
-  const [isDepartmentFilterOpen, setIsDepartmentFilterOpen] = useState<boolean>(false);
-  const [departmentSearchQuery, setDepartmentSearchQuery] = useState<string>('');
-
   // Searchable lecturer dropdown filter state
   const [isLecturerFilterOpen, setIsLecturerFilterOpen] = useState<boolean>(false);
   const [lecturerSearchQuery, setLecturerSearchQuery] = useState<string>('');
@@ -788,7 +784,6 @@ export const Schedules: React.FC = () => {
     setSelectedDepartmentFilter('all');
     setSelectedLecturerFilter('all');
     setIsShiftFilterOpen(false);
-    setIsDepartmentFilterOpen(false);
     setIsLecturerFilterOpen(false);
     setSearchKeyword('');
     setTablePage(1);
@@ -2480,7 +2475,6 @@ export const Schedules: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setIsShiftFilterOpen((prev) => !prev);
-                  setIsDepartmentFilterOpen(false);
                   setIsLecturerFilterOpen(false);
                 }}
                 className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none"
@@ -2591,7 +2585,6 @@ export const Schedules: React.FC = () => {
                 onClick={() => {
                   setIsLecturerFilterOpen((prev) => !prev);
                   setIsShiftFilterOpen(false);
-                  setIsDepartmentFilterOpen(false);
                   setLecturerSearchQuery('');
                 }}
                 className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none"

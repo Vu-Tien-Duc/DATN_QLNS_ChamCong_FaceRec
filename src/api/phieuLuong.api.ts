@@ -145,6 +145,7 @@ export interface GeneratePayrollPayload {
   thang: number;
   nam: number;
   don_vi_id?: string;
+  nguoi_dung_id?: string;
 }
 
 export interface LockPayrollPayload {

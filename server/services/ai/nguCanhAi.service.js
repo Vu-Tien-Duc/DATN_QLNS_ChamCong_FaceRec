@@ -14,8 +14,118 @@ const {
 } = require('../../models');
 const { resolveActiveSchedulesForUserDate } = require('../../utils/ngayLichTrinh.utils');
 const { getVietnamTime } = require('../../utils/thoiGianChamCong.utils');
-const { getActiveUserRoles } = require('../../utils/vaiTro.utils');
+const { getActiveUserRoles, hasAnyActiveRole, GLOBAL_ADMIN_ROLES, UNIT_LEADER_ROLES } = require('../../utils/vaiTro.utils');
+const { getDeanScopedUserIds } = require('../../utils/phamViTruongKhoa');
 const { getLeaveStatsByYear } = require('../donNghiPhep/tinhPhepNam.helper');
+
+const normalizeSearchText = (val = '') =>
+  String(val || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const IGNORED_POSSESSIVE_TARGETS = new Set([
+  'toi',
+  'minh',
+  'ban than',
+  'em',
+  'ban',
+  'truong',
+  'nha truong',
+  'dai hoc nguyen trai',
+  'ntu',
+  'he thong',
+  'khoa',
+  'phong ban',
+  'bo mon',
+  'tai lieu',
+  'nam nay',
+  'thang nay',
+  'hom nay',
+  'thay co',
+  'giang vien',
+  'nhan vien',
+  'can bo',
+]);
+
+// Nhận diện xem người dùng có đang hỏi thông tin nhân sự khác (kèm kiểm tra RBAC phạm vi)
+const resolveTargetPersonInPrompt = async ({ prompt, actorContext }) => {
+  if (!prompt || !actorContext?.user) return null;
+  const normPrompt = normalizeSearchText(prompt);
+  if (!normPrompt) return null;
+
+  const possessiveMatch = String(prompt).match(
+    /(?:của)\s+(?:thầy|cô|anh|chị|ông|bà|ts\.?|ths\.?|pgs\.?|gs\.?|cán bộ|giảng viên|nhân viên)?\s*([^\n?,.;!]{2,60})/i
+  );
+  const rawCandidate = possessiveMatch ? possessiveMatch[1].trim() : '';
+  const normCandidate = normalizeSearchText(rawCandidate);
+  const isHrLookupPrompt = /(nghi phep|ngay phep|so phep|han muc|lich day|lich trinh|cham cong|diem danh|di muon|ve som|ho so)/.test(
+    normPrompt
+  );
+  const startsWithIgnoredNoun = /^(toi|minh|em|ban|truong|khoa|phong|nha truong|bo mon|he thong)\b/.test(normCandidate);
+  const hasNamedClause = Boolean(
+    isHrLookupPrompt && normCandidate && !startsWithIgnoredNoun && !IGNORED_POSSESSIVE_TARGETS.has(normCandidate)
+  );
+
+  let users = [];
+  try {
+    users = await NguoiDung.findAll({
+      where: { kich_hoat: true },
+      attributes: ['id', 'ho_ten', 'ma_can_bo', 'don_vi_chinh_id'],
+      raw: true,
+    });
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(users) || users.length === 0) return null;
+
+  const promptTokens = new Set(normPrompt.split(' ').filter(Boolean));
+  let matched = users.find((u) => {
+    const code = normalizeSearchText(u.ma_can_bo);
+    return code && code.length >= 3 && promptTokens.has(code);
+  });
+
+  if (!matched) {
+    const byName = users
+      .filter((u) => {
+        const nameNorm = normalizeSearchText(u.ho_ten);
+        return nameNorm && nameNorm.split(' ').length >= 2 && (` ${normPrompt} `.includes(` ${nameNorm} `) || (normCandidate && nameNorm === normCandidate));
+      })
+      .sort((a, b) => normalizeSearchText(b.ho_ten).length - normalizeSearchText(a.ho_ten).length);
+    matched = byName[0] || null;
+  }
+
+  if (!matched) {
+    return hasNamedClause ? { notFoundTargetQuery: rawCandidate } : null;
+  }
+
+  if (String(matched.id) === String(actorContext.user.id)) {
+    return null;
+  }
+
+  const actorForRbac = {
+    id: actorContext.user.id,
+    vai_tro_chinh: actorContext.user.vai_tro,
+    don_vi_chinh_id: actorContext.user.don_vi_chinh_id || null,
+    danh_sach_vai_tro: actorContext.user.danh_sach_vai_tro || [],
+  };
+  const canViewAll = hasAnyActiveRole(actorForRbac, [...GLOBAL_ADMIN_ROLES, 'dao_tao']);
+  let allowed = canViewAll;
+  if (!allowed && hasAnyActiveRole(actorForRbac, UNIT_LEADER_ROLES)) {
+    const scopedIds = await getDeanScopedUserIds(actorForRbac);
+    allowed = scopedIds.map(String).includes(String(matched.id));
+  }
+
+  if (!allowed) {
+    return { forbiddenTargetName: matched.ho_ten };
+  }
+
+  return { targetUser: matched };
+};
 
 const SUPPORTED_MODES = {
   hr_work: {
@@ -91,7 +201,9 @@ const getLecturerContextData = async (userId) => {
       { model: NgoaiLeLichTrinh, as: 'ngoai_le' },
     ];
 
-    const [todayHoliday, rawSchedules, exceptionOverrides] = await Promise.all([
+    const currentYear = vnWallClock.getFullYear();
+
+    const [todayHoliday, rawSchedules, exceptionOverrides, leaveStats, todayAttendanceList] = await Promise.all([
       NgayNghiLe.findOne({
         where: {
           ngay_bat_dau: { [Op.lte]: todayStr },
@@ -123,6 +235,15 @@ const getLecturerContextData = async (userId) => {
           },
         ],
       }),
+      getLeaveStatsByYear(userId, currentYear),
+      NhatKyChamCong.findAll({
+        where: {
+          nguoi_dung_id: userId,
+          ngay_cong: todayStr,
+        },
+        include: [{ model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca'] }],
+        order: [['thoi_gian_vao', 'ASC']],
+      }),
     ]);
 
     const todaySchedules = resolveActiveSchedulesForUserDate({
@@ -135,21 +256,11 @@ const getLecturerContextData = async (userId) => {
     });
 
     // 2. Thống kê phép năm (tính chuẩn theo năm hiện tại theo giờ Việt Nam và loại trừ Chủ nhật / ngày lễ)
-    const currentYear = vnWallClock.getFullYear();
-    const leaveStats = await getLeaveStatsByYear(userId, currentYear);
     const usedLeaveDays = Number(leaveStats?.daysUsed || 0);
     const leaveQuota = user.ho_so?.han_muc_phep_nam !== undefined ? Number(user.ho_so.han_muc_phep_nam) : 12;
     const remainingLeaveDays = Math.max(0, leaveQuota - usedLeaveDays);
 
     // 3. Toàn bộ lượt chấm công trong ngày hôm nay
-    const todayAttendanceList = await NhatKyChamCong.findAll({
-      where: {
-        nguoi_dung_id: userId,
-        ngay_cong: todayStr,
-      },
-      include: [{ model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca'] }],
-      order: [['thoi_gian_vao', 'ASC']],
-    });
 
     const formattedAttendanceLogs = todayAttendanceList.map((log) => ({
       ca: log.ca?.ten_ca || 'Ca làm việc',
@@ -182,6 +293,8 @@ const getLecturerContextData = async (userId) => {
         ma_can_bo: user.ma_can_bo || 'Chưa cập nhật',
         vai_tro: user.vai_tro_chinh,
         cac_vai_tro: activeRoles,
+        don_vi_chinh_id: user.don_vi_chinh_id ? String(user.don_vi_chinh_id) : null,
+        danh_sach_vai_tro: user.danh_sach_vai_tro || [],
         don_vi: user.don_vi_chinh?.ten_phong_ban || 'Trường Đại học Nguyễn Trãi',
         hoc_vi: user.ho_so?.hoc_vi || 'Cử nhân',
       },
@@ -208,79 +321,153 @@ const getLecturerContextData = async (userId) => {
   }
 };
 
+// Tự động phân tích nội dung câu hỏi & tệp đính kèm để chọn chế độ AI phù hợp nhất
+const detectAutoAiMode = ({
+  prompt = '',
+  hasImageAttachment = false,
+  inlineDocument = null,
+  hasSelectedDocs = false,
+  hasRagChunks = false,
+}) => {
+  if (hasImageAttachment || Boolean(inlineDocument?.text) || Boolean(inlineDocument?.isScannedPdf) || hasSelectedDocs) {
+    return 'rag_doc';
+  }
+  const norm = normalizeSearchText(prompt);
+  if (/\b(khao sat|bang hoi|phieu lay y kien|likert|muc do hai long)\b/.test(norm)) {
+    return 'survey';
+  }
+  if (/\b(nckh|nghien cuu khoa hoc|de cuong|bloom|apa|ieee|clo|plo|luan van|bai bao khoa hoc|tong quan nghien cuu)\b/.test(norm)) {
+    return 'research';
+  }
+  if (
+    /\b(lich day|lich giang|thoi khoa bieu|ca day|phong hoc|ngay phep|nghi phep|so phep|han muc|cham cong|diem danh|di muon|ve som|tan ca|vao ca|bang luong|phieu luong|quy che|noi quy|nhan su|ho so|don nghi|day bu|doi ca|giai trinh|cua thay|cua co)\b/.test(
+      norm
+    )
+  ) {
+    return 'hr_work';
+  }
+  if (hasRagChunks && /\b(tai lieu|tom tat|rut gon|trich xuat|van ban|quy dinh)\b/.test(norm)) {
+    return 'rag_doc';
+  }
+  return 'general';
+};
+
 // Tạo System Instruction và Prompt tăng cường (kèm ngữ cảnh CSDL, RAG, tài liệu đính kèm hoặc ảnh)
 const buildAIContext = async ({
   userId,
-  mode = 'hr_work',
+  actorUser = null,
+  mode = 'auto',
   prompt,
   ragChunks = [],
   inlineDocument = null,
   hasImageAttachment = false,
+  hasSelectedDocs = false,
 }) => {
-  const selectedMode = SUPPORTED_MODES[mode] ? mode : 'hr_work';
-  const lecturerData = await getLecturerContextData(userId);
+  const selectedMode =
+    mode && mode !== 'auto' && SUPPORTED_MODES[mode]
+      ? mode
+      : detectAutoAiMode({
+          prompt,
+          hasImageAttachment,
+          inlineDocument,
+          hasSelectedDocs,
+          hasRagChunks: Array.isArray(ragChunks) && ragChunks.length > 0,
+        });
+
+  let lecturerData = null;
+  if (selectedMode === 'hr_work') {
+    lecturerData = await getLecturerContextData(userId);
+  } else if (actorUser?.ho_ten) {
+    lecturerData = { user: { id: String(actorUser.id || userId || ''), ho_ten: actorUser.ho_ten } };
+  } else if (userId) {
+    try {
+      const basicUser = await NguoiDung.findByPk(userId, { attributes: ['id', 'ho_ten'] });
+      if (basicUser) {
+        lecturerData = { user: { id: String(basicUser.id), ho_ten: basicUser.ho_ten } };
+      }
+    } catch {
+      lecturerData = null;
+    }
+  }
+  let targetStaffData = null;
+  let forbiddenTargetName = null;
+  let notFoundTargetQuery = null;
+
+  if (selectedMode === 'hr_work' && lecturerData) {
+    const resolvedTarget = await resolveTargetPersonInPrompt({ prompt, actorContext: lecturerData });
+    if (resolvedTarget?.targetUser?.id) {
+      targetStaffData = await getLecturerContextData(resolvedTarget.targetUser.id);
+    } else if (resolvedTarget?.forbiddenTargetName) {
+      forbiddenTargetName = resolvedTarget.forbiddenTargetName;
+    } else if (resolvedTarget?.notFoundTargetQuery) {
+      notFoundTargetQuery = resolvedTarget.notFoundTargetQuery;
+    }
+  }
 
   let systemInstruction = '';
   let enrichedPrompt = prompt;
 
-  if (selectedMode === 'hr_work') {
-    systemInstruction = `Bạn là Trợ lý AI Thông minh của Trường Đại học Nguyễn Trãi (NTU), hỗ trợ Giảng viên và Cán bộ Nhà trường.
-Tôn chỉ: Xưng hô lịch sự, lễ phép "Dạ thưa Thầy/Cô", trả lời ngắn gọn, chính xác, bám sát dữ liệu thực tế và quy chế của Nhà trường.
-Nếu thông tin có sẵn trong hồ sơ công tác được cung cấp dưới đây, hãy trả lời chính xác dựa trên hồ sơ đó. Nếu không có, hãy hướng dẫn Thầy/Cô liên hệ Phòng Đào tạo hoặc Phòng Tổ chức - Hành chính.`;
+  const formatStaffContextBlock = (ctx, headingLabel) => {
+    const scheduleInfo = ctx.todaySchedules.length > 0
+      ? ctx.todaySchedules.map((s, idx) => `  ${idx + 1}. Môn: ${s.ten_mon} (${s.ma_mon}) | Phòng: ${s.phong} | Giờ: ${s.gio}`).join('\n')
+      : '  (Hôm nay không có lịch dạy xếp trên hệ thống)';
 
-    if (lecturerData) {
-      const scheduleInfo = lecturerData.todaySchedules.length > 0
-        ? lecturerData.todaySchedules.map((s, idx) => `  ${idx + 1}. Môn: ${s.ten_mon} (${s.ma_mon}) | Phòng: ${s.phong} | Giờ: ${s.gio}`).join('\n')
-        : '  (Hôm nay không có lịch dạy xếp trên hệ thống)';
+    const attendanceInfo =
+      Array.isArray(ctx.attendanceLogs) && ctx.attendanceLogs.length > 0
+        ? ctx.attendanceLogs
+            .map((a) => `${a.ca}: Vào ${a.thoi_gian_vao} - Ra ${a.thoi_gian_ra} (Đi muộn: ${a.di_muon_phut}p)`)
+            .join(' | ')
+        : ctx.attendance
+          ? `Giờ vào: ${ctx.attendance.thoi_gian_vao}, Giờ ra: ${ctx.attendance.thoi_gian_ra}`
+          : 'Chưa ghi nhận lượt chấm công trong ngày hôm nay';
 
-      const attendanceInfo =
-        Array.isArray(lecturerData.attendanceLogs) && lecturerData.attendanceLogs.length > 0
-          ? lecturerData.attendanceLogs
-              .map((a) => `${a.ca}: Vào ${a.thoi_gian_vao} - Ra ${a.thoi_gian_ra} (Đi muộn: ${a.di_muon_phut}p)`)
-              .join(' | ')
-          : lecturerData.attendance
-            ? `Giờ vào: ${lecturerData.attendance.thoi_gian_vao}, Giờ ra: ${lecturerData.attendance.thoi_gian_ra}`
-            : 'Chưa ghi nhận lượt chấm công trong ngày hôm nay';
-
-      const contextText = `
---- DỮ LIỆU CÔNG TÁC THỰC TẾ CỦA GIẢNG VIÊN (HỆ THỐNG CSDL) ---
-- Thầy/Cô: ${lecturerData.user.ho_ten} (Mã cán bộ: ${lecturerData.user.ma_can_bo})
-- Đơn vị/Khoa: ${lecturerData.user.don_vi}
-- Ngày làm việc: ${lecturerData.todayDate}
+    return `
+--- ${headingLabel} ---
+- Thầy/Cô: ${ctx.user.ho_ten} (Mã cán bộ: ${ctx.user.ma_can_bo})
+- Đơn vị/Khoa: ${ctx.user.don_vi}
+- Ngày làm việc: ${ctx.todayDate}
 - Lịch dạy hôm nay:
 ${scheduleInfo}
-- Quỹ phép năm: Tổng hạn mức ${lecturerData.leaves.quota} ngày, Đã dùng: ${lecturerData.leaves.used} ngày, Còn lại: ${lecturerData.leaves.remaining} ngày.
+- Quỹ phép năm: Tổng hạn mức ${ctx.leaves.quota} ngày, Đã dùng: ${ctx.leaves.used} ngày, Còn lại: ${ctx.leaves.remaining} ngày.
 - Trạng thái chấm công hôm nay: ${attendanceInfo}
 -------------------------------------------------------------
 `;
-      systemInstruction += `\n${contextText}`;
+  };
+
+  const DIRECT_STYLE_RULE =
+    'Nguyên tắc trả lời: Đi thẳng vào nội dung chính, ngắn gọn, chính xác, trình bày bằng Markdown rõ ràng. KHÔNG chào hỏi mở đầu, KHÔNG khen ngợi câu hỏi, KHÔNG tự giới thiệu vai trò và KHÔNG thêm câu mời chào xã giao ở cuối.';
+
+  if (selectedMode === 'hr_work') {
+    systemInstruction = `Bạn là Trợ lý Tra cứu Công tác & Nhân sự Đại học Nguyễn Trãi (NTU).
+Bám sát số liệu hồ sơ công tác và quy chế được cung cấp dưới đây. Nếu dữ liệu không có, chỉ rõ thiếu thông tin và gợi ý liên hệ Phòng Đào tạo hoặc Phòng Tổ chức - Hành chính.
+${DIRECT_STYLE_RULE}`;
+
+    if (lecturerData) {
+      systemInstruction += `\n${formatStaffContextBlock(lecturerData, 'DỮ LIỆU CÔNG TÁC CỦA NGƯỜI ĐANG HỎI (HỆ THỐNG CSDL)')}`;
+    }
+    if (targetStaffData) {
+      systemInstruction += `\n${formatStaffContextBlock(targetStaffData, `DỮ LIỆU CÁN BỘ ĐƯỢC TRA CỨU: ${targetStaffData.user.ho_ten}`)}`;
+    } else if (forbiddenTargetName) {
+      systemInstruction += `\nLƯU Ý BẢO MẬT: Người dùng không có quyền xem dữ liệu cá nhân của "${forbiddenTargetName}". Từ chối ngắn gọn và tuyệt đối không dùng dữ liệu của người hỏi thay cho "${forbiddenTargetName}".`;
+    } else if (notFoundTargetQuery) {
+      systemInstruction += `\nLƯU Ý: Không tìm thấy cán bộ "${notFoundTargetQuery}" trên hệ thống. Báo không tìm thấy thay vì dùng số liệu của người khác.`;
     }
   } else if (selectedMode === 'research') {
-    systemInstruction = `Bạn là Trợ lý Học thuật & Nghiên cứu Khoa học chuyên sâu dành cho Giảng viên Đại học.
-Vai trò của bạn:
-1. Gợi ý đề tài nghiên cứu khoa học, xây dựng tổng quan tình hình nghiên cứu (Literature Review).
-2. Soạn thảo đề cương chi tiết học phần, chuẩn đầu ra (CLO/PLO) theo định hướng chuẩn kiểm định.
-3. Xây dựng ngân hàng câu hỏi thi, ma trận đề thi phân bổ theo 6 bậc thang tư duy Bloom (Nhận biết, Thông hiểu, Vận dụng, Phân tích, Đánh giá, Sáng tạo).
-4. Hướng dẫn trích dẫn tài liệu học thuật theo chuẩn quốc tế (APA 7th, IEEE).
-Phong cách: Học thuật, lập luận chặt chẽ, cấu trúc đề mục rõ ràng, sử dụng Markdown chuẩn.`;
+    systemInstruction = `Bạn là Trợ lý Học thuật & Nghiên cứu Khoa học.
+Hỗ trợ đề tài NCKH, tổng quan nghiên cứu, đề cương chi tiết học phần (CLO/PLO), ngân hàng câu hỏi theo 6 bậc Bloom và trích dẫn APA 7th/IEEE.
+${DIRECT_STYLE_RULE}`;
   } else if (selectedMode === 'survey') {
-    systemInstruction = `Bạn là Chuyên gia Thiết kế Khảo sát & Đánh giá Giáo dục Đại học.
-Vai trò của bạn:
-1. Soạn thảo bảng câu hỏi khảo sát mức độ hài lòng của người học (sinh viên/học viên).
-2. Xây dựng phiếu khảo sát nhu cầu đào tạo, đánh giá hiệu quả giảng dạy của giảng viên.
-3. Thiết kế thang đo Likert 5 mức độ (1: Hoàn toàn không đồng ý -> 5: Hoàn toàn đồng ý) rõ ràng, khoa học, tránh thiên kiến.
-4. Cấu trúc bảng hỏi luôn gồm: (1) Mục đích khảo sát, (2) Thông tin nhân khẩu học, (3) Các nhóm câu hỏi chi tiết, (4) Ý kiến đóng góp mở.`;
+    systemInstruction = `Bạn là Chuyên gia Thiết kế Khảo sát & Đánh giá Giáo dục.
+Soạn phiếu khảo sát theo thang đo Likert 5 mức độ rõ ràng, khoa học, gồm: mục đích, đối tượng, nhóm câu hỏi chi tiết và câu hỏi mở.
+${DIRECT_STYLE_RULE}`;
   } else if (selectedMode === 'rag_doc') {
-    systemInstruction = `Bạn là Trợ lý Phân tích Tài liệu & Kho Tri thức RAG của Trường Đại học Nguyễn Trãi (NTU).
-Nhiệm vụ của bạn:
-1. Trả lời chính xác dựa trên các đoạn trích tài liệu tham khảo (RAG) hoặc nội dung tệp PDF/Word/Ảnh được cung cấp.
-2. Khi trích xuất hoặc phân tích tài liệu cho giảng viên: luôn trình bày mạch lạc bằng Markdown (tiêu đề rõ ràng, gạch đầu dòng các ý chính, bảng biểu nếu cần).
-3. Nếu thông tin đến từ kho tài liệu RAG, hãy ghi rõ nguồn trích dẫn (Tên tài liệu, Trang/Đoạn số mấy). Không tự ý bịa đặt số liệu hoặc điều khoản không có trong tài liệu.`;
+    systemInstruction = `Bạn là Trợ lý Phân tích Tài liệu & Kho Tri thức RAG.
+Trả lời chính xác theo đoạn trích RAG hoặc tệp/ảnh đính kèm, ghi rõ nguồn trích dẫn (tên tài liệu, trang/đoạn), không suy diễn số liệu ngoài tài liệu.
+${DIRECT_STYLE_RULE}`;
   } else {
     // Mode: general
-    systemInstruction = `Bạn là Trợ lý Đa năng thông minh và hữu ích của Đại học Nguyễn Trãi.
-Bạn sẵn sàng giải đáp mọi thắc mắc của người dùng về công nghệ, lập trình (JavaScript, TypeScript, React, Node.js, Python), khoa học, đời sống, pháp luật và kỹ năng mềm ngoài công việc trường lớp.
-Phong cách trả lời: Thân thiện, khách quan, súc tích, trình bày bằng Markdown đẹp mắt.`;
+    systemInstruction = `Bạn là Trợ lý Giải đáp Kiến thức Đa năng (toán học, lập trình, công nghệ, logic, kiến thức tổng quát).
+${DIRECT_STYLE_RULE}`;
   }
 
   const sanitizeXmlDelimiterText = (text = '') =>
@@ -339,7 +526,14 @@ ${clippedText}${truncatedNotice}
     modeMeta: SUPPORTED_MODES[selectedMode],
     systemInstruction,
     enrichedPrompt,
-    mockContext: lecturerData,
+    mockContext: lecturerData
+      ? {
+          ...lecturerData,
+          targetStaff: targetStaffData,
+          forbiddenTargetName,
+          notFoundTargetQuery,
+        }
+      : null,
   };
 };
 
@@ -353,11 +547,10 @@ const getSmartMockReply = ({
   hasImageAttachment = false,
 }) => {
   const lower = String(prompt || '').toLowerCase();
-  const userName = mockContext?.user?.ho_ten ? `Thầy/Cô ${mockContext.user.ho_ten}` : 'Thầy/Cô';
 
   // 1. Ưu tiên trả lời nếu có ảnh đính kèm nhưng chưa kết nối được Gemini Vision
   if (hasImageAttachment || inlineDocument?.isScannedPdf) {
-    return `Dạ thưa ${userName}, hệ thống đã tiếp nhận tệp hình ảnh/PDF scan Thầy/Cô vừa gửi, nhưng chức năng **đọc chữ từ ảnh (OCR) & dịch sang tiếng Việt** yêu cầu kết nối **Gemini Vision API** (\`GEMINI_API_KEY\` trong tệp \`.env\`).\n\nHiện tại máy chủ đang ở chế độ dự phòng ngoại tuyến hoặc chưa cấu hình khóa API Gemini hợp lệ. Thầy/Cô vui lòng kiểm tra lại \`GEMINI_API_KEY\` trên máy chủ để sử dụng tính năng đọc ảnh trực tiếp ạ.`;
+    return `Tính năng **đọc chữ từ ảnh (OCR) & PDF scan** yêu cầu **Gemini Vision API** (\`GEMINI_API_KEY\` hợp lệ).\n\nHiện hệ thống đang ở chế độ dự phòng ngoại tuyến. Cần kiểm tra hoặc cập nhật \`GEMINI_API_KEY\` tại trang Cài đặt hệ thống.`;
   }
 
   // 2. Nếu có tài liệu PDF/Word gửi trực tiếp trong ô chat -> Phân tích & rút gọn sơ bộ offline
@@ -373,7 +566,7 @@ const getSmartMockReply = ({
         ? paragraphs.map((p, idx) => `${idx + 1}. ${p.slice(0, 260)}${p.length > 260 ? '...' : ''}`).join('\n')
         : inlineDocument.text.slice(0, 500);
 
-    return `### Trích Xuất & Rút Gọn Sơ Bộ Tài Liệu (Chế độ Ngoại Tuyến)\n\nDạ thưa ${userName}, hệ thống đã đọc thành công tệp **${inlineDocument.fileName}** (${inlineDocument.text.length.toLocaleString('vi-VN')} ký tự).\n\n**Các đoạn nội dung chính trích xuất được:**\n${previewBullets}\n\n*(Lưu ý: Hiện hệ thống đang dùng bộ máy dự phòng nội bộ do chưa có kết nối AI bên ngoài; khi bật \`GEMINI_API_KEY\` hoặc \`GROQ_API_KEY\`, AI sẽ tổng hợp sâu và diễn giải mượt mà hơn).*`;
+    return `### Nội dung trích xuất từ **${inlineDocument.fileName}** (${inlineDocument.text.length.toLocaleString('vi-VN')} ký tự)\n\n${previewBullets}`;
   }
 
   // 3. Nếu truy xuất được đoạn RAG từ Kho tài liệu -> Hiển thị trích dẫn trực tiếp
@@ -385,54 +578,72 @@ const getSmartMockReply = ({
       })
       .join('\n\n');
 
-    return `### Kết Quả Tra Cứu Kho Tài Liệu RAG (Chế độ Ngoại Tuyến)\n\nDạ thưa ${userName}, em tìm thấy **${ragChunks.length} trích đoạn** phù hợp nhất với câu hỏi *"${prompt}"*:\n\n${excerpts}`;
+    return `### Trích đoạn từ Kho Tài Liệu RAG (${ragChunks.length} kết quả)\n\n${excerpts}`;
   }
 
   if (mode === 'rag_doc') {
-    return `Dạ chào ${userName}! Ở chế độ **Tài liệu (RAG)**, Thầy/Cô có thể:\n1. **Tải tài liệu PDF/Word/TXT** lên kho tri thức để tra cứu hỏi đáp lâu dài.\n2. **Kẹp ghim file PDF/Word** ngay dưới khung chat để nhờ AI phân tích, rút gọn ý chính.\n3. **Gửi hoặc dán ảnh (Ctrl+V)** để AI đọc chữ (OCR) và dịch sang tiếng Việt.`;
+    return `Chưa có nội dung tài liệu khớp với yêu cầu. Có thể tải tệp PDF/Word/TXT lên mục **Tài liệu RAG** hoặc kẹp ghim file/ảnh trực tiếp để phân tích.`;
   }
 
   if (mode === 'hr_work') {
+    if (mockContext?.forbiddenTargetName) {
+      return `Truy cập bị từ chối: Tài khoản hiện tại không có quyền xem dữ liệu cá nhân (lịch dạy, ngày phép, chấm công) của **${mockContext.forbiddenTargetName}**.`;
+    }
+    if (mockContext?.notFoundTargetQuery) {
+      return `Không tìm thấy cán bộ khớp với tên hoặc mã **"${mockContext.notFoundTargetQuery}"** trên hệ thống.`;
+    }
+
+    const subjectCtx = mockContext?.targetStaff || mockContext;
+    const isDelegatedLookup = Boolean(mockContext?.targetStaff);
+    const subjectLabel = isDelegatedLookup
+      ? `**${subjectCtx.user.ho_ten}** (${subjectCtx.user.ma_can_bo} • ${subjectCtx.user.don_vi})`
+      : 'cá nhân';
+
     if (lower.includes('lịch') || lower.includes('dạy') || lower.includes('tiết') || lower.includes('phòng')) {
-      if (mockContext?.todaySchedules && mockContext.todaySchedules.length > 0) {
-        const details = mockContext.todaySchedules
+      if (subjectCtx?.todaySchedules && subjectCtx.todaySchedules.length > 0) {
+        const details = subjectCtx.todaySchedules
           .map((s, idx) => `${idx + 1}. **${s.ten_mon}** (${s.ma_mon}) — Phòng **${s.phong}** [${s.gio}]`)
           .join('\n');
-        return `Dạ thưa ${userName}, hôm nay (${mockContext.todayDate}) Thầy/Cô có **${mockContext.todaySchedules.length} ca giảng dạy**:\n\n${details}\n\nThầy/Cô lưu ý điểm danh chấm công khuôn mặt trước giờ bắt đầu tiết học nhé ạ.`;
+        return `Lịch giảng dạy hôm nay (${subjectCtx.todayDate}) của ${subjectLabel} (**${subjectCtx.todaySchedules.length} ca**):\n\n${details}`;
       }
-      return `Dạ thưa ${userName}, theo dữ liệu thời khóa biểu thì hôm nay Thầy/Cô **không có lịch dạy** được xếp trên hệ thống.`;
+      return `Hôm nay (${subjectCtx?.todayDate || 'hiện tại'}), ${subjectLabel} **không có lịch dạy** trên hệ thống.`;
     }
 
     if (lower.includes('phép') || lower.includes('nghỉ') || lower.includes('hạn mức')) {
-      if (mockContext?.leaves) {
-        return `Dạ thưa ${userName}, tình hình ngày phép của Thầy/Cô trong năm nay như sau:\n- Hạn mức tiêu chuẩn: **${mockContext.leaves.quota} ngày**\n- Số ngày đã sử dụng (đã duyệt): **${mockContext.leaves.used} ngày**\n- Số ngày phép còn lại: **${mockContext.leaves.remaining} ngày**.\nThầy/Cô có thể gửi đơn nghỉ phép trực tuyến trên menu hệ thống.`;
+      if (subjectCtx?.leaves) {
+        return `Quỹ phép năm của ${subjectLabel}:\n- Hạn mức: **${subjectCtx.leaves.quota} ngày**\n- Đã dùng: **${subjectCtx.leaves.used} ngày**\n- Còn lại: **${subjectCtx.leaves.remaining} ngày**`;
       }
-      return `Dạ thưa ${userName}, hạn mức nghỉ phép chuẩn là 12 ngày/năm. Thầy/Cô có thể tạo đơn xin nghỉ phép tại mục "Đơn nghỉ phép" trên thanh điều hướng.`;
+      return `Hạn mức nghỉ phép chuẩn: **12 ngày/năm**. Tạo đơn tại mục **Đơn nghỉ phép**.`;
     }
 
     if (lower.includes('chấm công') || lower.includes('điểm danh') || lower.includes('giờ vào') || lower.includes('giờ ra')) {
-      if (mockContext?.attendance) {
-        return `Dạ thưa ${userName}, thông tin chấm công hôm nay (${mockContext.todayDate}):\n- Giờ vào: **${mockContext.attendance.thoi_gian_vao}**\n- Giờ ra: **${mockContext.attendance.thoi_gian_ra}**\n- Trạng thái đi muộn: **${mockContext.attendance.di_muon_phut} phút**.`;
+      if (subjectCtx?.attendance) {
+        return `Chấm công hôm nay (${subjectCtx.todayDate}) của ${subjectLabel}:\n- Giờ vào: **${subjectCtx.attendance.thoi_gian_vao}**\n- Giờ ra: **${subjectCtx.attendance.thoi_gian_ra}**\n- Đi muộn: **${subjectCtx.attendance.di_muon_phut} phút**`;
       }
-      return `Dạ thưa ${userName}, hôm nay hệ thống chưa ghi nhận lượt quét khuôn mặt chấm công nào của Thầy/Cô.`;
+      return `Hôm nay chưa có lượt chấm công của ${subjectLabel}.`;
     }
 
-    return `Dạ chào ${userName}! Em là Trợ lý AI Đại học Nguyễn Trãi. Em sẵn sàng hỗ trợ tra cứu lịch giảng dạy, kiểm tra quỹ phép năm hoặc giải đáp quy chế chấm công cho Thầy/Cô.`;
+    if (isDelegatedLookup && subjectCtx) {
+      return `Tổng hợp hôm nay (${subjectCtx.todayDate}) — ${subjectLabel}:\n- Lịch dạy: **${subjectCtx.todaySchedules?.length || 0} ca**\n- Phép còn lại: **${subjectCtx.leaves?.remaining ?? 0}/${subjectCtx.leaves?.quota ?? 12} ngày**\n- Chấm công: ${subjectCtx.attendance ? `Vào ${subjectCtx.attendance.thoi_gian_vao} • Ra ${subjectCtx.attendance.thoi_gian_ra}` : 'Chưa ghi nhận'}`;
+    }
+
+    return `Hệ thống đang chạy **Offline CSDL** (chỉ hỗ trợ tra cứu lịch dạy, ngày phép, chấm công và Kho RAG). Để trả lời câu hỏi tự do *"${prompt}"*, vui lòng kiểm tra API Key tại trang Cài đặt hệ thống.`;
   }
 
   if (mode === 'research') {
-    return `### Đề cương Gợi ý Học thuật & Nghiên cứu Khoa học\n\nChào ${userName}, để hỗ trợ Thầy/Cô triển khai câu hỏi: **"${prompt}"**, em xin đề xuất khung cấu trúc chuẩn:\n\n1. **Tính cấp thiết & Mục tiêu nghiên cứu:** Xác định rõ đối tượng và khoảng trống nghiên cứu.\n2. **Khung lý thuyết & Literature Review:** Tổng quan các công trình tiền nhiệm trong 5 năm gần nhất.\n3. **Phương pháp nghiên cứu:** Kết hợp định lượng (khảo sát) và định tính (chuyên gia).\n4. **Kế hoạch bài báo & Sản phẩm đầu ra:** Bài báo Scopus/WoS hoặc hội thảo quốc gia.`;
+    return `### Khung đề cương gợi ý (${prompt})\n\n1. **Tính cấp thiết & Mục tiêu nghiên cứu**\n2. **Tổng quan nghiên cứu (Literature Review)**\n3. **Phương pháp nghiên cứu** (Định lượng / Định tính)\n4. **Dự kiến sản phẩm & Trích dẫn (APA/IEEE)**`;
   }
 
   if (mode === 'survey') {
-    return `### Mẫu Bảng Hỏi Khảo Sát Ý Kiến Chuẩn Likert 5 Mức Độ\n\n**Mục tiêu:** ${prompt}\n\n**Thang đo:** (1) Rất không đồng ý | (2) Không đồng ý | (3) Bình thường | (4) Đồng ý | (5) Hoàn toàn đồng ý\n\n| STT | Nội dung khảo sát | 1 | 2 | 3 | 4 | 5 |\n| :---: | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | Nội dung học phần được giảng viên truyền đạt rõ ràng, dễ tiếp thu | [ ] | [ ] | [ ] | [ ] | [ ] |\n| 2 | Phương pháp giảng dạy khuyến khích thảo luận và tư duy phản biện | [ ] | [ ] | [ ] | [ ] | [ ] |\n| 3 | Tài liệu tham khảo và học liệu số phong phú, cập nhật | [ ] | [ ] | [ ] | [ ] | [ ] |\n\n*Ý kiến đóng góp khác:* ............................................................................`;
+    return `### Mẫu Bảng Hỏi Khảo Sát (Likert 5 Mức)\n\n**Chủ đề:** ${prompt}\n\n| STT | Nội dung khảo sát | 1 | 2 | 3 | 4 | 5 |\n| :---: | :--- | :---: | :---: | :---: | :---: | :---: |\n| 1 | Nội dung học phần rõ ràng, dễ tiếp thu | [ ] | [ ] | [ ] | [ ] | [ ] |\n| 2 | Phương pháp giảng dạy phát huy tư duy phản biện | [ ] | [ ] | [ ] | [ ] | [ ] |\n| 3 | Tài liệu tham khảo cập nhật, đầy đủ | [ ] | [ ] | [ ] | [ ] | [ ] |`;
   }
 
-  return `Chào ${userName}! Em đã tiếp nhận câu hỏi: **"${prompt}"**.\n\nHệ thống AI Box hỗ trợ Thầy/Cô cả các tác vụ mở rộng ngoài nghề: giải pháp lập trình Fullstack, mẹo xử lý dữ liệu và tra cứu tri thức tổng quát.`;
+  return `Hệ thống đang ở chế độ **Offline CSDL**, chưa có kết nối API AI ngoài để xử lý câu hỏi tự do: *"${prompt}"*.`;
 };
 
 module.exports = {
   SUPPORTED_MODES,
+  detectAutoAiMode,
   getLecturerContextData,
   buildAIContext,
   getSmartMockReply,

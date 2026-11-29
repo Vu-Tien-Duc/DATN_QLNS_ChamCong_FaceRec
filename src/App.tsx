@@ -1,40 +1,51 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { MainLayout } from './components/boCuc/KhungChinh';
-import { Dashboard } from './pages/tongQuan/TrangTongQuan';
-import { FaceAttendance } from './pages/chamCong/TrangChamCongKhuonMat';
-import { FaceRegistrationPage } from './pages/khuonMat/TrangDangKyKhuonMat';
-import { Schedules } from './pages/nhanSu/TrangLichTrinh';
-import { Users } from './pages/nhanSu/TrangNguoiDung';
-import { Departments } from './pages/nhanSu/TrangPhongBan';
-import { LeaveRequests } from './pages/donNghiPhep/TrangDonNghiPhep';
-import { AttendanceMe } from './pages/chamCong/TrangChamCongCaNhan';
-import { AttendanceManage } from './pages/chamCong/TrangQuanLyChamCong';
-import { Payroll } from './pages/tienLuong/TrangPhieuLuong';
-import { Reports } from './pages/baoCao/TrangBaoCao';
-import { Subjects } from './pages/nhanSu/TrangMonHoc';
-import { Shifts } from './pages/chamCong/TrangCaLamViec';
-import { Holidays } from './pages/chamCong/TrangNgayNghiLe';
-import { AuditLogs } from './pages/heThong/TrangNhatKyKiemToan';
-import { Settings } from './pages/heThong/TrangCaiDatHeThong';
-import { Profile } from './pages/xacThuc/TrangHoSoCaNhan';
 import { Login } from './pages/xacThuc/TrangDangNhap';
-import { PublicLayout } from './pages/congKhai/BoCucCongKhai';
-import { FacultyDirectory } from './pages/congKhai/DanhBaGiangVien';
-import { FacultyDetail } from './pages/congKhai/ChiTietGiangVien';
 import { ProtectedRoute } from './components/xacThuc/TuyenBaoVe';
 import { canManageSubjects } from './utils/phanQuyen';
 import { useThemeStore } from './stores/useGiaoDienStore';
 import { useAuthStore } from './stores/useXacThucStore';
 
+const MainLayout = lazy(() => import('./components/boCuc/KhungChinh').then((m) => ({ default: m.MainLayout })));
+const Dashboard = lazy(() => import('./pages/tongQuan/TrangTongQuan').then((m) => ({ default: m.Dashboard })));
+const FaceAttendance = lazy(() => import('./pages/chamCong/TrangChamCongKhuonMat').then((m) => ({ default: m.FaceAttendance })));
+const FaceRegistrationPage = lazy(() => import('./pages/khuonMat/TrangDangKyKhuonMat').then((m) => ({ default: m.FaceRegistrationPage })));
+const Schedules = lazy(() => import('./pages/nhanSu/TrangLichTrinh').then((m) => ({ default: m.Schedules })));
+const Users = lazy(() => import('./pages/nhanSu/TrangNguoiDung').then((m) => ({ default: m.Users })));
+const Departments = lazy(() => import('./pages/nhanSu/TrangPhongBan').then((m) => ({ default: m.Departments })));
+const LeaveRequests = lazy(() => import('./pages/donNghiPhep/TrangDonNghiPhep').then((m) => ({ default: m.LeaveRequests })));
+const AttendanceMe = lazy(() => import('./pages/chamCong/TrangChamCongCaNhan').then((m) => ({ default: m.AttendanceMe })));
+const AttendanceManage = lazy(() => import('./pages/chamCong/TrangQuanLyChamCong').then((m) => ({ default: m.AttendanceManage })));
+const Payroll = lazy(() => import('./pages/tienLuong/TrangPhieuLuong').then((m) => ({ default: m.Payroll })));
+const Reports = lazy(() => import('./pages/baoCao/TrangBaoCao').then((m) => ({ default: m.Reports })));
+const Subjects = lazy(() => import('./pages/nhanSu/TrangMonHoc').then((m) => ({ default: m.Subjects })));
+const Shifts = lazy(() => import('./pages/chamCong/TrangCaLamViec').then((m) => ({ default: m.Shifts })));
+const Holidays = lazy(() => import('./pages/chamCong/TrangNgayNghiLe').then((m) => ({ default: m.Holidays })));
+const AuditLogs = lazy(() => import('./pages/heThong/TrangNhatKyKiemToan').then((m) => ({ default: m.AuditLogs })));
+const Settings = lazy(() => import('./pages/heThong/TrangCaiDatHeThong').then((m) => ({ default: m.Settings })));
+const Profile = lazy(() => import('./pages/xacThuc/TrangHoSoCaNhan').then((m) => ({ default: m.Profile })));
+const PublicLayout = lazy(() => import('./pages/congKhai/BoCucCongKhai').then((m) => ({ default: m.PublicLayout })));
+const FacultyDirectory = lazy(() => import('./pages/congKhai/DanhBaGiangVien').then((m) => ({ default: m.FacultyDirectory })));
+const FacultyDetail = lazy(() => import('./pages/congKhai/ChiTietGiangVien').then((m) => ({ default: m.FacultyDetail })));
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+    <div className="w-8 h-8 rounded-full border-3 border-brand-500 border-t-transparent animate-spin" />
+  </div>
+);
+
 export const App: React.FC = () => {
   const { isDark } = useThemeStore();
   const { fetchMe, user, token } = useAuthStore();
+  const hasSyncedSessionRef = useRef(false);
 
   useEffect(() => {
-    if (token) {
+    if (token && !hasSyncedSessionRef.current) {
+      hasSyncedSessionRef.current = true;
       fetchMe();
+    } else if (!token) {
+      hasSyncedSessionRef.current = false;
     }
   }, [fetchMe, token]);
 
@@ -55,7 +66,8 @@ export const App: React.FC = () => {
         }}
       />
 
-      <Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
         {/* Tuyến Đăng nhập công khai */}
         <Route path="/dang-nhap" element={<Login />} />
         <Route path="/login" element={<Navigate to="/dang-nhap" replace />} />
@@ -221,7 +233,8 @@ export const App: React.FC = () => {
           {/* Fallback 404 */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

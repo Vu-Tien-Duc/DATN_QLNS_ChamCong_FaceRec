@@ -166,7 +166,7 @@ const getAttendanceHistory = async (params = {}) => {
       { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc'] },
       SCHEDULE_WITH_SUBJECT_INCLUDE,
       { model: NguoiDung, as: 'nguoi_ghi_de', attributes: ['id', 'ho_ten', 'ma_can_bo'] },
-      { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ngay_bat_dau', 'ngay_ket_thuc', 'trang_thai'] },
+      { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ngay_bat_dau', 'ngay_ket_thuc', 'trang_thai', 'ly_do', 'ly_do_tu_choi'] },
       punchInclude,
     ],
     order: [
@@ -313,7 +313,7 @@ const getAttendanceById = async ({ id, currentUser }) => {
       { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc', 'nguong_di_muon_phut'] },
       SCHEDULE_WITH_SUBJECT_INCLUDE,
       { model: NguoiDung, as: 'nguoi_ghi_de', attributes: ['id', 'ho_ten', 'ma_can_bo'] },
-      { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ngay_bat_dau', 'ngay_ket_thuc', 'trang_thai'] },
+      { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ngay_bat_dau', 'ngay_ket_thuc', 'trang_thai', 'ly_do', 'ly_do_tu_choi'] },
       {
         model: LuotQuetChamCong,
         as: 'luot_quet',

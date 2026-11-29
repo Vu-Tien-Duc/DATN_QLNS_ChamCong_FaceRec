@@ -40,11 +40,19 @@ const runWithPayrollPeriodLock = async (year, month, busyMessage, busyCode, fn) 
   }
 };
 
-// Tính và tạo bảng lương tháng hàng loạt cho nhân sự thuộc phạm vi quản lý
-const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, currentUser }) => {
+// Tính và tạo bảng lương tháng hàng loạt hoặc riêng cho 1 nhân sự
+const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, currentUser }) => {
   const currentUserId = currentUser.id;
   if (!hasAnyActiveRole(currentUser, ['admin', 'ke_toan'])) {
     throw new ServiceError('Chỉ Quản trị viên hoặc Phòng Kế toán mới có quyền khởi tạo bảng lương.', 403);
+  }
+
+  const targetUserId =
+    nguoi_dung_id !== undefined && nguoi_dung_id !== null && String(nguoi_dung_id).trim() !== ''
+      ? String(nguoi_dung_id).trim()
+      : null;
+  if (targetUserId && !isValidUuid(targetUserId)) {
+    throw new ServiceError('Mã nhân sự (nguoi_dung_id) không đúng định dạng UUID.', 400, 'INVALID_USER_ID');
   }
 
   const { month: m, year: y, departmentId } = validatePayrollScopeParams({ thang, nam, don_vi_id });
@@ -60,7 +68,9 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, currentUser }) =>
           trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
           vai_tro_chinh: { [Op.notIn]: ['admin', 'bgh'] },
         };
-        if (departmentId) {
+        if (targetUserId) {
+          userWhere.id = targetUserId;
+        } else if (departmentId) {
           const deptUserIds = await resolveDepartmentUserIdsFilter(departmentId);
           userWhere.id = { [Op.in]: deptUserIds.length ? deptUserIds : ['00000000-0000-0000-0000-000000000000'] };
         }
@@ -150,6 +160,7 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, currentUser }) =>
           loai_doi_tuong: 'phieu_luong',
           chi_tiet: {
             don_vi_id: departmentId,
+            nguoi_dung_id: targetUserId,
             tong_so_phieu: createdPayrolls.length,
             thong_bao: `Tạo bảng lương tháng ${m}/${y} cho ${createdPayrolls.length} nhân sự.`,
           },

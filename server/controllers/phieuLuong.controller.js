@@ -14,7 +14,7 @@ const { sendSuccess, sendError } = require('../utils/phanHoiHttp');
 
 // POST /api/phieu-luong/khoi-tao - Khởi tạo/tính toán bảng lương tháng
 const generatePayroll = async (req, res) => {
-  const { thang, nam, don_vi_id } = req.body || {};
+  const { thang, nam, don_vi_id, nguoi_dung_id } = req.body || {};
   if (!thang || !nam) {
     return sendError(res, 'Tháng (thang) và năm (nam) là bắt buộc.', null, 400);
   }
@@ -22,6 +22,7 @@ const generatePayroll = async (req, res) => {
     thang,
     nam,
     don_vi_id,
+    nguoi_dung_id,
     currentUser: req.user,
   });
   return sendSuccess(res, `Khởi tạo bảng lương tháng ${thang}/${nam} thành công.`, result, 201);

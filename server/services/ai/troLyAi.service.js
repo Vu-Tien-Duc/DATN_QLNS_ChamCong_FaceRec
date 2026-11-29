@@ -1,6 +1,11 @@
 // Điều phối nghiệp vụ Trợ lý AI: đồng bộ cấu hình runtime, xử lý trò chuyện đa phương thức và quản lý kho RAG
-const { generateAIResponse, getGeminiChatModelChain, sanitizeModelName } = require('./nhaCungCapAi.service');
-const { buildAIContext, SUPPORTED_MODES } = require('./nguCanhAi.service');
+const {
+  generateAIResponse,
+  generateAIResponseStream,
+  getGeminiChatModelChain,
+  sanitizeModelName,
+} = require('./nhaCungCapAi.service');
+const { buildAIContext, detectAutoAiMode, SUPPORTED_MODES } = require('./nguCanhAi.service');
 const { extractTextFromBuffer } = require('./docTaiLieuAi.service');
 const {
   ingestDocument,
@@ -25,7 +30,7 @@ const AI_CONFIG_KEYS = [
   'DEEPSEEK_MODEL',
 ];
 
-const VALID_AI_PROVIDERS = new Set(['gemini', 'groq', 'deepseek', 'offline_mock']);
+const VALID_AI_PROVIDERS = new Set(['auto', 'gemini', 'groq', 'deepseek', 'offline_mock']);
 const INITIAL_ENV_AI_CONFIG = Object.fromEntries(AI_CONFIG_KEYS.map((k) => [k, process.env[k] || '']));
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
@@ -192,12 +197,12 @@ const prepareChatAttachment = async (uploadedFile, initialMessage) => {
   };
 };
 
-// Xử lý lượt trò chuyện AI hoàn chỉnh (tin nhắn + đính kèm + RAG)
-const processAiChat = async ({ body = {}, file = null, user }) => {
+// Chuẩn hóa và chuẩn bị ngữ cảnh/RAG dùng chung cho cả chat đồng bộ và SSE streaming
+const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
   await syncAiRuntimeConfig();
   const {
     tin_nhan: message,
-    che_do: mode = 'hr_work',
+    che_do: mode = 'auto',
     lich_su: history = [],
     nha_cung_cap: provider = null,
     mo_hinh: model = null,
@@ -215,10 +220,11 @@ const processAiChat = async ({ body = {}, file = null, user }) => {
 
   let safeProvider = null;
   if (provider !== null && provider !== undefined && String(provider).trim() !== '') {
-    safeProvider = String(provider).trim().toLowerCase();
-    if (!VALID_AI_PROVIDERS.has(safeProvider)) {
+    const normalizedProvider = String(provider).trim().toLowerCase();
+    if (!VALID_AI_PROVIDERS.has(normalizedProvider)) {
       throw new ServiceError('Nhà cung cấp AI (nha_cung_cap) không hợp lệ.', 400);
     }
+    safeProvider = normalizedProvider === 'auto' ? null : normalizedProvider;
   }
 
   const safeModel =
@@ -228,11 +234,33 @@ const processAiChat = async ({ body = {}, file = null, user }) => {
 
   const userId = user?.id;
   const parsedDocIds = parseJsonArray(documentIds);
-  const shouldQueryRag =
-    parsedDocIds.length > 0 || useRag === true || useRag === 'true' || (mode === 'rag_doc' && !file);
-
   const { effectiveMessage, attachments, hasImageAttachment, inlineDocument, attachmentMeta } =
     await prepareChatAttachment(file, rawMessage);
+
+  const isAutoMode = !mode || mode === 'auto';
+  const preDetectedMode = isAutoMode
+    ? detectAutoAiMode({
+        prompt: effectiveMessage,
+        hasImageAttachment,
+        inlineDocument,
+        hasSelectedDocs: parsedDocIds.length > 0,
+        hasRagChunks: true,
+      })
+    : mode;
+
+  const normMsgAscii = String(effectiveMessage || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+  const asksRegulationOrDoc = /\b(quy che|noi quy|quy dinh|tai lieu|thong tu|nghi dinh|van ban)\b/.test(normMsgAscii);
+
+  const shouldQueryRag =
+    parsedDocIds.length > 0 ||
+    useRag === true ||
+    useRag === 'true' ||
+    (preDetectedMode === 'rag_doc' && !file) ||
+    (preDetectedMode === 'hr_work' && asksRegulationOrDoc);
 
   const ragChunks = shouldQueryRag
     ? await searchRelevantChunks({ query: effectiveMessage, userId, documentIds: parsedDocIds, topK: 4 })
@@ -246,47 +274,96 @@ const processAiChat = async ({ body = {}, file = null, user }) => {
     mockContext,
   } = await buildAIContext({
     userId,
+    actorUser: user,
     mode,
     prompt: effectiveMessage,
     ragChunks,
     inlineDocument,
     hasImageAttachment,
+    hasSelectedDocs: parsedDocIds.length > 0,
   });
 
-  const aiResponse = await generateAIResponse({
-    prompt: enrichedPrompt,
+  return {
+    selectedMode,
+    modeMeta,
     systemInstruction,
-    history: sanitizeChatHistory(history),
-    attachments,
-    provider: safeProvider,
-    model: safeModel,
-    mode: selectedMode,
+    enrichedPrompt,
     mockContext,
     ragChunks,
-    inlineDocument,
+    attachmentMeta,
+    sanitizedHistory: sanitizeChatHistory(history),
+    attachments,
     hasImageAttachment,
-  });
+    inlineDocument,
+    safeProvider,
+    safeModel,
+  };
+};
 
+const formatAiChatResponse = ({ prep, aiResponse, user }) => {
   const responseData = {
     reply: aiResponse.text,
-    mode: selectedMode,
-    modeMeta,
+    mode: prep.selectedMode,
+    modeMeta: prep.modeMeta,
     provider: aiResponse.provider,
     model: aiResponse.model,
     tokens: aiResponse.tokens,
-    sources: ragChunks.map((c) => ({
+    sources: prep.ragChunks.map((c) => ({
       documentId: c.documentId,
       title: c.title,
       page: c.so_trang_uoc_luong ?? null,
       chunkIndex: c.thu_tu,
       score: c.score,
     })),
-    attachmentMeta,
+    attachmentMeta: prep.attachmentMeta,
   };
   if (isAiAdminUser(user)) {
     responseData.fallbackErrors = aiResponse.fallbackErrors || [];
   }
   return responseData;
+};
+
+// Xử lý lượt trò chuyện AI hoàn chỉnh (tin nhắn + đính kèm + RAG)
+const processAiChat = async ({ body = {}, file = null, user }) => {
+  const prep = await prepareAiChatExecution({ body, file, user });
+  const aiResponse = await generateAIResponse({
+    prompt: prep.enrichedPrompt,
+    systemInstruction: prep.systemInstruction,
+    history: prep.sanitizedHistory,
+    attachments: prep.attachments,
+    provider: prep.safeProvider,
+    model: prep.safeModel,
+    mode: prep.selectedMode,
+    mockContext: prep.mockContext,
+    ragChunks: prep.ragChunks,
+    inlineDocument: prep.inlineDocument,
+    hasImageAttachment: prep.hasImageAttachment,
+  });
+  return formatAiChatResponse({ prep, aiResponse, user });
+};
+
+// Xử lý lượt trò chuyện AI dạng SSE streaming (trả từng cụm từ ngay khi Gemini sinh ra)
+const processAiChatStream = async ({ body = {}, file = null, user, signal = null, onReady = null, onChunk = null }) => {
+  const prep = await prepareAiChatExecution({ body, file, user });
+  if (typeof onReady === 'function') {
+    onReady(prep);
+  }
+  const aiResponse = await generateAIResponseStream({
+    prompt: prep.enrichedPrompt,
+    systemInstruction: prep.systemInstruction,
+    history: prep.sanitizedHistory,
+    attachments: prep.attachments,
+    provider: prep.safeProvider,
+    model: prep.safeModel,
+    mode: prep.selectedMode,
+    mockContext: prep.mockContext,
+    ragChunks: prep.ragChunks,
+    inlineDocument: prep.inlineDocument,
+    hasImageAttachment: prep.hasImageAttachment,
+    signal,
+    onChunk,
+  });
+  return formatAiChatResponse({ prep, aiResponse, user });
 };
 
 const getAvailableModes = () => ({
@@ -303,7 +380,7 @@ const getAvailableProviders = async () => {
       {
         id: 'gemini',
         name: 'Google Gemini',
-        model: getGeminiChatModelChain()[0],
+        model: getGeminiChatModelChain(null, process.env.GEMINI_API_KEY)[0],
         isConfigured: !!process.env.GEMINI_API_KEY,
         description: 'Mô hình AI đa phương thức của Google (hỗ trợ cả ảnh OCR & PDF scan)',
       },
@@ -390,6 +467,7 @@ const removeRagDocument = async ({ id, user, ipAddress }) => {
 module.exports = {
   isAiAdminUser,
   processAiChat,
+  processAiChatStream,
   getAvailableModes,
   getAvailableProviders,
   getRagDocumentList,

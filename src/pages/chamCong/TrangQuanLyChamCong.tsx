@@ -41,6 +41,12 @@ import { PageHeader } from '../../components/chung/TieuDeTrang';
 import { CompactStatsBar } from '../../components/chung/ThanhThongKeGon';
 import { ThanhPhanTrang } from '../../components/chung/ThanhPhanTrang';
 import {
+  formatLeaveReferenceText,
+  formatOverrideReasonText,
+  getAttendanceSourceLabel,
+  getPunchMethodLabel,
+} from '../../utils/dinhDangChamCong';
+import {
   attendanceApi,
   AttendanceHistoryItem,
 } from '../../api/chamCong.api';
@@ -274,8 +280,7 @@ export const AttendanceManage: React.FC = () => {
   const [isAbsentCronModalOpen, setIsAbsentCronModalOpen] = useState<boolean>(false);
   const [isManualPunchModalOpen, setIsManualPunchModalOpen] = useState<boolean>(false);
 
-  // Tracking ảnh đại diện và minh chứng không load được / không tồn tại
-  const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
+  // Tracking minh chứng không load được / không tồn tại
   const [brokenEvidence, setBrokenEvidence] = useState<Record<string, boolean>>({});
 
   // Form state cho Adjust Modal
@@ -1280,9 +1285,9 @@ export const AttendanceManage: React.FC = () => {
       {selectedDetailLog && (
         <Portal>
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 border border-slate-200/90 dark:border-slate-800 max-h-[90vh] overflow-y-auto space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 border border-slate-200/90 dark:border-slate-800 max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
               {/* Modal Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 shrink-0">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/50 dark:text-brand-400 flex items-center justify-center">
                     <ScanFace className="w-5 h-5" />
@@ -1298,12 +1303,14 @@ export const AttendanceManage: React.FC = () => {
                 </div>
                 <button
                   onClick={() => setSelectedDetailLog(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
               {/* Thông tin Cán bộ */}
               <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800">
                 <UserAvatar
@@ -1326,18 +1333,35 @@ export const AttendanceManage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Ảnh chụp Snapshot camera đối soát */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Ảnh Chụp Snapshot Thời Điểm Quẹt Thẻ
-                </label>
-                <KhungAnhMinhChung
-                  logId={selectedDetailLog.id}
-                  initialUrl={selectedDetailLog.anh_minh_chung}
-                  checkInTimeText={formatTimeVN(selectedDetailLog.thoi_gian_vao)}
-                  resolveMediaUrl={resolveMediaUrl}
-                />
-              </div>
+              {/* Ảnh chụp Snapshot camera / nguồn ghi nhận */}
+              {(() => {
+                const hasEvidenceOrPunch =
+                  Boolean(selectedDetailLog.anh_minh_chung) ||
+                  (Array.isArray(selectedDetailLog.luot_quet) && selectedDetailLog.luot_quet.length > 0);
+                if (hasEvidenceOrPunch) {
+                  return (
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                        Ảnh Minh Chứng Sinh Trắc Học
+                      </label>
+                      <KhungAnhMinhChung
+                        logId={selectedDetailLog.id}
+                        initialUrl={selectedDetailLog.anh_minh_chung}
+                        checkInTimeText={formatTimeVN(selectedDetailLog.thoi_gian_vao)}
+                        resolveMediaUrl={resolveMediaUrl}
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/40 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>
+                      Không phát sinh ảnh tại máy chấm công ({getAttendanceSourceLabel(selectedDetailLog)}).
+                    </span>
+                  </div>
+                );
+              })()}
 
               {/* Thông tin Chi tiết 2 cột */}
               <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1354,12 +1378,15 @@ export const AttendanceManage: React.FC = () => {
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400 block mb-1">Tạo / Cập nhật bản ghi:</span>
-                  <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300 block">
-                    Tạo: {selectedDetailLog.tao_luc ? new Date(selectedDetailLog.tao_luc).toLocaleString('vi-VN') : '—'}
+                  <span className="text-slate-400 block mb-1">Ca làm việc &amp; Nguồn ghi nhận:</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 block">
+                    {selectedDetailLog.ca?.ten_ca || 'Ca làm việc'}
+                    {selectedDetailLog.ca?.gio_bat_dau && selectedDetailLog.ca?.gio_ket_thuc
+                      ? ` (${selectedDetailLog.ca.gio_bat_dau} – ${selectedDetailLog.ca.gio_ket_thuc})`
+                      : ''}
                   </span>
-                  <span className="font-mono text-[11px] text-slate-500 block">
-                    Sửa: {selectedDetailLog.cap_nhat_luc ? new Date(selectedDetailLog.cap_nhat_luc).toLocaleString('vi-VN') : '—'}
+                  <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium block mt-0.5">
+                    {getAttendanceSourceLabel(selectedDetailLog)}
                   </span>
                 </div>
 
@@ -1371,6 +1398,10 @@ export const AttendanceManage: React.FC = () => {
                   {selectedDetailLog.di_muon_phut && selectedDetailLog.di_muon_phut > 0 ? (
                     <span className="text-amber-600 text-[11px] block mt-0.5 font-bold">
                       (Đi muộn {selectedDetailLog.di_muon_phut} phút)
+                    </span>
+                  ) : !selectedDetailLog.thoi_gian_vao && (selectedDetailLog.don_tu || selectedDetailLog.don_tu_id || selectedDetailLog.ghi_de_thu_cong) ? (
+                    <span className="text-slate-400 text-[10.5px] block mt-0.5">
+                      (Công ghi nhận theo đơn / hiệu chỉnh)
                     </span>
                   ) : null}
                 </div>
@@ -1384,27 +1415,39 @@ export const AttendanceManage: React.FC = () => {
                     <span className="text-orange-600 text-[11px] block mt-0.5 font-bold">
                       (Về sớm {selectedDetailLog.ve_som_phut} phút)
                     </span>
+                  ) : !selectedDetailLog.thoi_gian_ra && (selectedDetailLog.don_tu || selectedDetailLog.don_tu_id || selectedDetailLog.ghi_de_thu_cong) ? (
+                    <span className="text-slate-400 text-[10.5px] block mt-0.5">
+                      (Công ghi nhận theo đơn / hiệu chỉnh)
+                    </span>
                   ) : null}
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400 block mb-1">Số giờ công / Số tiết / Chốt công:</span>
+                  <span className="text-slate-400 block mb-1">Số giờ công / Số tiết / Kỳ công:</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200">
                     {selectedDetailLog.thoi_luong_lam_viec_phut != null
                       ? formatMinutes(selectedDetailLog.thoi_luong_lam_viec_phut)
                       : '0 phút'}{' '}
                     • {selectedDetailLog.so_tiet_thuc_day ?? 0} tiết •{' '}
                     <span className={selectedDetailLog.da_chot ? 'text-emerald-600' : 'text-amber-600'}>
-                      {selectedDetailLog.da_chot ? 'Đã chốt công' : 'Chưa chốt'}
+                      {selectedDetailLog.da_chot ? 'Đã khóa kỳ lương' : 'Chưa khóa kỳ công'}
                     </span>
                   </span>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400 block mb-1">Người hiệu chỉnh thủ công:</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  <span className="text-slate-400 block mb-1">
+                    {selectedDetailLog.don_tu || selectedDetailLog.don_tu_id
+                      ? 'Người duyệt / Ghi nhận:'
+                      : 'Người hiệu chỉnh thủ công:'}
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 block">
                     {selectedDetailLog.nguoi_ghi_de?.ho_ten ||
                       (selectedDetailLog.ghi_de_thu_cong ? 'Quản trị viên' : 'Chấm công tự động')}
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-400 block mt-0.5">
+                    Tạo: {selectedDetailLog.tao_luc ? new Date(selectedDetailLog.tao_luc).toLocaleString('vi-VN') : '—'} • Sửa:{' '}
+                    {selectedDetailLog.cap_nhat_luc ? new Date(selectedDetailLog.cap_nhat_luc).toLocaleString('vi-VN') : '—'}
                   </span>
                 </div>
                 {selectedDetailLog.lich_trinh && (
@@ -1430,36 +1473,48 @@ export const AttendanceManage: React.FC = () => {
                   </div>
                 )}
                 {(selectedDetailLog.don_nghi_phep || selectedDetailLog.don_tu || selectedDetailLog.don_tu_id) && (
-                  <div className="col-span-2 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20">
-                    <span className="text-slate-400 block mb-0.5">Đơn từ liên kết (Nghỉ phép / Công tác):</span>
-                    <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300">
-                      {(() => {
-                        const lr = selectedDetailLog.don_nghi_phep || selectedDetailLog.don_tu;
-                        if (!lr) return `Mã đơn: ${selectedDetailLog.don_tu_id}`;
-                        const dateRange =
-                          lr.ngay_bat_dau && lr.ngay_ket_thuc
-                            ? ` • ${String(lr.ngay_bat_dau).slice(0, 10)} → ${String(lr.ngay_ket_thuc).slice(0, 10)}`
-                            : '';
-                        return `${lr.loai_don || 'Đơn'} (${lr.trang_thai || ''})${dateRange}`;
-                      })()}
-                    </span>
+                  <div className="col-span-2 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-1">
+                    <span className="text-slate-400 block">Đơn từ liên kết (Nghỉ phép / Giải trình / Đổi ca):</span>
+                    {(() => {
+                      const info = formatLeaveReferenceText(selectedDetailLog);
+                      return (
+                        <>
+                          <div className="font-semibold text-indigo-700 dark:text-indigo-300">
+                            {info.title}
+                            {info.dateRange ? ` • ${info.dateRange}` : ''}
+                          </div>
+                          {info.reason && (
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                              <span className="text-slate-400">Lý do đơn: </span>
+                              {info.reason}
+                            </div>
+                          )}
+                          {info.approvalNote && (
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                              <span className="text-slate-400">Ghi chú duyệt: </span>
+                              {info.approvalNote}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
 
-              {/* Chi tiết các lượt quẹt thô */}
+              {/* Chi tiết các lượt điểm danh thực tế */}
               {(() => {
                 const rawPunches = selectedDetailLog.luot_quet || [];
                 return Array.isArray(rawPunches) && rawPunches.length > 0 ? (
                   <div className="space-y-2 text-xs">
                     <label className="block font-bold uppercase tracking-wider text-slate-500">
-                      Lượt Quẹt Sinh Trắc Học ({rawPunches.length} lượt)
+                      Chi Tiết Lượt Điểm Danh ({rawPunches.length} lượt)
                     </label>
                     <div className="space-y-2">
                       {rawPunches.map((p, idx) => {
                         const isCheckIn = p.loai_quet === 'check_in';
                         const punchTimeVal = p.thoi_gian_quet;
-                        const methodStr = p.phuong_thuc || 'face_ai';
+                        const methodLabel = getPunchMethodLabel(p.phuong_thuc);
                         const deviceStr = p.ma_thiet_bi || '—';
                         const angleStr = p.goc_mat_nhan_dien;
                         const distM = p.khoang_cach_met;
@@ -1482,7 +1537,7 @@ export const AttendanceManage: React.FC = () => {
                                 {isCheckIn ? 'Vào ca' : 'Tan ca'} • {formatTimeVN(punchTimeVal)}
                               </div>
                               <div className="text-[11px] text-slate-500 mt-0.5">
-                                Phương thức: {methodStr} • Thiết bị: {deviceStr}
+                                Phương thức: {methodLabel} • Thiết bị: {deviceStr}
                                 {angleStr ? ` • Góc mặt: ${angleStr}` : ''}
                               </div>
                               {(distM != null || gpsAcc != null || (latVal != null && lngVal != null)) && (
@@ -1540,17 +1595,25 @@ export const AttendanceManage: React.FC = () => {
                   />
                   <div>
                     <div className="font-bold">
-                      {selectedDetailLog.co_gian_lan ? 'Cảnh Báo Gian Lận / Vi Phạm An Ninh' : 'Lý Do Hiệu Chỉnh / Ghi Đè Công'}
+                      {selectedDetailLog.co_gian_lan
+                        ? 'Cảnh Báo Gian Lận / Vi Phạm An Ninh'
+                        : selectedDetailLog.don_tu || selectedDetailLog.don_tu_id
+                          ? 'Thông Tin Phê Duyệt & Lý Do Ghi Nhận Công'
+                          : 'Lý Do Hiệu Chỉnh / Ghi Đè Công'}
                     </div>
                     <div>
-                      {selectedDetailLog.ly_do_gian_lan || selectedDetailLog.ly_do_ghi_de || 'Phát hiện vị trí chấm công ngoài bán kính cho phép.'}
+                      {selectedDetailLog.co_gian_lan
+                        ? selectedDetailLog.ly_do_gian_lan || 'Phát hiện vị trí chấm công ngoài bán kính cho phép.'
+                        : formatOverrideReasonText(selectedDetailLog)}
                     </div>
                   </div>
                 </div>
               )}
 
+              </div>
+
               {/* Modal Footer */}
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 shrink-0">
                 <Button variant="outline" size="sm" onClick={() => setSelectedDetailLog(null)}>
                   Đóng
                 </Button>

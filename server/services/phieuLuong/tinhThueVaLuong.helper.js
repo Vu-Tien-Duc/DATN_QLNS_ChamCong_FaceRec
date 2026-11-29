@@ -8,6 +8,7 @@ const {
   PhongBan,
   NhatKyChamCong,
   DonNghiPhep,
+  NgayNghiLe,
   CauHinhHeThong,
 } = require('../../models');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
@@ -228,6 +229,31 @@ const normalizePositionCode = (value) =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
 
+// Đếm số ngày nghỉ lễ trong tháng rơi vào ngày làm việc (Thứ 2 - Thứ 6) chưa có log chấm công
+const countPaidWeekdayHolidaysInMonth = (holidayRows, startDateStr, endDateStr, logsByDate) => {
+  const paidDates = new Set();
+  for (const h of holidayRows || []) {
+    const rawStart = h.ngay_bat_dau ? String(h.ngay_bat_dau).slice(0, 10) : '';
+    const rawEnd = h.ngay_ket_thuc ? String(h.ngay_ket_thuc).slice(0, 10) : rawStart;
+    if (!rawStart || !rawEnd) continue;
+    const from = rawStart > startDateStr ? rawStart : startDateStr;
+    const to = rawEnd < endDateStr ? rawEnd : endDateStr;
+    if (from > to) continue;
+
+    const cursor = new Date(`${from}T00:00:00Z`);
+    const endDt = new Date(`${to}T00:00:00Z`);
+    while (cursor <= endDt) {
+      const weekday = cursor.getUTCDay();
+      const iso = cursor.toISOString().slice(0, 10);
+      if (weekday !== 0 && weekday !== 6 && !logsByDate.has(iso)) {
+        paidDates.add(iso);
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+  }
+  return paidDates.size;
+};
+
 // Tính toán chi tiết lương, phụ cấp, khấu trừ, bảo hiểm và thuế cho một nhân sự trong tháng
 const calculateUserPayroll = async ({ user, month, year, configParams, createdBy }) => {
   const userId = user.id;
@@ -343,7 +369,26 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
   }
 
   const unexcusedAbsenceDays = Math.round(rawAbsenceDays * 100) / 100;
-  const actualWorkDays = Math.round(rawWorkedDays * 100) / 100;
+  const workedDaysOnly = Math.round(rawWorkedDays * 100) / 100;
+
+  let holidayWorkDays = 0;
+  if (!isFaculty && !isVisitingLecturer && workedDaysOnly > 0 && NgayNghiLe && typeof NgayNghiLe.findAll === 'function') {
+    const holidays = await NgayNghiLe.findAll({
+      where: {
+        ngay_bat_dau: { [Op.lte]: endDateStr },
+        ngay_ket_thuc: { [Op.gte]: startDateStr },
+      },
+      attributes: ['ngay_bat_dau', 'ngay_ket_thuc'],
+      raw: true,
+    });
+    holidayWorkDays = countPaidWeekdayHolidaysInMonth(holidays, startDateStr, endDateStr, logsByDate);
+  }
+
+  const standardWorkingDays = configParams.so_ngay_cong_chuan || 22;
+  const actualWorkDays =
+    !isFaculty && !isVisitingLecturer
+      ? Math.min(standardWorkingDays, Math.round((workedDaysOnly + holidayWorkDays) * 100) / 100)
+      : workedDaysOnly;
 
   const quotaReductionRate = Math.min(0.95, Math.max(0, Number(positionConfig?.ty_le_giam_dinh_muc || 0)));
   const dinhMucGoc = isVisitingLecturer
@@ -354,15 +399,16 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
   const gioVuot = isFaculty ? Math.max(0, Math.round(totalActualTeachingHours - dinhMucGoc)) : 0;
   const thuLaoVuotGio = isFaculty ? Math.round(gioVuot * configParams.don_gia_gio_chuan) : 0;
 
-  const standardWorkingDays = configParams.so_ngay_cong_chuan || 22;
-  const hasNoActualWork = attendanceLogs.length === 0 || actualWorkDays <= 0;
+  const hasNoActualWork = attendanceLogs.length === 0 || workedDaysOnly <= 0;
   const payRatio = isVisitingLecturer
     ? 0
     : hasNoActualWork
       ? 0
-      : unexcusedAbsenceDays > 0
-        ? Math.max(0, (standardWorkingDays - unexcusedAbsenceDays) / standardWorkingDays)
-        : 1;
+      : isFaculty
+        ? unexcusedAbsenceDays > 0
+          ? Math.max(0, (standardWorkingDays - unexcusedAbsenceDays) / standardWorkingDays)
+          : 1
+        : Math.min(1, actualWorkDays / standardWorkingDays);
 
   const adjustedLuongChinh = Math.round(luongChinh * payRatio);
   const phuCapChucVu = Math.round(heSoChucVu * luongCoSo * payRatio);
@@ -412,9 +458,13 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
     const reasonText =
       attendanceLogs.length === 0
         ? 'Không phát sinh dữ liệu chấm công trong kỳ'
-        : actualWorkDays <= 0
+        : workedDaysOnly <= 0
           ? 'Vắng mặt toàn bộ kỳ công trong tháng'
-          : `Khấu trừ ${unexcusedAbsenceDays} ngày vắng không phép / thiếu check-out`;
+          : isFaculty
+            ? `Khấu trừ ${unexcusedAbsenceDays} ngày vắng không phép / thiếu check-out`
+            : `Tính theo công thực tế (${actualWorkDays}/${standardWorkingDays} ngày công chuẩn${
+                holidayWorkDays > 0 ? `, gồm ${holidayWorkDays} ngày lễ` : ''
+              })`;
     deductions.push({
       ly_do: reasonText,
       so_tien: absenceDeduction,

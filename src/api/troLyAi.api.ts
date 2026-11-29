@@ -80,6 +80,7 @@ export interface AIChatMessage {
   timestamp: string;
   isError?: boolean;
   sources?: AIRagSource[];
+  fallbackErrors?: Array<{ provider: string; error: string }>;
   attachmentPreview?: {
     type: 'image' | 'document';
     name: string;
@@ -111,45 +112,183 @@ export interface AIChatResponseData {
   fallbackErrors?: Array<{ provider: string; error: string }>;
 }
 
+const buildChatRequestPayload = (payload: AIChatPayload): FormData | Record<string, any> => {
+  if (payload.file) {
+    const formData = new FormData();
+    formData.append('tin_nhan', payload.message || '');
+    if (payload.mode) formData.append('che_do', payload.mode);
+    if (payload.history) formData.append('lich_su', JSON.stringify(payload.history));
+    if (payload.provider) formData.append('nha_cung_cap', payload.provider);
+    if (payload.model) formData.append('mo_hinh', payload.model);
+    if (payload.documentIds && payload.documentIds.length > 0) {
+      formData.append('danh_sach_tai_lieu_id', JSON.stringify(payload.documentIds));
+    }
+    if (payload.useRag !== undefined) {
+      formData.append('dung_rag', String(payload.useRag));
+    }
+    formData.append('file', payload.file);
+    return formData;
+  }
+
+  return {
+    tin_nhan: payload.message || '',
+    ...(payload.mode ? { che_do: payload.mode } : {}),
+    ...(payload.history ? { lich_su: payload.history } : {}),
+    ...(payload.provider ? { nha_cung_cap: payload.provider } : {}),
+    ...(payload.model ? { mo_hinh: payload.model } : {}),
+    ...(payload.documentIds && payload.documentIds.length > 0
+      ? { danh_sach_tai_lieu_id: payload.documentIds }
+      : {}),
+    ...(payload.useRag !== undefined ? { dung_rag: payload.useRag } : {}),
+  };
+};
+
 export const aiApi = {
   chat: async (payload: AIChatPayload): Promise<ApiResponse<AIChatResponseData>> => {
-    if (payload.file) {
-      const formData = new FormData();
-      formData.append('tin_nhan', payload.message || '');
-      if (payload.mode) formData.append('che_do', payload.mode);
-      if (payload.history) formData.append('lich_su', JSON.stringify(payload.history));
-      if (payload.provider) formData.append('nha_cung_cap', payload.provider);
-      if (payload.model) formData.append('mo_hinh', payload.model);
-      if (payload.documentIds && payload.documentIds.length > 0) {
-        formData.append('danh_sach_tai_lieu_id', JSON.stringify(payload.documentIds));
-      }
-      if (payload.useRag !== undefined) {
-        formData.append('dung_rag', String(payload.useRag));
-      }
-      formData.append('file', payload.file);
-
-      const response = await apiClient.post<ApiResponse<AIChatResponseData>>('/tro-ly-ai/tro-chuyen', formData, {
+    const body = buildChatRequestPayload(payload);
+    if (body instanceof FormData) {
+      const response = await apiClient.post<ApiResponse<AIChatResponseData>>('/tro-ly-ai/tro-chuyen', body, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 60000,
       });
       return response.data;
     }
 
-    const jsonPayload = {
-      tin_nhan: payload.message || '',
-      ...(payload.mode ? { che_do: payload.mode } : {}),
-      ...(payload.history ? { lich_su: payload.history } : {}),
-      ...(payload.provider ? { nha_cung_cap: payload.provider } : {}),
-      ...(payload.model ? { mo_hinh: payload.model } : {}),
-      ...(payload.documentIds && payload.documentIds.length > 0
-        ? { danh_sach_tai_lieu_id: payload.documentIds }
-        : {}),
-      ...(payload.useRag !== undefined ? { dung_rag: payload.useRag } : {}),
-    };
-    const response = await apiClient.post<ApiResponse<AIChatResponseData>>('/tro-ly-ai/tro-chuyen', jsonPayload, {
+    const response = await apiClient.post<ApiResponse<AIChatResponseData>>('/tro-ly-ai/tro-chuyen', body, {
       timeout: 45000,
     });
     return response.data;
+  },
+
+  chatStream: async (
+    payload: AIChatPayload,
+    handlers: {
+      onChunk: (delta: string) => void;
+      signal?: AbortSignal;
+    }
+  ): Promise<ApiResponse<AIChatResponseData>> => {
+    const body = buildChatRequestPayload(payload);
+    const baseURL = String(apiClient.defaults.baseURL || '/api').replace(/\/$/, '');
+    const defaultAuth = apiClient.defaults.headers.common?.['Authorization'];
+    const storedToken =
+      typeof window !== 'undefined'
+        ? sessionStorage.getItem('token') ||
+          sessionStorage.getItem('accessToken') ||
+          localStorage.getItem('token') ||
+          localStorage.getItem('accessToken')
+        : null;
+    const authHeader =
+      typeof defaultAuth === 'string' && defaultAuth.trim()
+        ? defaultAuth
+        : storedToken
+          ? `Bearer ${storedToken}`
+          : '';
+
+    const headers: Record<string, string> = {};
+    if (authHeader) headers['Authorization'] = authHeader;
+    if (!(body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    const timeoutController = new AbortController();
+    const timeoutId = setTimeout(() => {
+      timeoutController.abort(new Error('Yêu cầu tới Trợ lý AI bị quá thời gian phản hồi.'));
+    }, 65000);
+    const onExternalAbort = () => timeoutController.abort(handlers.signal?.reason);
+    if (handlers.signal) {
+      if (handlers.signal.aborted) {
+        clearTimeout(timeoutId);
+        timeoutController.abort(handlers.signal.reason);
+      } else {
+        handlers.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    try {
+      const response = await fetch(`${baseURL}/tro-ly-ai/tro-chuyen-stream`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: body instanceof FormData ? body : JSON.stringify(body),
+        signal: timeoutController.signal,
+      });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (response.status === 401 || response.status === 404) {
+        // Fallback qua Axios để kích hoạt interceptor refresh-token (401) hoặc route JSON tương thích cũ (404)
+        return aiApi.chat(payload);
+      }
+      if (response.ok && contentType.includes('application/json')) {
+        return (await response.json()) as ApiResponse<AIChatResponseData>;
+      }
+      if (!response.ok || !contentType.includes('text/event-stream') || !response.body) {
+        const errJson = await response.json().catch(() => null);
+        throw new Error(errJson?.message || `Lỗi kết nối AI (${response.status})`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let finalResponse: ApiResponse<AIChatResponseData> | null = null;
+      let streamError: Error | null = null;
+
+      const handleSseBlock = (block: string) => {
+        let eventName = 'message';
+        const dataLines: string[] = [];
+        for (const line of block.split(/\r?\n/)) {
+          if (line.startsWith('event:')) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length === 0) return;
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(dataLines.join('\n'));
+        } catch {
+          return;
+        }
+
+        if (eventName === 'chunk' && typeof parsed?.delta === 'string') {
+          handlers.onChunk(parsed.delta);
+        } else if (eventName === 'done') {
+          finalResponse = parsed as ApiResponse<AIChatResponseData>;
+        } else if (eventName === 'error') {
+          streamError = new Error(parsed?.message || 'Có lỗi xảy ra khi nhận luồng phản hồi từ AI.');
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() || '';
+        for (const block of blocks) {
+          handleSseBlock(block);
+        }
+        if (streamError) break;
+      }
+
+      buffer += decoder.decode();
+      if (!streamError && buffer.trim()) {
+        for (const block of buffer.split(/\r?\n\r?\n/)) {
+          if (block.trim()) handleSseBlock(block);
+        }
+      }
+
+      if (streamError) throw streamError;
+      if (!finalResponse) {
+        throw new Error('Luồng phản hồi từ Trợ lý AI bị ngắt trước khi hoàn tất.');
+      }
+      return finalResponse;
+    } finally {
+      clearTimeout(timeoutId);
+      if (handlers.signal) {
+        handlers.signal.removeEventListener('abort', onExternalAbort);
+      }
+    }
   },
 
   getModes: async (): Promise<

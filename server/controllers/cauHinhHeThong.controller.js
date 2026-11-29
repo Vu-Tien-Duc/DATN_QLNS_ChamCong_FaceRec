@@ -48,7 +48,14 @@ const updateSystemConfig = async (req, res) => {
   return sendError(res, 'Vui lòng cung cấp khóa cấu hình (khoa_cau_hinh) và giá trị mới (gia_tri).', null, 400);
 };
 
+// GET /api/he-thong/cau-hinh/hien-key-ai - Lấy API Key AI đầy đủ cho Admin bấm Hiện Key
+const revealAiApiKeys = async (req, res) => {
+  const keys = await systemConfigService.revealAiSecretConfigs(req.user, req);
+  return sendSuccess(res, 'Lấy khóa API AI thành công.', keys);
+};
+
 module.exports = {
   getSystemConfigs,
   updateSystemConfig,
+  revealAiApiKeys,
 };

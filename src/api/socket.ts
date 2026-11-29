@@ -17,7 +17,11 @@ export function getSocket(): Socket {
       localStorage.getItem('accessToken') ||
       localStorage.getItem('token');
 
-    const socketUrl = (import.meta as any).env?.VITE_SOCKET_URL || window.location.origin;
+    const socketUrl =
+      (import.meta as any).env?.VITE_SOCKET_URL ||
+      (typeof window !== 'undefined' && (import.meta as any).env?.DEV && window.location.port === '5173'
+        ? `${window.location.protocol}//${window.location.hostname}:5000`
+        : window.location.origin);
 
     socketInstance = io(socketUrl, {
       path: '/socket.io',

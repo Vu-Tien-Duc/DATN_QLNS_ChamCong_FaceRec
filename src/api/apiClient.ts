@@ -9,8 +9,13 @@ export interface ApiResponse<T = any> {
   errors?: any;
 }
 
+const resolvedApiBaseUrl =
+  typeof window !== 'undefined' && (import.meta as any).env?.DEV && window.location.port === '5173'
+    ? `${window.location.protocol}//${window.location.hostname}:5000/api`
+    : '/api';
+
 export const apiClient = axios.create({
-  baseURL: '/api',
+  baseURL: resolvedApiBaseUrl,
   timeout: 30000,
   withCredentials: true,
   headers: {
@@ -230,7 +235,7 @@ apiClient.interceptors.response.use(
 
     try {
       const res = await axios.post<ApiResponse<{ token: string; ma_lam_moi?: string }>>(
-        '/api/xac-thuc/lam-moi-token',
+        `${resolvedApiBaseUrl}/xac-thuc/lam-moi-token`,
         { ma_lam_moi: refreshToken },
         { withCredentials: true }
       );

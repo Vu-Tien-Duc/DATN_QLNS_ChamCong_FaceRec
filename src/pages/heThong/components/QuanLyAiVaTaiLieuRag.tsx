@@ -38,14 +38,17 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
   const [providers, setProviders] = useState<AIProviderInfo[]>([]);
   const [defaultProvider, setDefaultProvider] = useState('gemini');
   const [geminiKey, setGeminiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
+  const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
   const [groqKey, setGroqKey] = useState('');
   const [groqModel, setGroqModel] = useState('llama-3.3-70b-versatile');
   const [deepseekKey, setDeepseekKey] = useState('');
   const [deepseekModel, setDeepseekModel] = useState('deepseek-chat');
   const [configuredMasks, setConfiguredMasks] = useState<Record<string, string>>({});
+  const [revealedKeys, setRevealedKeys] = useState<Record<string, string>>({});
+  const [dirtyKeys, setDirtyKeys] = useState<Record<string, boolean>>({});
   const [pendingClearKeys, setPendingClearKeys] = useState<Record<string, boolean>>({});
   const [showKeys, setShowKeys] = useState(false);
+  const [loadingRevealKeys, setLoadingRevealKeys] = useState(false);
   const [savingAiConfig, setSavingAiConfig] = useState(false);
 
   const [documents, setDocuments] = useState<AIDocumentItem[]>([]);
@@ -84,7 +87,10 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
         }
       }
       setConfiguredMasks(masks);
+      setRevealedKeys({});
+      setDirtyKeys({});
       setPendingClearKeys({});
+      setShowKeys(false);
       if (map.AI_DEFAULT_PROVIDER) setDefaultProvider(map.AI_DEFAULT_PROVIDER);
       if (map.GEMINI_MODEL) setGeminiModel(map.GEMINI_MODEL);
       if (map.GROQ_MODEL) setGroqModel(map.GROQ_MODEL);
@@ -105,12 +111,40 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
     loadAiSettingsAndDocs();
   }, [loadAiSettingsAndDocs]);
 
+  const handleToggleShowKeys = async () => {
+    if (showKeys) {
+      setShowKeys(false);
+      return;
+    }
+    setLoadingRevealKeys(true);
+    try {
+      const fullKeys = await systemConfigApi.revealAiKeys();
+      setRevealedKeys(fullKeys || {});
+      setShowKeys(true);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Không thể tải giá trị API Key.');
+    } finally {
+      setLoadingRevealKeys(false);
+    }
+  };
+
+  const getKeyInputValue = (keyName: 'GEMINI_API_KEY' | 'GROQ_API_KEY' | 'DEEPSEEK_API_KEY', typedValue: string) => {
+    if (pendingClearKeys[keyName]) return '';
+    if (dirtyKeys[keyName]) return typedValue;
+    const providerId = keyName === 'GEMINI_API_KEY' ? 'gemini' : keyName === 'GROQ_API_KEY' ? 'groq' : 'deepseek';
+    const isEnvOrDbConfigured = Boolean(configuredMasks[keyName] || providers.find((p) => p.id === providerId)?.isConfigured);
+    if (showKeys) {
+      return revealedKeys[keyName] || '';
+    }
+    return isEnvOrDbConfigured ? '****************' : '';
+  };
+
   const handleSaveAiConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (
-      isMaskedSecretValue(geminiKey) ||
-      isMaskedSecretValue(groqKey) ||
-      isMaskedSecretValue(deepseekKey)
+      (dirtyKeys.GEMINI_API_KEY && isMaskedSecretValue(geminiKey)) ||
+      (dirtyKeys.GROQ_API_KEY && isMaskedSecretValue(groqKey)) ||
+      (dirtyKeys.DEEPSEEK_API_KEY && isMaskedSecretValue(deepseekKey))
     ) {
       toast.error('Vui lòng nhập API Key thật mới hoặc bấm Xóa Key thay vì giữ chuỗi che dấu (****).');
       return;
@@ -120,23 +154,23 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
     try {
       const payload: Array<{ khoa_cau_hinh: string; gia_tri: string }> = [
         { khoa_cau_hinh: 'AI_DEFAULT_PROVIDER', gia_tri: defaultProvider },
-        { khoa_cau_hinh: 'GEMINI_MODEL', gia_tri: geminiModel.trim() || 'gemini-2.5-flash' },
+        { khoa_cau_hinh: 'GEMINI_MODEL', gia_tri: geminiModel.trim() || 'gemini-3.5-flash-lite' },
         { khoa_cau_hinh: 'GROQ_MODEL', gia_tri: groqModel.trim() || 'llama-3.3-70b-versatile' },
         { khoa_cau_hinh: 'DEEPSEEK_MODEL', gia_tri: deepseekModel.trim() || 'deepseek-chat' },
       ];
       if (pendingClearKeys.GEMINI_API_KEY) {
         payload.push({ khoa_cau_hinh: 'GEMINI_API_KEY', gia_tri: '' });
-      } else if (geminiKey.trim()) {
+      } else if (dirtyKeys.GEMINI_API_KEY && geminiKey.trim()) {
         payload.push({ khoa_cau_hinh: 'GEMINI_API_KEY', gia_tri: geminiKey.trim() });
       }
       if (pendingClearKeys.GROQ_API_KEY) {
         payload.push({ khoa_cau_hinh: 'GROQ_API_KEY', gia_tri: '' });
-      } else if (groqKey.trim()) {
+      } else if (dirtyKeys.GROQ_API_KEY && groqKey.trim()) {
         payload.push({ khoa_cau_hinh: 'GROQ_API_KEY', gia_tri: groqKey.trim() });
       }
       if (pendingClearKeys.DEEPSEEK_API_KEY) {
         payload.push({ khoa_cau_hinh: 'DEEPSEEK_API_KEY', gia_tri: '' });
-      } else if (deepseekKey.trim()) {
+      } else if (dirtyKeys.DEEPSEEK_API_KEY && deepseekKey.trim()) {
         payload.push({ khoa_cau_hinh: 'DEEPSEEK_API_KEY', gia_tri: deepseekKey.trim() });
       }
 
@@ -229,10 +263,21 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setShowKeys((p) => !p)}
-                className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                disabled={loadingRevealKeys}
+                onClick={handleToggleShowKeys}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 ${
+                  showKeys
+                    ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
               >
-                {showKeys ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {loadingRevealKeys ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : showKeys ? (
+                  <EyeOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" />
+                )}
                 <span>{showKeys ? 'Ẩn Key' : 'Hiện Key'}</span>
               </button>
             </div>
@@ -309,15 +354,16 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
                     <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type={showKeys ? 'text' : 'password'}
-                      value={geminiKey}
+                      value={getKeyInputValue('GEMINI_API_KEY', geminiKey)}
                       disabled={Boolean(pendingClearKeys.GEMINI_API_KEY)}
-                      onChange={(e) => setGeminiKey(e.target.value)}
+                      onChange={(e) => {
+                        setDirtyKeys((prev) => ({ ...prev, GEMINI_API_KEY: true }));
+                        setGeminiKey(e.target.value);
+                      }}
                       placeholder={
                         pendingClearKeys.GEMINI_API_KEY
                           ? 'Sẽ xóa key khi bấm Lưu...'
-                          : configuredMasks.GEMINI_API_KEY
-                            ? `Đã cấu hình (${configuredMasks.GEMINI_API_KEY}) — nhập mới để thay thế`
-                            : 'AIzaSy... (Để trống nếu giữ nguyên key trong .env)'
+                          : 'AIzaSy... (Nhập API Key Gemini)'
                       }
                       className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] disabled:opacity-50"
                     />
@@ -329,11 +375,17 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    list="gemini-model-suggestions"
                     value={geminiModel}
                     onChange={(e) => setGeminiModel(e.target.value)}
-                    placeholder="gemini-2.5-flash"
+                    placeholder="gemini-3.5-flash-lite"
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]"
                   />
+                  <datalist id="gemini-model-suggestions">
+                    <option value="gemini-3.5-flash-lite" />
+                    <option value="gemini-3.6-flash" />
+                    <option value="gemini-2.5-flash" />
+                  </datalist>
                 </div>
               </div>
 
@@ -364,15 +416,16 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
                   </div>
                   <input
                     type={showKeys ? 'text' : 'password'}
-                    value={groqKey}
+                    value={getKeyInputValue('GROQ_API_KEY', groqKey)}
                     disabled={Boolean(pendingClearKeys.GROQ_API_KEY)}
-                    onChange={(e) => setGroqKey(e.target.value)}
+                    onChange={(e) => {
+                      setDirtyKeys((prev) => ({ ...prev, GROQ_API_KEY: true }));
+                      setGroqKey(e.target.value);
+                    }}
                     placeholder={
                       pendingClearKeys.GROQ_API_KEY
                         ? 'Sẽ xóa key khi bấm Lưu...'
-                        : configuredMasks.GROQ_API_KEY
-                          ? `Đã cấu hình (${configuredMasks.GROQ_API_KEY}) — nhập mới để thay thế`
-                          : 'gsk_... (Tùy chọn)'
+                        : 'gsk_... (Tùy chọn)'
                     }
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] disabled:opacity-50"
                   />
@@ -418,15 +471,16 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
                   </div>
                   <input
                     type={showKeys ? 'text' : 'password'}
-                    value={deepseekKey}
+                    value={getKeyInputValue('DEEPSEEK_API_KEY', deepseekKey)}
                     disabled={Boolean(pendingClearKeys.DEEPSEEK_API_KEY)}
-                    onChange={(e) => setDeepseekKey(e.target.value)}
+                    onChange={(e) => {
+                      setDirtyKeys((prev) => ({ ...prev, DEEPSEEK_API_KEY: true }));
+                      setDeepseekKey(e.target.value);
+                    }}
                     placeholder={
                       pendingClearKeys.DEEPSEEK_API_KEY
                         ? 'Sẽ xóa key khi bấm Lưu...'
-                        : configuredMasks.DEEPSEEK_API_KEY
-                          ? `Đã cấu hình (${configuredMasks.DEEPSEEK_API_KEY}) — nhập mới để thay thế`
-                          : 'sk-... (Tùy chọn)'
+                        : 'sk-... (Tùy chọn)'
                     }
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px] disabled:opacity-50"
                   />

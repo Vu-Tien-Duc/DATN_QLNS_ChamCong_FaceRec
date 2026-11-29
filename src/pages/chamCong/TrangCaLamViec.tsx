@@ -537,6 +537,18 @@ export const Shifts: React.FC = () => {
             <option value="inactive">Tạm ngưng</option>
           </select>
 
+          {(searchKeyword || selectedPeriod || selectedStatus) && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="h-9 px-3 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              title="Đặt lại tất cả bộ lọc"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Đặt lại</span>
+            </button>
+          )}
+
           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium ml-auto whitespace-nowrap">
             {filteredShifts.length} / {shifts.length} ca
           </span>

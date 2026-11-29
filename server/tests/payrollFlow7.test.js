@@ -250,11 +250,18 @@ describe('Luồng 7 — Payroll Calculation Engine (P0/P1)', () => {
   });
 
   it('tách chính xác BHXH, BHYT (trần 20 × lương CS) và BHTN (trần 20 × lương tối thiểu vùng)', async () => {
-    // Lương chính = 70,840,000 (hệ số 28 * 2,530,000) -> > 50,600,000 trần BHXH/BHYT, < 99,200,000 trần BHTN
-    stub(models.NhatKyChamCong, 'findAll', async () => [
-      { ngay_cong: '2026-10-10', trang_thai: 'on_time', lich_trinh_id: null, so_tiet_thuc_day: 0, so_gio_cong: 8, don_tu_id: null },
-    ]);
+    // Lương chính = 70,840,000 (hệ số 28 * 2,530,000) với 22/22 ngày công -> > 50,600,000 trần BHXH/BHYT, < 99,200,000 trần BHTN
+    const fullMonthLogs = Array.from({ length: 22 }, (_, i) => ({
+      ngay_cong: `2026-10-${String(i + 1).padStart(2, '0')}`,
+      trang_thai: 'on_time',
+      lich_trinh_id: null,
+      so_tiet_thuc_day: 0,
+      so_gio_cong: 8,
+      don_tu_id: null,
+    }));
+    stub(models.NhatKyChamCong, 'findAll', async () => fullMonthLogs);
     stub(models.DonNghiPhep, 'findAll', async () => []);
+    stub(models.NgayNghiLe, 'findAll', async () => []);
 
     const highEarn = await calculateUserPayroll({
       user: {
@@ -283,6 +290,37 @@ describe('Luồng 7 — Payroll Calculation Engine (P0/P1)', () => {
     assert.equal(formatted.bao_hiem.bhyt, 759000);
     assert.equal(formatted.bao_hiem.bhtn, 708400);
     assert.equal(formatted.bao_hiem.tong_bao_hiem, 5515400);
+  });
+
+  it('tính lương khối hành chính theo công thực tế + ngày nghỉ lễ trong tuần / 22 công chuẩn', async () => {
+    // 2 ngày đi làm (2026-09-03, 2026-09-04) + 1 ngày lễ Quốc khánh 2026-09-02 (Thứ 4) => 3/22 công
+    stub(models.NhatKyChamCong, 'findAll', async () => [
+      { ngay_cong: '2026-09-03', trang_thai: 'on_time', lich_trinh_id: null, so_tiet_thuc_day: 0, so_gio_cong: 8, don_tu_id: null },
+      { ngay_cong: '2026-09-04', trang_thai: 'on_time', lich_trinh_id: null, so_tiet_thuc_day: 0, so_gio_cong: 8, don_tu_id: null },
+    ]);
+    stub(models.DonNghiPhep, 'findAll', async () => []);
+    stub(models.NgayNghiLe, 'findAll', async () => [
+      { ngay_bat_dau: '2026-09-02', ngay_ket_thuc: '2026-09-02' },
+    ]);
+
+    const adminRes = await calculateUserPayroll({
+      user: {
+        id: ID_GV,
+        vai_tro_chinh: 'tccb',
+        ho_so: { he_so_luong: 3.0, loai_nhan_su: 'hanh_chinh', loai_hop_dong: 'toan_thoi_gian' },
+      },
+      month: 9,
+      year: 2026,
+      configParams: BASE_CONFIG,
+      createdBy: ID_KE_TOAN,
+    });
+
+    const fullSalary = Math.round(2530000 * 3.0);
+    const expectedSalary = Math.round(fullSalary * (3 / 22));
+    assert.equal(adminRes.payrollFields.so_cong_thuc_te, 3);
+    assert.equal(fullSalary - adminRes.payrollFields.tong_giam_tru, expectedSalary);
+    assert.ok(adminRes.deductions[0].ly_do.includes('3/22'));
+    assert.ok(adminRes.deductions[0].ly_do.includes('1 ngày lễ'));
   });
 });
 
@@ -403,6 +441,55 @@ describe('Luồng 7 — Generate, Lock/Unlock, Audit & Validation (Service)', ()
     assert.equal(res.da_khoa, true);
     assert.equal(payrollWhereCalls[0].id, ID_PAYROLL_1);
     assert.deepEqual(attWhereCalls[0].nguoi_dung_id, { [Object.getOwnPropertySymbols(attWhereCalls[0].nguoi_dung_id)[0]]: [ID_GV] });
+  });
+
+  it('tính lại riêng 1 phiếu lương nháp theo nguoi_dung_id dù các nhân sự khác cùng kỳ đã khóa/chi trả', async () => {
+    const userFindWhere = [];
+    const countIncludeWhere = [];
+    stub(sequelize, 'transaction', async (_opts, cb) => {
+      const fn = typeof _opts === 'function' ? _opts : cb;
+      return fn({});
+    });
+    stub(models.PhieuLuong, 'count', async (opts) => {
+      countIncludeWhere.push(opts?.include?.[0]?.where || {});
+      return 0; // Chỉ kiểm tra đúng nguoi_dung_id mục tiêu (đang ở Bản Nháp)
+    });
+    stub(models.NguoiDung, 'findAll', async (opts) => {
+      userFindWhere.push(opts?.where || {});
+      return [
+        {
+          id: ID_GV,
+          vai_tro_chinh: 'nhan_vien',
+          ho_so: { he_so_luong: 3.0, loai_nhan_su: 'hanh_chinh', loai_hop_dong: 'toan_thoi_gian' },
+          danh_sach_vai_tro: [],
+        },
+      ];
+    });
+    stub(models.CauHinhHeThong, 'findAll', async () => []);
+    stub(models.NhatKyChamCong, 'findAll', async () => [
+      { ngay_cong: '2026-10-05', trang_thai: 'on_time', lich_trinh_id: null, so_tiet_thuc_day: 0, so_gio_cong: 8, don_tu_id: null },
+    ]);
+    stub(models.DonNghiPhep, 'findAll', async () => []);
+    stub(models.NgayNghiLe, 'findAll', async () => []);
+    stub(models.PhieuLuong, 'findOne', async () => null);
+    stub(models.PhieuLuong, 'create', async (fields) => ({ id: ID_PAYROLL_1, ...fields }));
+    stub(models.GiamTruLuong, 'bulkCreate', async () => []);
+    stub(models.PhieuLuong, 'findAll', async () => [
+      { id: ID_PAYROLL_1, nguoi_dung_id: ID_GV, thang: 10, nam: 2026, thuc_linh: 345000, danh_sach_phu_cap: [] },
+    ]);
+    stub(models.NhatKyKiemToan, 'create', async (doc) => doc);
+
+    const res = await generateMonthlyPayroll({
+      thang: 10,
+      nam: 2026,
+      nguoi_dung_id: ID_GV,
+      currentUser: { id: ID_KE_TOAN, vai_tro_chinh: 'ke_toan' },
+    });
+
+    assert.equal(countIncludeWhere[0].id, ID_GV);
+    assert.equal(userFindWhere[0].id, ID_GV);
+    assert.equal(res.tong_da_tinh, 1);
+    assert.equal(res.phieu_luong.length, 1);
   });
 });
 

@@ -542,6 +542,38 @@ const bulkUpdateConfigs = async (configs = [], currentUser = null, req = null) =
   return appliedList.map((a) => a.resObj);
 };
 
+// Trả về nguyên văn các API Key AI cho tài khoản Admin khi chủ động bấm "Hiện Key" (có ghi audit log)
+const revealAiSecretConfigs = async (currentUser = null, req = null) => {
+  await loadConfigsIntoCache(true);
+  const result = {};
+  for (const key of SECRET_CONFIG_KEYS) {
+    const dbVal = getConfigSync(key, undefined);
+    const strVal =
+      typeof dbVal === 'string' && dbVal.trim()
+        ? dbVal.trim()
+        : typeof process.env[key] === 'string' && process.env[key].trim()
+          ? process.env[key].trim()
+          : '';
+    result[key] = strVal;
+  }
+
+  try {
+    await NhatKyKiemToan.create({
+      nguoi_thuc_hien_id: currentUser?.id || null,
+      loai_chu_the: currentUser ? 'user' : 'system',
+      hanh_dong: 'REVEAL_AI_API_KEYS',
+      loai_doi_tuong: 'cau_hinh_he_thong',
+      doi_tuong_id: 'AI_SECRET_KEYS',
+      dia_chi_ip: req?.ip || req?.connection?.remoteAddress || '127.0.0.1',
+      chi_tiet: { khoa_da_xem: Array.from(SECRET_CONFIG_KEYS) },
+    });
+  } catch (auditErr) {
+    console.warn('[SystemConfig] Không thể ghi log REVEAL_AI_API_KEYS:', auditErr?.message);
+  }
+
+  return result;
+};
+
 module.exports = {
   SECRET_CONFIG_KEYS,
   ALLOWED_CONFIG_KEYS,
@@ -554,4 +586,5 @@ module.exports = {
   getAllConfigs,
   updateConfig,
   bulkUpdateConfigs,
+  revealAiSecretConfigs,
 };
