@@ -33,6 +33,8 @@ export interface PublicFacultyDetail extends PublicFacultyItem {
 export interface DepartmentSummary {
   id: string;
   ten_khoa: string;
+  loai_don_vi?: string;
+  don_vi_cha_id?: string | null;
 }
 
 export interface FacultyStats {

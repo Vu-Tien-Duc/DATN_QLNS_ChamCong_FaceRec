@@ -211,25 +211,6 @@ export const App: React.FC = () => {
             }
           />
 
-          {/* Chuyển hướng tương thích ngược từ URL tiếng Anh cũ */}
-          <Route path="face-attendance" element={<Navigate to="/diem-danh-khuon-mat" replace />} />
-          <Route path="attendance-me" element={<Navigate to="/cham-cong-ca-nhan" replace />} />
-          <Route path="attendance-manage" element={<Navigate to="/quan-ly-cham-cong" replace />} />
-          <Route path="profile" element={<Navigate to="/ho-so" replace />} />
-          <Route path="leave-requests" element={<Navigate to="/don-nghi-phep" replace />} />
-          <Route path="schedules" element={<Navigate to="/lich-trinh" replace />} />
-          <Route path="users" element={<Navigate to="/nguoi-dung" replace />} />
-          <Route path="departments" element={<Navigate to="/phong-ban" replace />} />
-          <Route path="subjects" element={<Navigate to="/mon-hoc" replace />} />
-          <Route path="payroll" element={<Navigate to="/phieu-luong" replace />} />
-          <Route path="reports" element={<Navigate to="/bao-cao" replace />} />
-          <Route path="face-registration" element={<Navigate to="/dang-ky-khuon-mat" replace />} />
-          <Route path="face-templates" element={<Navigate to="/dang-ky-khuon-mat" replace />} />
-          <Route path="shifts" element={<Navigate to="/ca-lam-viec" replace />} />
-          <Route path="holidays" element={<Navigate to="/ngay-nghi-le" replace />} />
-          <Route path="audit-logs" element={<Navigate to="/nhat-ky-kiem-toan" replace />} />
-          <Route path="settings" element={<Navigate to="/cai-dat" replace />} />
-
           {/* Fallback 404 */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

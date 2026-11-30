@@ -283,30 +283,6 @@ export const attendanceApi = {
   },
 
   /**
-   * Lấy lịch sử các lượt chấm công gần nhất
-   */
-  async getRecentHistory(limit: number = 8): Promise<AttendanceHistoryItem[]> {
-    try {
-      const res = await apiClient.get<{
-        success: boolean;
-        data: AttendanceHistoryItem[] | { logs: AttendanceHistoryItem[] };
-      }>(`/cham-cong/lich-su?gioi_han=${limit}`);
-
-      const rawData = res.data?.data;
-      if (Array.isArray(rawData)) {
-        return rawData;
-      }
-      if (rawData && typeof rawData === 'object') {
-        if (Array.isArray((rawData as any).records)) return (rawData as any).records;
-        if (Array.isArray((rawData as any).logs)) return (rawData as any).logs;
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  },
-
-  /**
    * Lấy lịch sử chấm công chi tiết theo phân quyền và bộ lọc (from, to, status, method, isFraud, pagination)
    */
   async getAttendanceHistory(params?: AttendanceHistoryParams): Promise<AttendanceHistoryResult> {
@@ -343,14 +319,6 @@ export const attendanceApi = {
       totalPages: Math.ceil(records.length / (params?.gioi_han || 20)) || 1,
     };
     return { records, pagination };
-  },
-
-  /**
-   * Xem chi tiết một bản ghi chấm công (kèm danh sách PunchLog lượt quét thô)
-   */
-  async getAttendanceById(id: string): Promise<AttendanceHistoryItem> {
-    const res = await apiClient.get<any>(`/cham-cong/${id}`);
-    return res.data?.data || res.data;
   },
 
   /**
@@ -496,11 +464,6 @@ export const attendanceApi = {
 
   async getQueueStats(): Promise<any> {
     const res = await apiClient.get<any>('/cham-cong/hang-doi/thong-ke');
-    return res.data?.data || res.data;
-  },
-
-  async updateCampusConfig(payload: { vi_do: number; kinh_do: number; ban_kinh_met: number }): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/cau-hinh-khuon-vien', payload);
     return res.data?.data || res.data;
   },
 

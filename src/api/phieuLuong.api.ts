@@ -177,14 +177,6 @@ export const payrollApi = {
   },
 
   /**
-   * Lấy chi tiết phiếu lương cá nhân theo ID
-   */
-  async getPayrollById(id: string): Promise<PayrollRecord> {
-    const res = await apiClient.get<any>(`/phieu-luong/${id}`);
-    return res.data?.data || res.data;
-  },
-
-  /**
    * Lấy phiếu lương của chính người dùng đăng nhập trong tháng/năm
    */
   async getMyPayroll(month?: number, year?: number): Promise<PayrollRecord | null> {

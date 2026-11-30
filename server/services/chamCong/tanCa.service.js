@@ -2,7 +2,7 @@
 const { Op } = require('sequelize');
 const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec, NguoiDung, NhatKyKiemToan } = require('../../models');
 const { sendCheckOutNotificationEmail } = require('../heThong/guiEmail.service');
-const { validateGeofence, resolveUserGeofenceTargets } = require('../../utils/hoTroChamCong');
+const { validateGeofence, resolveUserGeofenceTargets, assertReliableGpsAccuracy } = require('../../utils/hoTroChamCong');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
@@ -139,16 +139,7 @@ const performCheckOut = async ({
       );
     }
     if (finalMethod === 'gps_mobile' || hasCoordinates) {
-      // Check-out nới rộng ngưỡng GPS lên 300m (người có thể đã ra ngoài hành lang/sân)
-      const GPS_ACCURACY_LIMIT_CHECKOUT = 300;
-      if (acc !== null && Number.isFinite(acc) && acc > GPS_ACCURACY_LIMIT_CHECKOUT) {
-        throw new ServiceError(
-          `Độ chính xác GPS không đủ tin cậy khi check-out (sai số ${acc}m vượt ngưỡng <= ${GPS_ACCURACY_LIMIT_CHECKOUT}m). Vui lòng di chuyển ra nơi thoáng.`,
-          400,
-          'GPS_ACCURACY_UNRELIABLE',
-          { accuracy: acc }
-        );
-      }
+      assertReliableGpsAccuracy(acc, { phase: 'check_out' });
       if (hasCoordinates) {
         const geoTargets = await resolveUserGeofenceTargets(nguoi_dung_id, openLog.lich_trinh_id);
         // Check-out: nới rộng bán kính 1.5× qua radiusMultiplier
@@ -243,6 +234,7 @@ const performCheckOut = async ({
       emitFraudAlert({
         type: 'GEOFENCE_CHECK_OUT_ALERT',
         message: fraudReason || 'Cảnh báo vị trí check-out ngoài phạm vi trường.',
+        departmentId: attendanceOwner?.don_vi_chinh_id || null,
         details: { userId: nguoi_dung_id, attendanceId: openLog.id },
       });
     }

@@ -14,7 +14,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "seed": "node server/utils/khoiTaoDuLieuMau.js",
-    "test": "echo \"No test suite configured\""
+    "test": "node --test server/tests/*.test.js"
   },
   "nodemonConfig": {
     "watch": [

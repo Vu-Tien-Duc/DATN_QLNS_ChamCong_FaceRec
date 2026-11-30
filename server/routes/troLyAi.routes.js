@@ -12,10 +12,12 @@ const {
   getDocuments,
   uploadDocument,
   getDocumentDetail,
+  downloadOrViewDocumentFile,
   removeDocument,
 } = require('../controllers/troLyAi.controller');
-const { verifyToken } = require('../middlewares/xacThuc.middleware');
+const { verifyToken, authorizeRoles } = require('../middlewares/xacThuc.middleware');
 const { aiChatRateLimit } = require('../middlewares/gioiHanTruyCap.middleware');
+const { ROLES } = require('../utils/vaiTro.utils');
 
 const MAX_AI_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
@@ -108,10 +110,23 @@ router.get('/nha-cung-cap', verifyToken, getProviders);
 router.post('/tro-chuyen', verifyToken, aiChatRateLimit, handleOptionalChatUpload, chat);
 router.post('/tro-chuyen-stream', verifyToken, aiChatRateLimit, handleOptionalChatUpload, chatStream);
 
-// Các endpoint quản lý Kho tài liệu RAG
+// Các endpoint quản lý Kho tài liệu RAG (chỉ Admin, BGH, TCCB, Đào tạo được nạp/xóa; mọi tài khoản được xem/đọc tài liệu toàn trường)
 router.get('/tai-lieu', verifyToken, getDocuments);
-router.post('/tai-lieu', verifyToken, aiChatRateLimit, handleRagDocumentUpload, uploadDocument);
+router.post(
+  '/tai-lieu',
+  verifyToken,
+  authorizeRoles(ROLES.ADMIN, ROLES.BGH, ROLES.TCCB, ROLES.DAO_TAO),
+  aiChatRateLimit,
+  handleRagDocumentUpload,
+  uploadDocument
+);
 router.get('/tai-lieu/:id', verifyToken, getDocumentDetail);
-router.delete('/tai-lieu/:id', verifyToken, removeDocument);
+router.get('/tai-lieu/:id/tep', verifyToken, downloadOrViewDocumentFile);
+router.delete(
+  '/tai-lieu/:id',
+  verifyToken,
+  authorizeRoles(ROLES.ADMIN, ROLES.BGH, ROLES.TCCB, ROLES.DAO_TAO),
+  removeDocument
+);
 
 module.exports = router;

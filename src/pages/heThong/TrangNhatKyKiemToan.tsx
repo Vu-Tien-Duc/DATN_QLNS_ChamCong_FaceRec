@@ -920,12 +920,12 @@ export const AuditLogs: React.FC = () => {
                   <span className="text-[11px] text-slate-400 block">Kết Quả</span>
                   <span
                     className={`font-bold mt-0.5 block ${
-                      ['success', 'thanh_cong'].includes(String(selectedLog.ket_qua || 'success').toLowerCase())
+                      String(selectedLog.ket_qua || 'success').toLowerCase() === 'success'
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
-                    {['success', 'thanh_cong'].includes(String(selectedLog.ket_qua || 'success').toLowerCase())
+                    {String(selectedLog.ket_qua || 'success').toLowerCase() === 'success'
                       ? 'Thành công'
                       : 'Thất bại'}
                   </span>

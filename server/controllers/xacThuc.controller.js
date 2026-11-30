@@ -29,7 +29,7 @@ const login = async (req, res) => {
 // POST /api/xac-thuc/lam-moi-token - Cấp lại Access Token (Refresh Token Rotation)
 const refreshToken = async (req, res) => {
   const result = await authService.refreshToken({
-    refreshTokenString: req.cookies?.refreshToken || req.body?.ma_lam_moi,
+    refreshTokenString: req.body?.ma_lam_moi || req.cookies?.refreshToken,
     ipAddress: req.ip || req.connection?.remoteAddress || null,
     userAgent: req.headers['user-agent'] || null,
   });

@@ -34,25 +34,7 @@ export const departmentApi = {
   },
 
   /**
-   * 2. Lấy sơ đồ cây phân cấp Khoa -> Bộ môn và Phòng ban
-   */
-  getDepartmentsTree: async (): Promise<ApiResponse<DepartmentItem[]>> => {
-    const res = await apiClient.get<ApiResponse<DepartmentItem[]>>('/phong-ban/cay', {
-      params: { cay: 'true' },
-    });
-    return res.data;
-  },
-
-  /**
-   * 3. Lấy chi tiết một Khoa / Bộ môn / Phòng ban theo ID
-   */
-  getDepartmentById: async (id: string): Promise<ApiResponse<DepartmentItem>> => {
-    const res = await apiClient.get<ApiResponse<DepartmentItem>>(`/phong-ban/${id}`);
-    return res.data;
-  },
-
-  /**
-   * 4. Thêm mới Khoa / Bộ môn / Phòng ban (Chỉ Admin)
+   * 2. Thêm mới Khoa / Bộ môn / Phòng ban (Chỉ Admin)
    */
   createDepartment: async (
     payload: CreateDepartmentPayload

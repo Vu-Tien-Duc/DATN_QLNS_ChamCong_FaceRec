@@ -214,7 +214,11 @@ const getPublicFacultyStats = async () => {
     HoSoCanBo.count({ where: { loai_nhan_su: 'giang_vien', hoc_ham: 'giao_su' }, include: activeUserInclude }),
     HoSoCanBo.count({ where: { loai_nhan_su: 'giang_vien', hoc_ham: 'pho_giao_su' }, include: activeUserInclude }),
     HoSoCanBo.count({ where: { loai_nhan_su: 'giang_vien', hoc_vi: 'tien_si', hoc_ham: 'khong' }, include: activeUserInclude }),
-    PhongBan.findAll({ where: { loai_don_vi: 'khoa' }, attributes: ['id', 'ten_phong_ban'] }),
+    PhongBan.findAll({
+      where: { loai_don_vi: { [Op.in]: ['khoa', 'bo_mon'] } },
+      attributes: ['id', 'ten_phong_ban', 'loai_don_vi', 'don_vi_cha_id'],
+      order: [['ten_phong_ban', 'ASC']],
+    }),
   ]);
 
   return {
@@ -228,6 +232,8 @@ const getPublicFacultyStats = async () => {
     danh_sach_khoa: departments.map((d) => ({
       id: d.id,
       ten_khoa: d.ten_phong_ban,
+      loai_don_vi: d.loai_don_vi || 'khoa',
+      don_vi_cha_id: d.don_vi_cha_id || null,
     })),
   };
 };

@@ -26,6 +26,7 @@ import {
   Info,
   ShieldAlert,
   FileSpreadsheet,
+  LocateFixed,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { BangDieuKhienAiVaHangDoi } from './components/BangDieuKhienAiVaHangDoi';
@@ -142,9 +143,8 @@ const CONFIG_TITLE_MAP: Record<string, string> = {
   DINH_MUC_GIO_CHUAN: 'Định Mức Giờ Chuẩn Giảng Dạy',
   HE_SO_QUY_DOI_GIO: 'Hệ Số Quy Đổi Giờ Chuẩn',
   GEOFENCE_TRUONG: 'Tọa Độ Geofence Khuôn Viên Trường',
-  CAMPUS_GEOFENCE: 'Tọa Độ Tâm & Bán Kính Khuôn Viên',
   CAMPUS_GPS_RADIUS_METERS: 'Bán Kính GPS Khuôn Viên (Mét)',
-  DANH_SACH_PHONG_HOC: 'Danh Mục Tọa Độ Phòng Học',
+  DANH_SACH_PHONG_HOC: 'Tọa Độ Phòng Học / Cơ Sở Phụ (Bổ Sung GPS)',
   LUONG_CO_SO: 'Mức Lương Cơ Sở Nhà Nước',
   TY_LE_BAO_HIEM: 'Tỷ Lệ Trích Đóng Bảo Hiểm (NLĐ)',
   DON_GIA_GIO: 'Đơn Giá Tiết Dạy Vượt Giờ',
@@ -233,6 +233,8 @@ export const Settings: React.FC = () => {
   const [editingModalConfig, setEditingModalConfig] = useState<SystemConfigItem | null>(null);
   const [jsonText, setJsonText] = useState<string>('');
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [locatingTarget, setLocatingTarget] = useState<string | null>(null);
+  const [selectedRoomForModalGps, setSelectedRoomForModalGps] = useState<string>('');
 
   // =============================================================================
   // DATA FETCHING
@@ -340,6 +342,37 @@ export const Settings: React.FC = () => {
       ...prev,
       [key]: newValue,
     }));
+  };
+
+  const handleUseCurrentCoordinates = (
+    targetId: string,
+    onSuccess: (lng: number, lat: number, accuracy?: number) => void
+  ) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('Trình duyệt hiện tại không hỗ trợ định vị GPS.');
+      return;
+    }
+
+    setLocatingTarget(targetId);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setLocatingTarget(null);
+        onSuccess(lng, lat, pos.coords.accuracy);
+      },
+      (err) => {
+        setLocatingTarget(null);
+        if (err.code === err.PERMISSION_DENIED) {
+          toast.error('Bạn đã từ chối quyền truy cập vị trí. Vui lòng cấp quyền GPS trên trình duyệt.');
+        } else if (err.code === err.TIMEOUT) {
+          toast.error('Hết thời gian chờ lấy tọa độ GPS. Vui lòng thử lại.');
+        } else {
+          toast.error('Không thể xác định tọa độ GPS hiện tại.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   };
 
   const handleSaveSingleConfig = async (config: SystemConfigItem) => {
@@ -648,6 +681,31 @@ export const Settings: React.FC = () => {
             />
           </div>
           <div className="sm:col-span-2">
+            <button
+              type="button"
+              disabled={locatingTarget === 'GEOFENCE_TRUONG'}
+              onClick={() =>
+                handleUseCurrentCoordinates('GEOFENCE_TRUONG', (lng, lat, accuracy) => {
+                  handleValueChange(config.khoa_cau_hinh, {
+                    ...currentVal,
+                    toa_do: [lng, lat],
+                  });
+                  toast.success(
+                    `Đã đặt vị trí hiện tại: ${lat}, ${lng}${accuracy ? ` (sai số ~${Math.round(accuracy)}m)` : ''}. Nhớ bấm Lưu!`
+                  );
+                })
+              }
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {locatingTarget === 'GEOFENCE_TRUONG' ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              <span>Đặt vị trí hiện tại làm tọa độ</span>
+            </button>
+          </div>
+          <div className="sm:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1 truncate">
               Bán kính (mét)
             </label>
@@ -707,10 +765,11 @@ export const Settings: React.FC = () => {
     }
 
     // 5. Array hoặc Object đa tầng (BIEU_THUE_5_BAC, CHUC_VU, DANH_SACH_PHONG_HOC, HE_SO_QUY_DOI_GIO)
+    const isRoomGpsList = config.khoa_cau_hinh === 'DANH_SACH_PHONG_HOC';
     return (
       <div className="space-y-2">
         {Array.isArray(currentVal) && currentVal.length > 0 && typeof currentVal[0] === 'object' ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto max-h-36">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-x-auto max-h-40">
             <table className="w-full text-[11px] text-left">
               <thead className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 <tr>
@@ -719,18 +778,52 @@ export const Settings: React.FC = () => {
                       {col}
                     </th>
                   ))}
+                  {isRoomGpsList && (
+                    <th className="px-2 py-1 font-semibold whitespace-nowrap text-right">Vị trí GPS</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {currentVal.map((row: any, rIdx: number) => (
-                  <tr key={rIdx} className="bg-white dark:bg-slate-900">
-                    {Object.keys(currentVal[0]).map((col) => (
-                      <td key={col} className="px-2 py-1 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                        {typeof row[col] === 'object' ? JSON.stringify(row[col]) : String(row[col] ?? '—')}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {currentVal.map((row: any, rIdx: number) => {
+                  const rowLocatingKey = `ROOM_${rIdx}`;
+                  return (
+                    <tr key={rIdx} className="bg-white dark:bg-slate-900">
+                      {Object.keys(currentVal[0]).map((col) => (
+                        <td key={col} className="px-2 py-1 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          {typeof row[col] === 'object' ? JSON.stringify(row[col]) : String(row[col] ?? '—')}
+                        </td>
+                      ))}
+                      {isRoomGpsList && (
+                        <td className="px-2 py-1 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={locatingTarget === rowLocatingKey}
+                            onClick={() =>
+                              handleUseCurrentCoordinates(rowLocatingKey, (lng, lat) => {
+                                const updatedRows = currentVal.map((item: any, idx: number) =>
+                                  idx === rIdx ? { ...item, toa_do: [lng, lat] } : item
+                                );
+                                handleValueChange(config.khoa_cau_hinh, updatedRows);
+                                toast.success(
+                                  `Đã đặt vị trí hiện tại cho phòng ${row.ma_phong || `#${rIdx + 1}`}: ${lat}, ${lng}. Nhớ bấm Lưu!`
+                                );
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold cursor-pointer disabled:opacity-60"
+                            title="Đặt vị trí hiện tại làm tọa độ phòng này"
+                          >
+                            {locatingTarget === rowLocatingKey ? (
+                              <RefreshCw className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <LocateFixed className="w-3 h-3" />
+                            )}
+                            <span>Đặt vị trí</span>
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1024,6 +1117,65 @@ export const Settings: React.FC = () => {
 
             {/* Modal Body */}
             <div className="p-5 space-y-3 overflow-y-auto">
+              {editingModalConfig.khoa_cau_hinh === 'DANH_SACH_PHONG_HOC' && (
+                <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <LocateFixed className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="font-medium text-emerald-900 dark:text-emerald-200">
+                      Đặt vị trí hiện tại cho phòng:
+                    </span>
+                    <input
+                      type="text"
+                      value={selectedRoomForModalGps}
+                      onChange={(e) => setSelectedRoomForModalGps(e.target.value)}
+                      placeholder="VD: A101 (để trống = copy tọa độ)"
+                      className="px-2 py-1 text-xs font-mono rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-700 text-slate-800 dark:text-slate-100 w-44"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={locatingTarget === 'MODAL_ROOM_GPS'}
+                    onClick={() =>
+                      handleUseCurrentCoordinates('MODAL_ROOM_GPS', (lng, lat) => {
+                        const targetCode = selectedRoomForModalGps.trim();
+                        if (targetCode) {
+                          try {
+                            const parsed = JSON.parse(jsonText);
+                            if (Array.isArray(parsed)) {
+                              const idx = parsed.findIndex(
+                                (r: any) =>
+                                  String(r?.ma_phong || '').trim().toLowerCase() === targetCode.toLowerCase()
+                              );
+                              if (idx >= 0) {
+                                parsed[idx] = { ...parsed[idx], toa_do: [lng, lat] };
+                              } else {
+                                parsed.push({ ma_phong: targetCode, toa_do: [lng, lat], ban_kinh_met: 30 });
+                              }
+                              setJsonText(JSON.stringify(parsed, null, 2));
+                              setJsonError(null);
+                              toast.success(`Đã cập nhật tọa độ [${lng}, ${lat}] cho phòng ${targetCode}!`);
+                              return;
+                            }
+                          } catch {
+                            // fallback below
+                          }
+                        }
+                        navigator.clipboard?.writeText(JSON.stringify([lng, lat])).catch(() => {});
+                        toast.success(`Tọa độ [lng, lat]: [${lng}, ${lat}] (đã sao chép)`);
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {locatingTarget === 'MODAL_ROOM_GPS' ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <LocateFixed className="w-3.5 h-3.5" />
+                    )}
+                    <span>Lấy GPS hiện tại</span>
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-between text-xs text-slate-500">
                 <span>Chỉnh sửa cấu trúc JSON hợp lệ:</span>
                 <button

@@ -1,39 +1,23 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  CheckCircle2,
   Clock,
   Camera,
   FilePlus,
   Sparkles,
-  ShieldAlert,
   ArrowRight,
-  Zap,
   RefreshCw,
-  Calendar,
-  Building2,
-  AlertCircle,
   ScanFace,
   ChevronRight,
-  Radio,
   FileText,
-  Layers,
-  Video,
   CheckCheck,
   MapPin,
-  Search,
-  MoreVertical,
   CalendarDays,
-  ExternalLink,
-  Award,
-  BookOpen,
   FileSpreadsheet,
   Users,
   DollarSign,
   QrCode,
-  User,
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { DepartmentSelect, DepartmentItem } from '../../components/chung/ChonDonVi';
 import { PageHeader } from '../../components/chung/TieuDeTrang';
 import { Button } from '../../components/chung/NutBam';
@@ -42,7 +26,7 @@ import { UserAvatar } from '../../components/chung/AnhDaiDienNguoiDung';
 import { SearchInput } from '../../components/chung/OTimKiem';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/useXacThucStore';
-import { canPersonalCheckIn } from '../../utils/phanQuyen';
+import { canPersonalCheckIn, getRoleLabel, hasRole, canApproveLeaveRequest, canApproveLevel1, canOperateAttendanceKiosk } from '../../utils/phanQuyen';
 import { apiClient, extractArray } from '../../api/apiClient';
 import { attendanceApi, AttendanceHistoryItem } from '../../api/chamCong.api';
 import { leaveRequestApi, LeaveRequestData } from '../../api/donNghiPhep.api';
@@ -51,143 +35,19 @@ import { scheduleApi } from '../../api/lichTrinh.api';
 import { useSocketEvent, useSocketStatus } from '../../api/socket';
 import { FaceAttendanceScannerModal } from '../../components/sinhTracHoc/ModalQuetChamCong';
 import { ScheduleItem } from '../../types/index';
-import { getRoleLabel, hasRole, canApproveLeaveRequest, canApproveLevel1, canOperateAttendanceKiosk } from '../../utils/phanQuyen';
 import { formatVND, formatTimeVN } from '../../utils/dinhDang';
-
-// =============================================================================
-// HELPER FORMATTERS
-// =============================================================================
-
-const STATUS_CONFIGS: Record<string, { label: string; dotCls: string; badgeCls: string }> = {
-  on_time: {
-    label: 'Đúng giờ',
-    dotCls: 'bg-emerald-500',
-    badgeCls: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800',
-  },
-  late: {
-    label: 'Đi muộn',
-    dotCls: 'bg-amber-500',
-    badgeCls: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
-  },
-  early_leave: {
-    label: 'Về sớm',
-    dotCls: 'bg-orange-500',
-    badgeCls: 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800',
-  },
-  excused_absence: {
-    label: 'Nghỉ có phép',
-    dotCls: 'bg-indigo-500',
-    badgeCls: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800',
-  },
-  thieu_check_out: {
-    label: 'Thiếu check-out',
-    dotCls: 'bg-purple-500',
-    badgeCls: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800',
-  },
-  absent: {
-    label: 'Vắng không phép',
-    dotCls: 'bg-rose-500',
-    badgeCls: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800',
-  },
-};
-
-const LEAVE_TYPE_META: Record<string, { label: string; badgeCls: string }> = {
-  nghi_phep: {
-    label: 'Nghỉ phép',
-    badgeCls: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/70',
-  },
-  nghi_om: {
-    label: 'Nghỉ ốm',
-    badgeCls: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/70',
-  },
-  viec_rieng: {
-    label: 'Việc riêng',
-    badgeCls: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700',
-  },
-  day_bu: {
-    label: 'Dạy bù',
-    badgeCls: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/70',
-  },
-  doi_ca: {
-    label: 'Đổi ca',
-    badgeCls: 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200/70 dark:border-sky-800/70',
-  },
-  giai_trinh_cong: {
-    label: 'Giải trình công',
-    badgeCls: 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200/70 dark:border-violet-800/70',
-  },
-  giai_trinh_thieu_check_out: {
-    label: 'Thiếu check-out',
-    badgeCls: 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200/70 dark:border-purple-800/70',
-  },
-};
-
-const formatRoomDisplay = (room?: string | null): string => {
-  const clean = String(room || '').trim();
-  if (!clean) return 'Chưa phân phòng';
-  if (/^(phòng|zoom|meet|teams|online|lab|hội trường)/i.test(clean)) return clean;
-  return `Phòng ${clean}`;
-};
-
-const formatShortDateDDMM = (isoDate?: string | null): string => {
-  if (!isoDate) return '';
-  const match = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return String(isoDate);
-  return `${match[3]}/${match[2]}`;
-};
-
-// =============================================================================
-// MAIN DASHBOARD COMPONENT
-// =============================================================================
-
-// Chống Excel Formula Injection ở client
-const sanitizeExcelCell = (value: any): any => {
-  if (typeof value !== 'string') return value;
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-};
-
-// Duyệt cây đơn vị đa cấp từ danh sách phẳng
-const getDescendantDepartmentIds = (rootDeptId: string, departments: DepartmentItem[]): Set<string> => {
-  const result = new Set<string>([String(rootDeptId)]);
-  let added = true;
-  while (added) {
-    added = false;
-    for (const d of departments) {
-      const id = String(d.id || '');
-      const rawParent = d.don_vi_cha_id;
-      const parentId = rawParent
-        ? typeof rawParent === 'object' && rawParent !== null
-          ? String((rawParent as any).id || '')
-          : String(rawParent)
-        : '';
-      if (id && parentId && result.has(parentId) && !result.has(id)) {
-        result.add(id);
-        added = true;
-      }
-    }
-  }
-  return result;
-};
-
-/** Đồng hồ realtime tách riêng để tránh re-render toàn bộ Dashboard mỗi giây */
-const LiveClockText: React.FC = React.memo(() => {
-  const [timeStr, setTimeStr] = useState<string>(() => {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-  });
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      setTimeStr(`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  return <>{timeStr}</>;
-});
+import {
+  STATUS_CONFIGS,
+  formatShortDateDDMM,
+  sanitizeExcelCell,
+  getDescendantDepartmentIds,
+  LiveClockText,
+  pickPreferredAttendanceRecord,
+  KhoiHomNayInfo,
+  getPersonalTodayAttendanceSummary,
+} from './components/tongQuan.helpers';
+import { TongQuanCharts } from './components/TongQuanCharts';
+import { TongQuanBottomSection } from './components/TongQuanBottomSection';
 
 export const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -228,6 +88,7 @@ export const Dashboard: React.FC = () => {
 
   // Today schedules & events
   const [todaySchedules, setTodaySchedules] = useState<ScheduleItem[]>([]);
+  const [khoiHomNay, setKhoiHomNay] = useState<KhoiHomNayInfo | null>(null);
 
   // Today punches & 7-day logs
   const [todayAttendanceRecords, setTodayAttendanceRecords] = useState<AttendanceHistoryItem[]>([]);
@@ -256,8 +117,15 @@ export const Dashboard: React.FC = () => {
   // DATA FETCHING (100% REAL APIS)
   // ===========================================================================
 
-  const fetchDashboardData = useCallback(async () => {
-    setIsLoading(true);
+  const canViewPayrollSummary = hasRole(user, ['admin', 'bgh', 'ke_toan', 'truong_khoa', 'pho_khoa']);
+  const userIdStr = String(user?.id || '');
+  const dashboardRefreshTimerRef = useRef<number | null>(null);
+
+  const fetchDashboardData = useCallback(async (opts?: { silent?: boolean }) => {
+    const isSilent = Boolean(opts?.silent);
+    if (!isSilent) {
+      setIsLoading(true);
+    }
     try {
       const now = new Date();
       const currentMonth = now.getMonth() + 1;
@@ -265,90 +133,92 @@ export const Dashboard: React.FC = () => {
 
       const canViewUsers = isManagerView;
       const canViewLeaves = true;
-      const canViewPayrollSummary = hasRole(user, ['admin', 'bgh', 'ke_toan', 'truong_khoa', 'pho_khoa']);
 
       const pad = (n: number) => String(n).padStart(2, '0');
       const dStart = new Date();
       dStart.setDate(dStart.getDate() - 6);
       const startIso = `${dStart.getFullYear()}-${pad(dStart.getMonth() + 1)}-${pad(dStart.getDate())}`;
 
+      const fetchTodayAttendance = isPersonalView
+        ? attendanceApi.getMyAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 })
+        : attendanceApi.getAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 });
+
+      const fetchSevenDaysAttendance = isPersonalView
+        ? attendanceApi.getMyAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 })
+        : attendanceApi.getAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 });
+
       // Tải song song toàn bộ API để tránh nghẽn chuỗi tuần tự (waterfall)
-      const [usersRes, deptsRes, campusRes, todayRes, leaveRes, payrollRes, schedRes, sevenDaysRes] =
-        await Promise.all([
-          canViewUsers
-            ? apiClient.get('/nguoi-dung?gioi_han=500').catch(() => ({ data: { data: [] } }))
-            : Promise.resolve({ data: { data: [] } }),
-          apiClient.get('/phong-ban?cay=false').catch(() => ({ data: { data: [] } })),
-          attendanceApi.getCampusConfig().catch(() => null),
-          attendanceApi
-            .getAttendanceHistory({
-              tu_ngay: todayDateIso,
-              den_ngay: todayDateIso,
-              gioi_han: 500,
-            })
-            .catch(() => ({ records: [], pagination: { total: 0, page: 1, limit: 500, totalPages: 1 } })),
-          canViewLeaves
-            ? leaveRequestApi.getLeaveRequests({ trang_thai: 'pending' }).catch(() => ({ data: [] }))
-            : Promise.resolve({ data: [] }),
+      const shouldFetchKhoi = canPersonalCheckIn(useAuthStore.getState().user);
+      const [usersSettled, deptsSettled, campusSettled, todaySettled, leaveSettled, payrollSettled, schedSettled, sevenDaysSettled, khoiSettled] =
+        await Promise.allSettled([
+          canViewUsers ? apiClient.get('/nguoi-dung?gioi_han=100') : Promise.resolve({ data: { data: [] } }),
+          apiClient.get('/phong-ban?cay=false'),
+          attendanceApi.getCampusConfig(),
+          fetchTodayAttendance,
+          canViewLeaves ? leaveRequestApi.getLeaveRequests({ trang_thai: 'pending' }) : Promise.resolve({ data: [] }),
           canViewPayrollSummary
-            ? payrollApi
-                .getPayrollSummary(currentMonth, currentYear)
-                .catch(() => ({ tong_thuc_linh: 0, da_khoa: false, da_khoa_mot_phan: false }))
+            ? payrollApi.getPayrollSummary(currentMonth, currentYear)
             : Promise.resolve({ tong_thuc_linh: 0, da_khoa: false, da_khoa_mot_phan: false }),
-          scheduleApi.getTodaySchedules({ ngay: todayDateIso }).catch(() => ({ data: [] })),
-          attendanceApi
-            .getAttendanceHistory({
-              tu_ngay: startIso,
-              den_ngay: todayDateIso,
-              gioi_han: 500,
-            })
-            .catch(() => ({ records: [] })),
+          scheduleApi.getTodaySchedules(
+            isPersonalView && userIdStr ? { ngay: todayDateIso, nguoi_dung_id: userIdStr } : { ngay: todayDateIso }
+          ),
+          fetchSevenDaysAttendance,
+          shouldFetchKhoi ? attendanceApi.getKhoiHomNay() : Promise.resolve(null),
         ]);
 
-      const rawUsersList = extractArray(usersRes.data);
-      const usersList = rawUsersList.filter(
-        (u: any) => !['admin', 'bgh'].includes(String(u.vai_tro_chinh || '').trim().toLowerCase())
-      );
-      const deptsList = extractArray(deptsRes.data);
-      setAllUsersList(usersList);
-      setDepartments(deptsList as DepartmentItem[]);
-      setTotalDepartments(deptsList.length || 0);
-      if (campusRes) {
+      if (usersSettled.status === 'fulfilled') {
+        const rawUsersList = extractArray(usersSettled.value.data);
+        const usersList = rawUsersList.filter(
+          (u: any) => !['admin', 'bgh'].includes(String(u.vai_tro_chinh || '').trim().toLowerCase())
+        );
+        setAllUsersList(usersList);
+      }
+      if (deptsSettled.status === 'fulfilled') {
+        const deptsList = extractArray(deptsSettled.value.data);
+        setDepartments(deptsList as DepartmentItem[]);
+        setTotalDepartments(deptsList.length || 0);
+      }
+      if (campusSettled.status === 'fulfilled' && campusSettled.value) {
         setCampusInfo({
-          name: campusRes.name || 'Cơ sở chính Trường Đại học Nguyễn Trãi',
-          radiusMeters: Number(campusRes.radiusMeters ?? 150),
+          name: campusSettled.value.name || 'Cơ sở chính Trường Đại học Nguyễn Trãi',
+          radiusMeters: Number(campusSettled.value.radiusMeters ?? 150),
         });
       }
 
-      const currentUserId = String(user?.id || (user as any)?._id || '').toLowerCase();
+      const currentUserId = userIdStr.toLowerCase();
       const matchesCurrentUser = (r: any) => {
         if (!currentUserId) return true;
         const rid = String(r?.nguoi_dung_id || r?.nguoi_dung?.id || r?.nguoi_dung?._id || '').toLowerCase();
         return !rid || rid === currentUserId;
       };
 
-      const rawTodayRecords = todayRes.records || [];
-      setTodayAttendanceRecords(
-        isPersonalView ? rawTodayRecords.filter(matchesCurrentUser) : rawTodayRecords
-      );
+      if (todaySettled.status === 'fulfilled') {
+        const rawTodayRecords = todaySettled.value.records || [];
+        setTodayAttendanceRecords(
+          isPersonalView ? rawTodayRecords.filter(matchesCurrentUser) : rawTodayRecords
+        );
+      }
 
-      if (canViewLeaves) {
+      if (canViewLeaves && leaveSettled.status === 'fulfilled') {
+        const leaveRes: any = leaveSettled.value;
         const requests = Array.isArray(leaveRes?.data)
           ? leaveRes.data
-          : Array.isArray((leaveRes as any)?.requests)
-            ? (leaveRes as any).requests
+          : Array.isArray(leaveRes?.requests)
+            ? leaveRes.requests
             : [];
+        const currentUserObj = useAuthStore.getState().user;
         const scopedRequests = canApproveAny
-          ? requests.filter((r: any) => canApproveLeaveRequest(user, r))
+          ? requests.filter((r: any) => canApproveLeaveRequest(currentUserObj, r))
           : requests.filter(matchesCurrentUser);
         setPendingLeaveCount(scopedRequests.length);
         setPendingLeaveList(scopedRequests.slice(0, 4));
-      } else {
+      } else if (!canViewLeaves) {
         setPendingLeaveCount(0);
         setPendingLeaveList([]);
       }
 
-      if (canViewPayrollSummary) {
+      if (canViewPayrollSummary && payrollSettled.status === 'fulfilled') {
+        const payrollRes: any = payrollSettled.value;
         setPayrollNetSalary(payrollRes.tong_thuc_linh || 0);
         setPayrollStatus(
           payrollRes.da_khoa
@@ -357,34 +227,64 @@ export const Dashboard: React.FC = () => {
               ? 'Khóa một phần'
               : 'Dự thảo'
         );
-      } else {
+      } else if (!canViewPayrollSummary) {
         setPayrollNetSalary(0);
         setPayrollStatus('Không áp dụng');
       }
 
-      setTodaySchedules(extractArray<ScheduleItem>(schedRes.data || []));
+      if (schedSettled.status === 'fulfilled') {
+        setTodaySchedules(extractArray<ScheduleItem>(schedSettled.value.data || []));
+      }
 
-      const rawSevenDays = sevenDaysRes.records || [];
-      setSevenDaysRecords(
-        isPersonalView ? rawSevenDays.filter(matchesCurrentUser) : rawSevenDays
-      );
+      if (sevenDaysSettled.status === 'fulfilled') {
+        const rawSevenDays = sevenDaysSettled.value.records || [];
+        setSevenDaysRecords(
+          isPersonalView ? rawSevenDays.filter(matchesCurrentUser) : rawSevenDays
+        );
+      }
+
+      if (khoiSettled.status === 'fulfilled') {
+        setKhoiHomNay(khoiSettled.value || null);
+      } else {
+        setKhoiHomNay(null);
+      }
     } catch (err: any) {
       console.error('Lỗi khi tải dữ liệu Dashboard:', err);
-      toast.error('Không thể đồng bộ toàn bộ dữ liệu Dashboard.');
+      if (!isSilent) {
+        toast.error('Không thể đồng bộ toàn bộ dữ liệu Dashboard.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!isSilent) {
+        setIsLoading(false);
+      }
     }
-  }, [todayDateIso, user, isManagerView, isPersonalView, canApproveAny]);
+  }, [todayDateIso, userIdStr, isManagerView, isPersonalView, canApproveAny, canViewPayrollSummary]);
+
+  const scheduleSilentRefresh = useCallback(() => {
+    if (dashboardRefreshTimerRef.current) {
+      window.clearTimeout(dashboardRefreshTimerRef.current);
+    }
+    dashboardRefreshTimerRef.current = window.setTimeout(() => {
+      dashboardRefreshTimerRef.current = null;
+      fetchDashboardData({ silent: true });
+    }, 500);
+  }, [fetchDashboardData]);
 
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardData({ silent: false });
+    return () => {
+      if (dashboardRefreshTimerRef.current) {
+        window.clearTimeout(dashboardRefreshTimerRef.current);
+        dashboardRefreshTimerRef.current = null;
+      }
+    };
   }, [fetchDashboardData]);
 
   // ===========================================================================
-  // REALTIME SOCKET.IO LISTENERS (< 100ms UI UPDATE)
+  // REALTIME SOCKET.IO LISTENERS (DEBOUNCED & SILENT REFRESH)
   // ===========================================================================
   useSocketEvent('attendance:new-punch', (punchData: any) => {
-    const isMyPunch = String(punchData?.nguoi_dung_id || '').toLowerCase() === String(user?.id || '').toLowerCase();
+    const isMyPunch = String(punchData?.nguoi_dung_id || '').toLowerCase() === userIdStr.toLowerCase();
     if (isManagerView || isMyPunch) {
       const isCheckOut = punchData?.loai_quet === 'check_out';
       const punchUserName = punchData?.ho_ten || 'Cán bộ';
@@ -395,11 +295,11 @@ export const Dashboard: React.FC = () => {
         { icon: '⚡' }
       );
     }
-    fetchDashboardData();
+    scheduleSilentRefresh();
   });
 
   useSocketEvent('attendance:update', () => {
-    fetchDashboardData();
+    scheduleSilentRefresh();
   });
 
   useSocketEvent('security:fraud-alert', (alertData: any) => {
@@ -411,7 +311,7 @@ export const Dashboard: React.FC = () => {
   });
 
   useSocketEvent('leave:status-changed', () => {
-    fetchDashboardData();
+    scheduleSilentRefresh();
   });
 
   // Handler duyệt nhanh 1-click đơn nghỉ phép
@@ -491,12 +391,31 @@ export const Dashboard: React.FC = () => {
 
   const myTodayRecord = useMemo(() => {
     const myId = String(user?.id || '').toLowerCase();
-    return (
-      todayAttendanceRecords.find(
-        (r: any) => String(r?.nguoi_dung_id || r?.nguoi_dung?.id || '').toLowerCase() === myId
-      ) || todayAttendanceRecords[0] || null
+    const todayMatch = pickPreferredAttendanceRecord(todayAttendanceRecords, myId);
+    if (todayMatch?.thoi_gian_vao && !todayMatch?.thoi_gian_ra) {
+      return todayMatch;
+    }
+    // Hỗ trợ ca qua đêm: kiểm tra trong 7 ngày gần nhất có ca đang mở từ hôm trước không
+    const openOvernight = sevenDaysRecords.find(
+      (r: any) =>
+        String(r?.nguoi_dung_id || r?.nguoi_dung?.id || '').toLowerCase() === myId &&
+        Boolean(r?.thoi_gian_vao) &&
+        !r?.thoi_gian_ra &&
+        r?.trang_thai !== 'thieu_check_out'
     );
-  }, [todayAttendanceRecords, user?.id]);
+    if (openOvernight) return openOvernight;
+    return todayMatch || (isPersonalView ? todayAttendanceRecords[0] : null) || null;
+  }, [todayAttendanceRecords, sevenDaysRecords, user?.id, isPersonalView]);
+
+  const isMyOpenShift = Boolean(myTodayRecord?.thoi_gian_vao && !myTodayRecord?.thoi_gian_ra);
+  const canTriggerAttendanceModal = isMyOpenShift || !khoiHomNay || Boolean(khoiHomNay.co_the_check_in);
+  const attendanceButtonTooltip = !canTriggerAttendanceModal
+    ? khoiHomNay?.thong_bao || 'Hiện không có ca điểm danh phù hợp'
+    : undefined;
+  const personalAttendanceDisplay = useMemo(
+    () => getPersonalTodayAttendanceSummary(myTodayRecord, khoiHomNay, isLoading, todaySchedules.length),
+    [myTodayRecord, khoiHomNay, isLoading, todaySchedules.length]
+  );
 
   const personalSevenDayStats = useMemo(() => {
     let onTime = 0;
@@ -634,12 +553,13 @@ export const Dashboard: React.FC = () => {
   }, [sevenDaysRecords, isLogInScopedDept]);
 
   // Xuất Báo Cáo Chấm Công Sáng Nay ra file Excel (.xlsx)
-  const handleExportMorningReportExcel = () => {
+  const handleExportMorningReportExcel = async () => {
     if (!filteredUsersList.length) {
       toast.error('Không có dữ liệu nhân sự để xuất báo cáo.');
       return;
     }
     try {
+      const XLSX = await import('xlsx');
       const now = new Date();
       const dateStr = now.toLocaleDateString('vi-VN');
 
@@ -647,11 +567,8 @@ export const Dashboard: React.FC = () => {
         const empId = String(emp.id);
         const deptName = getEmpDepartmentName(emp);
 
-        // Tìm kiếm log chấm công hôm nay của cán bộ này
-        const punchLog: any = todayAttendanceRecords.find((p: any) => {
-          const pUserId = p.nguoi_dung_id || p.nguoi_dung?.id;
-          return String(pUserId || '') === empId;
-        });
+        // Tìm kiếm log chấm công hôm nay ưu tiên bản ghi đang mở / đã check-in của cán bộ này
+        const punchLog: any = pickPreferredAttendanceRecord(todayAttendanceRecords, empId);
 
         const hasIn = Boolean(punchLog?.thoi_gian_vao);
         const hasOut = Boolean(punchLog?.thoi_gian_ra);
@@ -781,22 +698,6 @@ export const Dashboard: React.FC = () => {
     });
   }, [activeTableSource, tableFilter, searchPunchKeyword, getPunchMethodFlags]);
 
-  // Donut chart calculations (100% REAL, vẽ đủ cả 5 trạng thái bằng tỷ lệ thực không bị hở cung)
-  const totalDonutRecords = donutStats.totalRecords;
-  const onTimePct = totalDonutRecords > 0 ? Math.round((donutStats.onTime / totalDonutRecords) * 100) : 0;
-  const latePct = totalDonutRecords > 0 ? Math.round((donutStats.lateAndEarly / totalDonutRecords) * 100) : 0;
-  const excusedPct = totalDonutRecords > 0 ? Math.round((donutStats.excused / totalDonutRecords) * 100) : 0;
-  const absentPct = totalDonutRecords > 0 ? Math.round((donutStats.absent / totalDonutRecords) * 100) : 0;
-  const missingCoPct = totalDonutRecords > 0 ? Math.round((donutStats.thieuCheckOut / totalDonutRecords) * 100) : 0;
-
-  // Donut SVG circumference calculation (r = 38 => circumference = 2 * PI * 38 = 238.76)
-  const circumference = 2 * Math.PI * 38;
-  const strokeOnTime = totalDonutRecords > 0 ? (donutStats.onTime / totalDonutRecords) * circumference : 0;
-  const strokeLate = totalDonutRecords > 0 ? (donutStats.lateAndEarly / totalDonutRecords) * circumference : 0;
-  const strokeExcused = totalDonutRecords > 0 ? (donutStats.excused / totalDonutRecords) * circumference : 0;
-  const strokeAbsent = totalDonutRecords > 0 ? (donutStats.absent / totalDonutRecords) * circumference : 0;
-  const strokeMissingCo = totalDonutRecords > 0 ? (donutStats.thieuCheckOut / totalDonutRecords) * circumference : 0;
-
   return (
     <div className="space-y-4">
       {/* =====================================================================
@@ -841,7 +742,7 @@ export const Dashboard: React.FC = () => {
             )}
 
             <Button
-              onClick={fetchDashboardData}
+              onClick={() => fetchDashboardData({ silent: false })}
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-indigo-600' : ''}`} />}
@@ -878,13 +779,15 @@ export const Dashboard: React.FC = () => {
                 </Button>
 
                 <Button
-                  onClick={() => setScannerMode('check-in')}
+                  onClick={() => setScannerMode(isMyOpenShift ? 'check-out' : 'check-in')}
+                  disabled={!canTriggerAttendanceModal}
+                  title={attendanceButtonTooltip}
                   variant="primary"
                   size="sm"
                   leftIcon={<Camera className="w-3.5 h-3.5" />}
                   type="button"
                 >
-                  Điểm danh Face ID
+                  {isMyOpenShift ? 'Tan ca (Check-out)' : 'Điểm danh Face ID'}
                 </Button>
               </>
             )}
@@ -920,12 +823,18 @@ export const Dashboard: React.FC = () => {
             {canPersonalCheckIn(user) && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => setScannerMode('check-in')}
+                  onClick={() => setScannerMode(isMyOpenShift ? 'check-out' : 'check-in')}
+                  disabled={!canTriggerAttendanceModal}
+                  title={attendanceButtonTooltip}
                   type="button"
-                  className="h-9 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white dark:bg-white dark:hover:bg-indigo-50 dark:text-indigo-700 text-xs font-bold shadow-sm inline-flex items-center gap-2 transition-all cursor-pointer"
+                  className={`h-9 px-4 rounded-xl text-xs font-bold shadow-sm inline-flex items-center gap-2 transition-all ${
+                    canTriggerAttendanceModal
+                      ? 'bg-brand-600 hover:bg-brand-700 text-white dark:bg-white dark:hover:bg-indigo-50 dark:text-indigo-700 cursor-pointer'
+                      : 'bg-slate-200 text-slate-500 dark:bg-white/10 dark:text-indigo-200/70 cursor-not-allowed'
+                  }`}
                 >
                   <Camera className="w-3.5 h-3.5 shrink-0" />
-                  <span>Điểm danh Face ID</span>
+                  <span>{isMyOpenShift ? 'Tan ca (Check-out)' : 'Điểm danh Face ID'}</span>
                 </button>
                 <button
                   onClick={() => navigate('/don-nghi-phep')}
@@ -949,18 +858,10 @@ export const Dashboard: React.FC = () => {
                 </div>
                 <div className="mt-2">
                   <div className="text-xl sm:text-2xl font-black font-mono tracking-tight truncate text-slate-900 dark:text-white">
-                    {myTodayRecord?.thoi_gian_vao
-                      ? formatTimeVN(myTodayRecord.thoi_gian_vao)
-                      : myTodayRecord?.trang_thai === 'excused_absence'
-                        ? 'Nghỉ phép'
-                        : 'Chưa check-in'}
+                    {personalAttendanceDisplay.title}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-indigo-200 mt-1 truncate">
-                    {myTodayRecord?.thoi_gian_ra
-                      ? `Tan ca: ${formatTimeVN(myTodayRecord.thoi_gian_ra)}`
-                      : myTodayRecord?.thoi_gian_vao
-                        ? (STATUS_CONFIGS[myTodayRecord.trang_thai]?.label || 'Đã vào ca')
-                        : 'Sẵn sàng điểm danh'}
+                    {personalAttendanceDisplay.subtitle}
                   </div>
                 </div>
               </div>
@@ -1102,378 +1003,21 @@ export const Dashboard: React.FC = () => {
       </section>
 
       {/* =====================================================================
-          2. UNIFIED OVERVIEW TOP CARD: KPI STRIP + CHARTS
+          2. UNIFIED OVERVIEW TOP CARD & ANALYTICS CHARTS
       ===================================================================== */}
-      <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-
-      {/* =====================================================================
-          3. ANALYTICS & CHARTS (60% / 40% - 12 COLUMNS GRID)
-      ===================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800">
-        {/* Left (7 cols): Xu Hướng Chấm Công 7 Ngày Gần Nhất */}
-        <div className="lg:col-span-7 p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                    Xu Hướng Chấm Công 7 Ngày Gần Nhất
-                  </h2>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {isPersonalView
-                    ? 'Thống kê trạng thái điểm danh cá nhân trong 7 ngày gần nhất'
-                    : isUnitLeader && !isSchoolWideManager
-                      ? 'Biểu đồ tổng hợp trạng thái điểm danh nhân sự thuộc đơn vị'
-                      : 'Biểu đồ tổng hợp trạng thái điểm danh nhân sự giảng viên toàn viện'}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  {(() => {
-                    const m = new Date().getMonth() + 1;
-                    const y = new Date().getFullYear();
-                    const academicStart = m >= 8 ? y : y - 1;
-                    const hk = m >= 8 ? 'Học kỳ 1' : m <= 5 ? 'Học kỳ 2' : 'Học kỳ Hè';
-                    return `${hk} (${academicStart}-${academicStart + 1})`;
-                  })()}
-                </span>
-              </div>
-            </div>
-
-            {/* Legend — đồng bộ màu với biểu đồ Donut bên cạnh */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4 text-xs font-medium">
-              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <span className="w-3 h-3 rounded bg-emerald-500"></span>
-                <span>Đúng giờ</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <span className="w-3 h-3 rounded bg-amber-500"></span>
-                <span>Đi muộn / Về sớm</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <span className="w-3 h-3 rounded bg-indigo-500"></span>
-                <span>Nghỉ có phép</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <span className="w-3 h-3 rounded bg-purple-500"></span>
-                <span>Thiếu check-out</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                <span className="w-3 h-3 rounded bg-rose-500"></span>
-                <span>Vắng không phép</span>
-              </div>
-            </div>
-
-            {/* SVG Grouped / Stacked Bar Chart */}
-            {(() => {
-              const maxDayTotal = Math.max(
-                4,
-                ...weeklyTrendData.map((d) => d.present + d.late + d.excused + d.missingCo + d.absent)
-              );
-              const yAxisTop = Math.ceil(maxDayTotal / 4) * 4;
-              const chartHeight = 190;
-              return (
-                <div className="w-full h-64 relative mt-2">
-                  <svg className="w-full h-full" fill="none" preserveAspectRatio="none" viewBox="0 0 650 240">
-                    {/* Horizontal Gridlines */}
-                    <line className="text-slate-200 dark:text-slate-800" stroke="currentColor" strokeDasharray="3 3" strokeWidth="1" x1="40" x2="630" y1="20" y2="20" />
-                    <text fill="#94A3B8" fontFamily="Inter" fontSize="10" textAnchor="end" x="30" y="24">{yAxisTop}</text>
-                    <line className="text-slate-200 dark:text-slate-800" stroke="currentColor" strokeDasharray="3 3" strokeWidth="1" x1="40" x2="630" y1="67.5" y2="67.5" />
-                    <text fill="#94A3B8" fontFamily="Inter" fontSize="10" textAnchor="end" x="30" y="71.5">{Math.round((yAxisTop * 3) / 4)}</text>
-                    <line className="text-slate-200 dark:text-slate-800" stroke="currentColor" strokeDasharray="3 3" strokeWidth="1" x1="40" x2="630" y1="115" y2="115" />
-                    <text fill="#94A3B8" fontFamily="Inter" fontSize="10" textAnchor="end" x="30" y="119">{Math.round(yAxisTop / 2)}</text>
-                    <line className="text-slate-200 dark:text-slate-800" stroke="currentColor" strokeDasharray="3 3" strokeWidth="1" x1="40" x2="630" y1="162.5" y2="162.5" />
-                    <text fill="#94A3B8" fontFamily="Inter" fontSize="10" textAnchor="end" x="30" y="166.5">{Math.round(yAxisTop / 4)}</text>
-                    <line className="text-slate-300 dark:text-slate-700" stroke="currentColor" strokeWidth="1" x1="40" x2="630" y1="210" y2="210" />
-
-                    {/* Bars for 6 days + Today (cột xếp chồng phẳng khít liền mạch giữa các tầng, không bị khuyết góc) */}
-                    {weeklyTrendData.map((dItem, idx) => {
-                      const xOffset = 65 + idx * 80;
-                      const isToday = idx === 6;
-
-                      const rawSegments = [
-                        { key: 'present', count: dItem.present, label: 'Đúng giờ', fill: '#10B981' },
-                        { key: 'late', count: dItem.late, label: 'Đi muộn / Về sớm', fill: '#F59E0B' },
-                        { key: 'excused', count: dItem.excused, label: 'Nghỉ có phép', fill: '#6366F1' },
-                        { key: 'missingCo', count: dItem.missingCo, label: 'Thiếu check-out', fill: '#A855F7' },
-                        { key: 'absent', count: dItem.absent, label: 'Vắng không phép', fill: '#F43F5E' },
-                      ].filter((s) => s.count > 0);
-
-                      let currentBottomY = 210;
-                      const renderedSegments = rawSegments.map((seg) => {
-                        const segHeight = (seg.count / yAxisTop) * chartHeight;
-                        const yPos = currentBottomY - segHeight;
-                        currentBottomY = yPos;
-                        return { ...seg, yPos, segHeight };
-                      });
-
-                      return (
-                        <g key={idx} transform={`translate(${xOffset}, 0)`}>
-                          {isToday && (
-                            <rect className="fill-indigo-50/80 dark:fill-indigo-950/40" height="204" rx="8" width="40" x="-6" y="10" />
-                          )}
-                          {renderedSegments.map((seg) => (
-                            <rect
-                              key={seg.key}
-                              fill={seg.fill}
-                              height={seg.segHeight}
-                              width="28"
-                              x="0"
-                              y={seg.yPos}
-                            >
-                              <title>{`${dItem.day} • ${seg.label}: ${seg.count}`}</title>
-                            </rect>
-                          ))}
-                          <text
-                            fill={isToday ? '#4F46E5' : '#64748B'}
-                            fontFamily="Inter"
-                            fontSize="11"
-                            fontWeight={isToday ? '700' : '500'}
-                            textAnchor="middle"
-                            x="14"
-                            y="226"
-                          >
-                            {dItem.day}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
-              );
-            })()}
-          </div>
-
-          <div className="mt-5 pt-3 bg-slate-50 dark:bg-slate-800/60 px-4 py-2.5 rounded-xl flex items-center justify-between border border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span className="text-xs text-slate-700 dark:text-slate-300">
-                Tỷ lệ điểm danh hôm nay đạt{' '}
-                <strong className="font-bold text-indigo-600 dark:text-indigo-400">
-                  {todayAttendanceStats.rate}%
-                </strong>{' '}
-                ({todayAttendanceStats.present} lượt có mặt • {todayAttendanceStats.late + todayAttendanceStats.earlyLeave} muộn/sớm).
-              </span>
-            </div>
-            <button
-              onClick={() => navigate('/bao-cao')}
-              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-              type="button"
-            >
-              Xem &amp; Xuất báo cáo chi tiết
-            </button>
-          </div>
-        </div>
-
-        {/* Right (5 cols): Cơ Cấu Điểm Danh */}
-        <div className="lg:col-span-5 p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  Cơ Cấu Điểm Danh
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {donutScope === 'today'
-                    ? `Hôm nay • ${totalDonutRecords} lượt / ${totalStaff} CB-GV`
-                    : `7 ngày gần nhất • ${totalDonutRecords} bản ghi`}
-                </p>
-              </div>
-              <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setDonutScope('today')}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    donutScope === 'today'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
-                  }`}
-                >
-                  Hôm nay
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDonutScope('7days')}
-                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                    donutScope === '7days'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
-                  }`}
-                >
-                  7 ngày
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-6 my-3">
-              {/* Donut SVG Chart — vẽ đủ cả 5 nhóm trạng thái bằng màu riêng biệt, tỷ lệ chính xác */}
-              <div className="relative w-44 h-44 flex items-center justify-center shrink-0">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                  {/* Background track */}
-                  <circle className="text-slate-200 dark:text-slate-800" cx="50" cy="50" fill="none" r="38" stroke="currentColor" strokeWidth="12" />
-                  {/* Đúng giờ (Emerald) */}
-                  {strokeOnTime > 0 && (
-                    <circle
-                      cx="50"
-                      cy="50"
-                      fill="none"
-                      r="38"
-                      stroke="#10B981"
-                      strokeDasharray={`${strokeOnTime} ${circumference}`}
-                      strokeDashoffset="0"
-                      strokeLinecap="butt"
-                      strokeWidth="12"
-                    />
-                  )}
-                  {/* Đi muộn / Về sớm (Amber) */}
-                  {strokeLate > 0 && (
-                    <circle
-                      cx="50"
-                      cy="50"
-                      fill="none"
-                      r="38"
-                      stroke="#F59E0B"
-                      strokeDasharray={`${strokeLate} ${circumference}`}
-                      strokeDashoffset={`-${strokeOnTime}`}
-                      strokeLinecap="butt"
-                      strokeWidth="12"
-                    />
-                  )}
-                  {/* Nghỉ phép đã duyệt (Indigo) */}
-                  {strokeExcused > 0 && (
-                    <circle
-                      cx="50"
-                      cy="50"
-                      fill="none"
-                      r="38"
-                      stroke="#6366F1"
-                      strokeDasharray={`${strokeExcused} ${circumference}`}
-                      strokeDashoffset={`-${strokeOnTime + strokeLate}`}
-                      strokeLinecap="butt"
-                      strokeWidth="12"
-                    />
-                  )}
-                  {/* Thiếu check-out (Purple) */}
-                  {strokeMissingCo > 0 && (
-                    <circle
-                      cx="50"
-                      cy="50"
-                      fill="none"
-                      r="38"
-                      stroke="#A855F7"
-                      strokeDasharray={`${strokeMissingCo} ${circumference}`}
-                      strokeDashoffset={`-${strokeOnTime + strokeLate + strokeExcused}`}
-                      strokeLinecap="butt"
-                      strokeWidth="12"
-                    />
-                  )}
-                  {/* Vắng không phép (Rose) */}
-                  {strokeAbsent > 0 && (
-                    <circle
-                      cx="50"
-                      cy="50"
-                      fill="none"
-                      r="38"
-                      stroke="#F43F5E"
-                      strokeDasharray={`${strokeAbsent} ${circumference}`}
-                      strokeDashoffset={`-${strokeOnTime + strokeLate + strokeExcused + strokeMissingCo}`}
-                      strokeLinecap="butt"
-                      strokeWidth="12"
-                    />
-                  )}
-                </svg>
-
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-2xl font-extrabold text-slate-900 dark:text-white leading-none">
-                    {donutStats.rate}%
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-medium">
-                    {totalDonutRecords > 0 ? 'Hiện diện' : 'Chưa có lượt quét'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Breakdown List (100% REAL — màu khớp tuyệt đối với vòng Donut) */}
-              <div className="flex flex-col gap-2 w-full sm:w-auto flex-1">
-                <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Đúng giờ</span>
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">
-                    {donutStats.onTime}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">({onTimePct}%)</span>
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Đi muộn / Về sớm
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">
-                    {donutStats.lateAndEarly}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">({latePct}%)</span>
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Nghỉ phép đã duyệt
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">
-                    {donutStats.excused}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">({excusedPct}%)</span>
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Vắng không phép</span>
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">
-                    {donutStats.absent}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">({absentPct}%)</span>
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">Thiếu check-out</span>
-                  </div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">
-                    {donutStats.thieuCheckOut}{' '}
-                    <span className="text-[10px] font-normal text-slate-500">({missingCoPct}%)</span>
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Geofence Notice Alert */}
-          <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-start gap-2.5">
-            <MapPin className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-            <div className="flex flex-col text-xs">
-              <span className="font-bold text-slate-900 dark:text-white">Thông báo Geofence GPS di động</span>
-              <span className="text-slate-500 dark:text-slate-400 mt-0.5">
-                Hệ thống tự động kích hoạt kiểm tra bán kính {campusInfo?.radiusMeters ?? 150}m quanh{' '}
-                {campusInfo?.name || 'Trường Đại học Nguyễn Trãi'}. Các điểm danh GPS chuẩn xác được gán nhãn ngay lập tức.
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-      </section>
+      <TongQuanCharts
+        isPersonalView={isPersonalView}
+        isUnitLeader={isUnitLeader}
+        isSchoolWideManager={isSchoolWideManager}
+        weeklyTrendData={weeklyTrendData}
+        todayAttendanceStats={todayAttendanceStats}
+        donutStats={donutStats}
+        donutScope={donutScope}
+        setDonutScope={setDonutScope}
+        totalStaff={totalStaff}
+        campusInfo={campusInfo}
+        onNavigateReports={() => navigate('/bao-cao')}
+      />
 
       {/* =====================================================================
           4. REALTIME BIOMETRIC ATTENDANCE LIVE FEED (THE STITCH TABLE)
@@ -1844,293 +1388,19 @@ export const Dashboard: React.FC = () => {
       {/* =====================================================================
           5. BOTTOM SCHEDULE & EXECUTIVE APPROVAL SHORTCUTS (2-COLUMN GRID)
       ===================================================================== */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left (7 cols): Lịch Họp Giao Ban & Sự Kiện Trọng Tâm Hôm Nay */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                  <CalendarDays className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-                    {isPersonalView ? 'Lịch Giảng Dạy & Công Tác Của Tôi' : 'Lịch Giảng Dạy Hôm Nay'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{currentDateStr}</p>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/60 px-2.5 py-1 rounded-full shrink-0">
-                {todaySchedules.length} lịch trình
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              {todaySchedules.length > 0 ? (
-                todaySchedules.slice(0, 4).map((sched: any, sIdx) => {
-                  const subjectName = sched.mon_hoc?.ten_mon || 'Lịch giảng dạy';
-                  const subjectCode = sched.mon_hoc?.ma_mon || '';
-                  const shiftName = sched.ca?.ten_ca || '';
-                  const teacherName = sched.nguoi_dung?.ho_ten || '';
-                  const isMakeup = sched.loai_lich === 'day_bu';
-                  const isOnline = Boolean(sched.la_truc_tuyen);
-                  const startHHMM = String(sched.gio_bat_dau || '').slice(0, 5);
-                  const endHHMM = String(sched.gio_ket_thuc || '').slice(0, 5);
-
-                  const accentBorder = isMakeup
-                    ? 'border-l-amber-500'
-                    : isOnline
-                      ? 'border-l-sky-500'
-                      : 'border-l-indigo-500';
-                  const timePillCls = isMakeup
-                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60'
-                    : isOnline
-                      ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/60'
-                      : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/60';
-                  const badgeCls = isMakeup
-                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/60'
-                    : isOnline
-                      ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200/70 dark:border-sky-800/60'
-                      : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/60';
-                  const badgeLabel = isMakeup ? 'Dạy bù' : isOnline ? 'Trực tuyến' : 'Chính khóa';
-
-                  return (
-                    <div
-                      key={sched.id || sIdx}
-                      className={`group p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 border-l-4 ${accentBorder} transition-all flex items-center justify-between gap-3`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {/* Khung giờ dạy trực quan thay cho ô ngày lặp lại */}
-                        <div className={`w-16 py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center shrink-0 font-mono ${timePillCls}`}>
-                          <span className="text-xs font-extrabold leading-tight">{startHHMM || '--:--'}</span>
-                          <span className="text-[10px] opacity-75 leading-tight">{endHHMM || '--:--'}</span>
-                        </div>
-
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {subjectCode && (
-                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
-                                {subjectCode}
-                              </span>
-                            )}
-                            <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                              {subjectName}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {teacherName && (
-                              <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300 truncate">
-                                <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span className="truncate">{teacherName}</span>
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 truncate">
-                              {isOnline ? (
-                                <Video className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                              ) : (
-                                <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                              )}
-                              <span>{formatRoomDisplay(sched.phong_hoc)}</span>
-                            </span>
-                            {shiftName && (
-                              <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
-                                • {shiftName}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 ${badgeCls}`}>
-                        {badgeLabel}
-                      </span>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="py-10 text-center flex flex-col items-center justify-center text-slate-400">
-                  <Calendar className="w-8 h-8 mb-2 stroke-[1.5] text-slate-300 dark:text-slate-600" />
-                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Hôm nay chưa có lịch giảng dạy hoặc hội họp nào.
-                  </p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                    Lịch công tác được cập nhật tự động khi có phân công thời khóa biểu.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3.5 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {todaySchedules.length > 4
-                ? `Đang hiển thị 4 / ${todaySchedules.length} lịch hôm nay`
-                : `Tổng ${todaySchedules.length} lịch trong ngày`}
-            </span>
-            <button
-              onClick={() => navigate('/lich-trinh')}
-              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer"
-              type="button"
-            >
-              <span>{isPersonalView ? 'Xem lịch biểu cá nhân' : 'Xem lịch biểu toàn trường'}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Right (5 cols): Duyệt Nhanh Đơn Công Tác & Nghỉ Phép */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-                    {isPersonalView ? 'Đơn Từ Cá Nhân Đang Chờ' : 'Đơn Chờ Phê Duyệt'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {isPersonalView ? 'Các đơn nghỉ phép, dạy bù bạn đã gửi' : 'Nghỉ phép, dạy bù & giải trình công'}
-                  </p>
-                </div>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold border border-rose-200/80 dark:border-rose-800/70 shrink-0">
-                {pendingLeaveCount} đang chờ
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              {pendingLeaveList.length > 0 ? (
-                pendingLeaveList.slice(0, 4).map((reqItem: any) => {
-                  const staffName = reqItem.nguoi_dung?.ho_ten || 'Cán bộ';
-                  const staffCode = reqItem.nguoi_dung?.ma_can_bo || 'NTU';
-                  const matchedUser = allUsersList.find((u: any) => String(u.id) === String(reqItem.nguoi_dung?.id || reqItem.nguoi_dung_id));
-                  const staffAvatar = reqItem.nguoi_dung?.anh_dai_dien || matchedUser?.anh_dai_dien || null;
-                  const isApproving = isApprovingId === reqItem.id;
-                  const typeMeta = LEAVE_TYPE_META[reqItem.loai_don] || {
-                    label: 'Đơn từ',
-                    badgeCls: 'bg-slate-100 text-slate-700 border-slate-200',
-                  };
-                  const startShort = formatShortDateDDMM(reqItem.ngay_bat_dau);
-                  const endShort = formatShortDateDDMM(reqItem.ngay_ket_thuc);
-                  const dateSpan =
-                    startShort && endShort && startShort !== endShort
-                      ? `${startShort}–${endShort}`
-                      : startShort;
-                  const stageLabel =
-                    reqItem.trang_thai === 'pending_dean'
-                      ? 'Chờ Khoa'
-                      : reqItem.trang_thai === 'pending_bgh'
-                        ? 'Chờ BGH'
-                        : 'Chờ duyệt';
-
-                  return (
-                    <div
-                      key={reqItem.id}
-                      className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 transition-all flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <UserAvatar
-                          name={staffName}
-                          avatarUrl={staffAvatar}
-                          staffCode={reqItem.nguoi_dung?.ma_can_bo || matchedUser?.ma_can_bo || reqItem.nguoi_dung?.id || reqItem.nguoi_dung_id || staffName}
-                          size="md"
-                          className="mt-0.5"
-                        />
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {staffName}
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                              {staffCode}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            <span className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none ${typeMeta.badgeCls}`}>
-                              {typeMeta.label}
-                            </span>
-                            {dateSpan && (
-                              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                                {dateSpan}
-                                {Number(reqItem.so_ngay) > 0 ? ` (${reqItem.so_ngay}d)` : ''}
-                              </span>
-                            )}
-                            <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                              • {stageLabel}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-1" title={reqItem.ly_do || ''}>
-                            {reqItem.ly_do || 'Đề xuất theo lịch công tác cá nhân'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
-                        {canApproveLeaveRequest(user, reqItem) && (
-                          <button
-                            disabled={isApproving}
-                            onClick={() => handleQuickApproveLeave(reqItem.id)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors shadow-xs cursor-pointer active:scale-95 disabled:opacity-50"
-                            type="button"
-                          >
-                            {isApproving ? '...' : 'Duyệt'}
-                          </button>
-                        )}
-                        <button
-                          onClick={() => navigate('/don-nghi-phep')}
-                          className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          type="button"
-                        >
-                          Xem
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="py-10 text-center flex flex-col items-center justify-center text-slate-400">
-                  <CheckCircle2 className="w-8 h-8 mb-2 stroke-[1.5] text-emerald-500/80" />
-                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {isPersonalView
-                      ? 'Bạn chưa có đơn từ nào đang chờ duyệt.'
-                      : 'Không có đơn xin nghỉ phép nào đang chờ duyệt.'}
-                  </p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                    {isPersonalView
-                      ? 'Khi bạn gửi đơn nghỉ phép hoặc dạy bù, trạng thái sẽ hiển thị tại đây.'
-                      : 'Tất cả đề xuất đã được giải quyết hoặc chưa phát sinh đơn mới.'}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3.5 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {isPersonalView
-                ? pendingLeaveCount > 0
-                  ? `Bạn có ${pendingLeaveCount} đơn đang chờ duyệt`
-                  : 'Không có đơn đang chờ'
-                : pendingLeaveCount > 0
-                  ? `Còn ${pendingLeaveCount} đơn cần xử lý`
-                  : 'Đã xử lý sạch đơn chờ'}
-            </span>
-            <button
-              onClick={() => navigate('/don-nghi-phep')}
-              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer"
-              type="button"
-            >
-              <span>
-                {isPersonalView ? 'Quản lý đơn từ của tôi' : `Quản lý tất cả đơn (${pendingLeaveCount})`}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </section>
+      <TongQuanBottomSection
+        user={user}
+        isPersonalView={isPersonalView}
+        currentDateStr={currentDateStr}
+        todaySchedules={todaySchedules}
+        pendingLeaveList={pendingLeaveList}
+        pendingLeaveCount={pendingLeaveCount}
+        allUsersList={allUsersList}
+        isApprovingId={isApprovingId}
+        onQuickApproveLeave={handleQuickApproveLeave}
+        onNavigateSchedules={() => navigate('/lich-trinh')}
+        onNavigateLeaveRequests={() => navigate('/don-nghi-phep')}
+      />
 
       {/* =====================================================================
           6. FACE ATTENDANCE SCANNER MODAL
@@ -2142,7 +1412,7 @@ export const Dashboard: React.FC = () => {
           onClose={() => setScannerMode(null)}
           onSuccess={() => {
             setScannerMode(null);
-            fetchDashboardData();
+            fetchDashboardData({ silent: true });
             toast.success('Điểm danh thành công!');
           }}
         />

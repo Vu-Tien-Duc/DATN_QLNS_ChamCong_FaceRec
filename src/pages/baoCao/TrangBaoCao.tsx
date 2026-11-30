@@ -424,6 +424,7 @@ export const Reports: React.FC = () => {
         ['Số ca vắng mặt không phép', tong_quan.so_lan_vang_mat],
         ['Số ca nghỉ có phép hợp lệ', tong_quan.so_lan_co_phep],
         ['Số ca thiếu check-out', tong_quan.so_lan_thieu_check_out ?? 0],
+        ['Số ca cảnh báo gian lận', tong_quan.so_lan_gian_lan ?? 0],
         ['Tỷ lệ chuyên cần chung (%)', `${tong_quan.ty_le_chuyen_can}%`],
         ['Tổng số ngày nghỉ phép đã duyệt', `${tong_quan.so_ngay_nghi_phep_da_duyet} ngày`],
         ['Thời điểm trích xuất dữ liệu', sanitizeExcelCell(tong_quan.thoi_diem_xuat || new Date().toLocaleString('vi-VN'))],
@@ -448,6 +449,7 @@ export const Reports: React.FC = () => {
           'Vắng Mặt': s.so_lan_vang_mat || 0,
           'Nghỉ Phép': s.so_lan_co_phep || 0,
           'Thiếu Check-out': s.so_lan_thieu_check_out || 0,
+          'Gian Lận': s.so_lan_gian_lan || 0,
           'Tỷ Lệ Chuyên Cần (%)': `${s.ty_le_chuyen_can || 0}%`,
         })
       );
@@ -466,6 +468,7 @@ export const Reports: React.FC = () => {
         { wch: 10 },
         { wch: 10 },
         { wch: 15 },
+        { wch: 12 },
         { wch: 20 },
       ];
 
@@ -483,6 +486,7 @@ export const Reports: React.FC = () => {
           'Giờ Check-in': l.thoi_gian_vao || '',
           'Giờ Check-out': l.thoi_gian_ra || '',
           'Trạng Thái': l.trang_thai || '',
+          'Cảnh Báo Gian Lận': l.co_gian_lan || '',
           'Độ Lệch Phút': l.so_phut_lech || 0,
           'Phương Thức': l.phuong_thuc || '',
           'Tọa Độ GPS': l.toa_do_gps || '',
@@ -502,6 +506,7 @@ export const Reports: React.FC = () => {
         { wch: 14 },
         { wch: 14 },
         { wch: 14 },
+        { wch: 16 },
         { wch: 14 },
         { wch: 18 },
         { wch: 26 },
@@ -554,6 +559,7 @@ export const Reports: React.FC = () => {
           'Vắng Mặt': d.so_lan_vang_mat || 0,
           'Nghỉ Phép': d.so_lan_co_phep || 0,
           'Thiếu Check-out': d.so_lan_thieu_check_out || 0,
+          'Gian Lận': d.so_lan_gian_lan || 0,
           'Tỷ Lệ Đạt (%)': `${d.ty_le_chuyen_can || 0}%`,
         })
       );
@@ -569,6 +575,7 @@ export const Reports: React.FC = () => {
         { wch: 12 },
         { wch: 12 },
         { wch: 16 },
+        { wch: 12 },
         { wch: 16 },
       ];
 
@@ -885,20 +892,21 @@ export const Reports: React.FC = () => {
                   <th className="py-3 px-4 text-center text-blue-600">Nghỉ Phép</th>
                   <th className="py-3 px-4 text-center text-rose-600">Vắng</th>
                   <th className="py-3 px-4 text-center text-purple-600">Thiếu C/O</th>
+                  <th className="py-3 px-4 text-center text-red-600">Gian Lận</th>
                   <th className="py-3 px-4">Tỷ Lệ Chuyên Cần</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={10} className="py-12 text-center text-slate-400">
+                    <td colSpan={11} className="py-12 text-center text-slate-400">
                       <RefreshCw className="w-6 h-6 mx-auto animate-spin mb-2 text-brand-600" />
                       Đang tổng hợp báo cáo chuyên cần cán bộ...
                     </td>
                   </tr>
                 ) : filteredStaffList.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-10 text-center text-slate-400">
+                    <td colSpan={11} className="py-10 text-center text-slate-400">
                       Không tìm thấy dữ liệu thống kê cán bộ trong tháng này.
                     </td>
                   </tr>
@@ -917,6 +925,7 @@ export const Reports: React.FC = () => {
                     const excused = Number(item.so_lan_co_phep ?? 0);
                     const absent = Number(item.so_lan_vang_mat ?? 0);
                     const thieuCheckOut = Number(item.so_lan_thieu_check_out ?? 0);
+                    const fraudCount = Number(item.so_lan_gian_lan ?? 0);
 
                     const hasShifts = totalShifts > 0;
                     const calculatedRate = hasShifts ? Math.round(((onTime + excused) / totalShifts) * 100) : 0;
@@ -984,6 +993,11 @@ export const Reports: React.FC = () => {
                         {/* Thiếu check-out */}
                         <td className="py-2.5 px-4 text-center font-bold text-purple-600">
                           {thieuCheckOut}
+                        </td>
+
+                        {/* Gian lận */}
+                        <td className="py-2.5 px-4 text-center font-bold text-red-600">
+                          {fraudCount}
                         </td>
 
                         {/* Tỷ Lệ Chuyên Cần & Progress Bar */}
@@ -1150,6 +1164,7 @@ export const Reports: React.FC = () => {
                       <th className="py-2.5 px-3 text-center">Về Sớm</th>
                       <th className="py-2.5 px-3 text-center">Vắng</th>
                       <th className="py-2.5 px-3 text-center">Thiếu C/O</th>
+                      <th className="py-2.5 px-3 text-center text-red-600">Gian Lận</th>
                       <th className="py-2.5 px-3 text-center">Tỷ Lệ %</th>
                     </tr>
                   </thead>
@@ -1167,6 +1182,7 @@ export const Reports: React.FC = () => {
                         <td className="py-2 px-3 text-center text-orange-600 font-bold">{s.so_lan_ve_som ?? 0}</td>
                         <td className="py-2 px-3 text-center text-rose-600 font-bold">{s.so_lan_vang_mat ?? 0}</td>
                         <td className="py-2 px-3 text-center text-purple-600 font-bold">{s.so_lan_thieu_check_out ?? 0}</td>
+                        <td className="py-2 px-3 text-center text-red-600 font-bold">{s.so_lan_gian_lan ?? 0}</td>
                         <td className="py-2 px-3 text-center font-bold">{s.ty_le_chuyen_can}%</td>
                       </tr>
                     ))}
@@ -1185,6 +1201,7 @@ export const Reports: React.FC = () => {
                       <th className="py-2.5 px-3">Check-in</th>
                       <th className="py-2.5 px-3">Check-out</th>
                       <th className="py-2.5 px-3">Trạng Thái</th>
+                      <th className="py-2.5 px-3 text-center text-red-600">Gian Lận</th>
                       <th className="py-2.5 px-3">Chi Tiết</th>
                       <th className="py-2.5 px-3">Phương Thức</th>
                     </tr>
@@ -1199,6 +1216,7 @@ export const Reports: React.FC = () => {
                         <td className="py-2 px-3 font-mono">{l.thoi_gian_vao}</td>
                         <td className="py-2 px-3 font-mono">{l.thoi_gian_ra}</td>
                         <td className="py-2 px-3 font-bold">{l.trang_thai}</td>
+                        <td className="py-2 px-3 text-center font-bold text-red-600">{l.co_gian_lan || '—'}</td>
                         <td className="py-2 px-3 text-slate-500">{l.so_phut_lech || l.ghi_chu || '—'}</td>
                         <td className="py-2 px-3">{l.phuong_thuc}</td>
                       </tr>
@@ -1255,6 +1273,7 @@ export const Reports: React.FC = () => {
                       <th className="py-2.5 px-3 text-center text-orange-600">Về Sớm</th>
                       <th className="py-2.5 px-3 text-center text-rose-600">Vắng</th>
                       <th className="py-2.5 px-3 text-center text-purple-600">Thiếu C/O</th>
+                      <th className="py-2.5 px-3 text-center text-red-600">Gian Lận</th>
                       <th className="py-2.5 px-3 text-center font-bold">Tỷ Lệ %</th>
                     </tr>
                   </thead>
@@ -1270,6 +1289,7 @@ export const Reports: React.FC = () => {
                         <td className="py-2 px-3 text-center text-orange-600 font-bold">{d.so_lan_ve_som ?? 0}</td>
                         <td className="py-2 px-3 text-center text-rose-600 font-bold">{d.so_lan_vang_mat}</td>
                         <td className="py-2 px-3 text-center text-purple-600 font-bold">{d.so_lan_thieu_check_out ?? 0}</td>
+                        <td className="py-2 px-3 text-center text-red-600 font-bold">{d.so_lan_gian_lan ?? 0}</td>
                         <td className="py-2 px-3 text-center font-bold">{d.ty_le_chuyen_can}%</td>
                       </tr>
                     ))}

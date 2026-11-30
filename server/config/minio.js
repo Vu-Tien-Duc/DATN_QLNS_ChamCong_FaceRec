@@ -310,22 +310,36 @@ const getObjectStream = async (objectKey) => {
   };
 };
 
-// Xóa tệp trên cả MinIO và bản sao cục bộ (nếu có)
-const deleteObject = async (objectKey) => {
+// Xóa tệp trên cả MinIO và bản sao cục bộ (strict: true ném lỗi nếu MinIO/cục bộ xóa thất bại)
+const deleteObject = async (objectKey, { strict = false } = {}) => {
   const cleanKey = sanitizeObjectKey(objectKey);
   const hasMinio = await ensureBucketExists();
+
+  if (STORAGE_DRIVER !== 'local' && strict && (!hasMinio || !minioClient)) {
+    throw new Error('MinIO chưa sẵn sàng hoặc mất kết nối để xóa tệp.');
+  }
 
   if (hasMinio && minioClient) {
     try {
       await minioClient.removeObject(MINIO_BUCKET_NAME, cleanKey);
-    } catch (error) {}
+    } catch (error) {
+      const code = String(error?.code || '');
+      const isNotFound = code === 'NoSuchKey' || code === 'NotFound' || error?.statusCode === 404;
+      if (strict && !isNotFound) {
+        throw error;
+      }
+    }
   }
 
   const localPath = resolveLocalPath(cleanKey);
   if (fs.existsSync(localPath)) {
     try {
       await fsp.unlink(localPath);
-    } catch (_) {}
+    } catch (err) {
+      if (strict && err?.code !== 'ENOENT') {
+        throw err;
+      }
+    }
   }
 };
 

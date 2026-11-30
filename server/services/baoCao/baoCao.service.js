@@ -198,6 +198,7 @@ const getAttendanceReportData = async (payload = {}) => {
     absentCount: attendances.filter((attendance) => attendance.trang_thai === 'absent').length,
     excusedAbsenceCount: attendances.filter((attendance) => attendance.trang_thai === 'excused_absence').length,
     thieuCheckOutCount: attendances.filter((attendance) => attendance.trang_thai === 'thieu_check_out').length,
+    fraudCount: attendances.filter((attendance) => Boolean(attendance.co_gian_lan)).length,
     approvedLeaveDays: approvedLeaves.reduce((sum, leave) => {
       const lStartKey = String(leave.ngay_bat_dau).slice(0, 10);
       const lEndKey = String(leave.ngay_ket_thuc).slice(0, 10);
@@ -266,7 +267,7 @@ const generateMonthlyReport = async (month, year, departmentId = null, options =
   const allAttendances = eligibleUserIds.length
     ? await NhatKyChamCong.findAll({
         where: { nguoi_dung_id: { [Op.in]: eligibleUserIds }, ...dateFilter },
-        attributes: ['id', 'nguoi_dung_id', 'trang_thai', 'thoi_gian_vao', 'tao_luc', 'ngay_cong'],
+        attributes: ['id', 'nguoi_dung_id', 'trang_thai', 'co_gian_lan', 'thoi_gian_vao', 'tao_luc', 'ngay_cong'],
         raw: true,
       })
     : [];
@@ -288,6 +289,7 @@ const generateMonthlyReport = async (month, year, departmentId = null, options =
     const absent = userAttendances.filter((a) => a.trang_thai === 'absent').length;
     const excused = userAttendances.filter((a) => a.trang_thai === 'excused_absence').length;
     const thieuCheckOut = userAttendances.filter((a) => a.trang_thai === 'thieu_check_out').length;
+    const fraudCount = userAttendances.filter((a) => Boolean(a.co_gian_lan)).length;
     const attendanceRate = totalShifts > 0 ? Math.round(((onTime + excused) / totalShifts) * 100) : 0;
 
     return {
@@ -306,6 +308,7 @@ const generateMonthlyReport = async (month, year, departmentId = null, options =
       so_lan_vang_mat: absent,
       so_lan_co_phep: excused,
       so_lan_thieu_check_out: thieuCheckOut,
+      so_lan_gian_lan: fraudCount,
       ty_le_chuyen_can: attendanceRate,
     };
   });

@@ -31,6 +31,7 @@ import {
   GraduationCap,
   ChevronDown,
   FileSpreadsheet,
+  LocateFixed,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -41,11 +42,15 @@ import { apiClient, extractArray } from '../../api/apiClient';
 import { useAuthStore } from '../../stores/useXacThucStore';
 import { Button } from '../../components/chung/NutBam';
 import { hasRole, isSuperAdmin, canManageSubjects } from '../../utils/phanQuyen';
-import { Portal } from '../../components/chung/CongDichChuyen';
 import { PageHeader } from '../../components/chung/TieuDeTrang';
 import { CompactStatsBar } from '../../components/chung/ThanhThongKeGon';
-import { ThanhPhanTrang } from '../../components/chung/ThanhPhanTrang';
 import { ModalNgoaiLeLichTrinh } from './components/ModalNgoaiLeLichTrinh';
+import { ModalFormLichTrinh } from './components/lichTrinh/ModalFormLichTrinh';
+import { ModalChiTietLichTrinh } from './components/lichTrinh/ModalChiTietLichTrinh';
+import { LichTrinhMatrixView } from './components/lichTrinh/LichTrinhMatrixView';
+import { LichTrinhLecturerView } from './components/lichTrinh/LichTrinhLecturerView';
+import { LichTrinhTableView } from './components/lichTrinh/LichTrinhTableView';
+import { LichTrinhCalendarView } from './components/lichTrinh/LichTrinhCalendarView';
 import { SearchInput } from '../../components/chung/OTimKiem';
 import {
   buildSearchIndexEntry,
@@ -55,310 +60,42 @@ import {
 } from '../../utils/timKiem';
 import {
   ScheduleItem,
-  ScheduleType,
-  ScheduleExceptionStatus,
   ShiftItem,
   SubjectItem,
   UserProfile,
   DepartmentItem,
 } from '../../types/index';
 
-// =============================================================================
-// TYPES & DATA STRUCTURES
-// =============================================================================
+import {
+  ScheduleType,
+  ScheduleExceptionStatus,
+  ViewMode,
+  ScheduleFormData,
+  WEEKDAYS,
+  getMondayOfWeek,
+  toIsoDateString,
+  parseIsoDateOnly,
+  toSafeIsoDateOnly,
+  sanitizeExcelCell,
+  getScheduleLecturer,
+  getScheduleLecturerId,
+  getScheduleShift,
+  formatDayMonth,
+  formatDateFull,
+  resolveSubject,
+  computeSingleOccurrenceIso,
+  isAdminShiftName,
+  isAdministrativeScheduleRecord,
+  getNoSubjectWorkLabel,
+  isUserOwnSchedule,
+  isSubjectRequiredForScheduleForm,
+  getExceptionsForDate,
+  getActiveOrUpcomingExceptions,
+  matchScheduleToShift,
+  isScheduleActiveOnDate,
+} from './components/lichTrinh/lichTrinh.helpers';
 
-export type { ScheduleType, ScheduleExceptionStatus };
-export type ViewMode = 'matrix' | 'lecturer' | 'table' | 'calendar';
-
-// 7 Days of week in chronological order Monday -> Sunday
-const WEEKDAYS = [
-  { value: 1, label: 'THỨ HAI', shortLabel: 'Thứ 2', short: 'T2' },
-  { value: 2, label: 'THỨ BA', shortLabel: 'Thứ 3', short: 'T3' },
-  { value: 3, label: 'THỨ TƯ', shortLabel: 'Thứ 4', short: 'T4' },
-  { value: 4, label: 'THỨ NĂM', shortLabel: 'Thứ 5', short: 'T5' },
-  { value: 5, label: 'THỨ SÁU', shortLabel: 'Thứ 6', short: 'T6' },
-  { value: 6, label: 'THỨ BẢY', shortLabel: 'Thứ 7', short: 'T7' },
-  { value: 0, label: 'CHỦ NHẬT', shortLabel: 'Chủ Nhật', short: 'CN' },
-] as const;
-
-// Đã bỏ phân loại theo Học kỳ
-
-// =============================================================================
-// HELPER FUNCTIONS
-// =============================================================================
-
-function getMondayOfWeek(d: Date): Date {
-  const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = date.getDay();
-  const diff = day === 0 ? -6 : 1 - day; // Monday is 1, Sunday is 0
-  date.setDate(date.getDate() + diff);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}
-
-function toIsoDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function parseIsoDateOnly(val?: string | Date): Date | null {
-  if (!val) return null;
-  if (val instanceof Date) {
-    return isNaN(val.getTime()) ? null : new Date(val.getFullYear(), val.getMonth(), val.getDate());
-  }
-  const str = String(val).trim();
-  const match = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) {
-    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  }
-  const parsed = new Date(str);
-  return isNaN(parsed.getTime()) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-}
-
-function toSafeIsoDateOnly(val?: string | Date | null): string {
-  if (!val) return '';
-  if (typeof val === 'string') {
-    const m = val.trim().match(/^(\d{4}-\d{2}-\d{2})/);
-    if (m) return m[1];
-  }
-  const d = parseIsoDateOnly(val);
-  return d ? toIsoDateString(d) : '';
-}
-
-function sanitizeExcelCell(val: unknown): string | number {
-  if (typeof val === 'number') return val;
-  if (val === null || val === undefined) return '';
-  const str = String(val);
-  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-}
-
-function getScheduleLecturer(item: ScheduleItem, lecturers: UserProfile[] = []): any {
-  if (item.giang_vien && typeof item.giang_vien === 'object') return item.giang_vien;
-  if (item.nguoi_dung && typeof item.nguoi_dung === 'object') return item.nguoi_dung;
-  if (item.nguoi_dung_id && typeof item.nguoi_dung_id === 'object') return item.nguoi_dung_id;
-  if (typeof item.nguoi_dung_id === 'string') {
-    return lecturers.find((l) => String(l.id) === String(item.nguoi_dung_id)) || null;
-  }
-  return null;
-}
-
-function getScheduleLecturerId(item: ScheduleItem): string {
-  if (typeof item.nguoi_dung_id === 'string') return item.nguoi_dung_id;
-  if (item.nguoi_dung_id && typeof item.nguoi_dung_id === 'object') return item.nguoi_dung_id.id || '';
-  return item.giang_vien?.id || item.nguoi_dung?.id || '';
-}
-
-function getScheduleShift(item: ScheduleItem, shifts: ShiftItem[] = []): ShiftItem | null {
-  if (item.ca && typeof item.ca === 'object') return item.ca;
-  if (item.ca_id && typeof item.ca_id === 'object') return item.ca_id;
-  if (typeof item.ca_id === 'string') {
-    return shifts.find((s) => String(s.id) === String(item.ca_id)) || null;
-  }
-  return null;
-}
-
-function formatDayMonth(d?: string | Date): string {
-  const dateObj = parseIsoDateOnly(d);
-  if (!dateObj) return '--/--';
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  return `${day}/${month}`;
-}
-
-function formatDateFull(d?: string | Date): string {
-  const dateObj = parseIsoDateOnly(d);
-  if (!dateObj) return '--/--/----';
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const year = dateObj.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
-function resolveSubject(
-  subjectRaw: any,
-  subjectList: SubjectItem[] = []
-): { name: string; code: string; credits?: number } | null {
-  if (!subjectRaw) return null;
-  let target: any = null;
-
-  if (typeof subjectRaw === 'object' && subjectRaw !== null) {
-    if (subjectRaw.ten_mon) {
-      target = subjectRaw;
-    } else if (subjectRaw.id) {
-      target = subjectList.find((s) => String(s.id) === String(subjectRaw.id));
-    }
-  } else if (typeof subjectRaw === 'string') {
-    target = subjectList.find((s) => String(s.id) === String(subjectRaw));
-  }
-
-  if (!target) return null;
-  const name = target.ten_mon || '';
-  const code = target.ma_mon || '';
-  const credits = target.so_tin_chi;
-
-  if (!name && !code) return null;
-  return { name, code, credits };
-}
-
-function toMinutesOfDay(hhmm?: string): number {
-  if (!hhmm || typeof hhmm !== 'string') return 0;
-  const [h, m] = hhmm.split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
-}
-
-function formatSemesterLabel(semester?: number | null): string {
-  if (Number(semester) === 3) return 'Học kỳ Hè';
-  if (Number(semester) === 2) return 'Học kỳ 2';
-  return 'Học kỳ 1';
-}
-
-function matchScheduleToShift(item: ScheduleItem, shift: ShiftItem): boolean {
-  // 1. Direct ca_id match (Ưu tiên tuyệt đối nếu có ca_id / ca.id)
-  const itemShiftId =
-    typeof item.ca === 'object' && item.ca?.id
-      ? item.ca.id
-      : typeof item.ca_id === 'object'
-      ? item.ca_id?.id
-      : item.ca_id;
-  const shiftIdVal = shift.id;
-  if (itemShiftId && shiftIdVal) {
-    return String(itemShiftId) === String(shiftIdVal);
-  }
-
-  // 2. So khớp khung giờ khi item không có ca_id
-  const sStart = (item.gio_bat_dau || '07:00').slice(0, 5);
-  const sEnd = (item.gio_ket_thuc || '11:30').slice(0, 5);
-  const shiftStartTime = String((shift as any).gio_bat_dau || shift.gio_bat_dau || '').slice(0, 5);
-  const shiftEndTime = String((shift as any).gio_ket_thuc || shift.gio_ket_thuc || '').slice(0, 5);
-
-  if (sStart === shiftStartTime && sEnd === shiftEndTime) return true;
-  if (shiftStartTime && shiftEndTime) {
-    const aStart = toMinutesOfDay(sStart);
-    const aEnd = toMinutesOfDay(sEnd);
-    const bStart = toMinutesOfDay(shiftStartTime);
-    const bEnd = toMinutesOfDay(shiftEndTime);
-    if (bEnd > bStart && aStart >= bStart && aEnd <= bEnd) return true;
-  }
-
-  const shiftNameLower = (shift.ten_ca || '').toLowerCase();
-  const startHour = parseInt(sStart.split(':')[0], 10) || 7;
-  if (shiftNameLower.includes('hành chính') || shiftNameLower.includes('hanh chinh')) {
-    return startHour === 8 && sEnd === '17:00';
-  }
-  if (shiftNameLower.includes('tối') || shiftNameLower.includes('toi')) {
-    return startHour >= 17 || (item.tiet_bat_dau ? item.tiet_bat_dau >= 9 : false);
-  }
-  if (shiftNameLower.includes('chiều') || shiftNameLower.includes('chieu')) {
-    return (startHour >= 12 && startHour < 17) || (item.tiet_bat_dau ? item.tiet_bat_dau >= 5 && item.tiet_bat_dau <= 8 : false);
-  }
-  if (shiftNameLower.includes('sáng') || shiftNameLower.includes('sang')) {
-    return startHour < 12 || (item.tiet_bat_dau ? item.tiet_bat_dau <= 4 && startHour < 12 : false);
-  }
-
-  return false;
-}
-
-interface ScheduleActiveStatus {
-  active: boolean;
-  isException?: boolean;
-  exceptionReason?: string;
-  isMakeup?: boolean;
-  isShiftSwap?: boolean;
-  substituteLecturerId?: string;
-}
-
-function isScheduleActiveOnDate(
-  item: ScheduleItem,
-  targetIsoDate: string,
-  targetWeekday: number,
-  holidayDatesSet?: Set<string>
-): ScheduleActiveStatus {
-  if (holidayDatesSet && holidayDatesSet.has(targetIsoDate)) {
-    return { active: false, isException: true, exceptionReason: 'Ngày nghỉ lễ toàn trường' };
-  }
-
-  const exceptions = item.ngoai_le || [];
-
-  // 1. Ngoại lệ dạy bù hoặc đổi ca dời sang đúng ngày targetIsoDate
-  const makeupExc = exceptions.find((e: any) => {
-    if (e.trang_thai !== 'day_bu' && e.trang_thai !== 'doi_ca') return false;
-    if (e.trang_thai === 'doi_ca' && !e.ngay_day_bu) return false;
-    const mDate = e.ngay_day_bu || e.ngay;
-    return mDate ? toSafeIsoDateOnly(mDate) === targetIsoDate : false;
-  });
-  if (makeupExc) {
-    if (makeupExc.trang_thai === 'doi_ca') {
-      return {
-        active: true,
-        isShiftSwap: true,
-        substituteLecturerId: makeupExc.giang_vien_day_thay_id || undefined,
-        exceptionReason: makeupExc.ly_do || 'Đổi ca / Dạy thay',
-      };
-    }
-    return { active: true, isMakeup: true, exceptionReason: makeupExc.ly_do || 'Dạy bù' };
-  }
-
-  // 2. Nếu là Lịch Dạy Bù (day_bu): hiển thị đúng vào ngày bù hoặc khoảng [startDate, endDate]
-  const sType = item.loai_lich;
-  if (sType === 'day_bu') {
-    const makeupIso = toSafeIsoDateOnly(item.ngay_day_bu);
-    if (makeupIso) {
-      return makeupIso === targetIsoDate ? { active: true, isMakeup: true } : { active: false };
-    }
-    const startIsoOnly = toSafeIsoDateOnly(item.ngay_bat_dau);
-    const endIsoOnly = toSafeIsoDateOnly(item.ngay_ket_thuc) || startIsoOnly;
-    const itemWeekdayOnly = item.thu_trong_tuan ?? 1;
-    if (startIsoOnly && targetIsoDate >= startIsoOnly && targetIsoDate <= endIsoOnly && itemWeekdayOnly === targetWeekday) {
-      return { active: true, isMakeup: true };
-    }
-    return { active: false };
-  }
-
-  // 3. Kiểm tra ngoại lệ gốc vào ngày targetIsoDate (Nghỉ, Hủy, Dạy bù dời sang ngày khác, Đổi ca)
-  const exc = exceptions.find((e: any) => toSafeIsoDateOnly(e.ngay) === targetIsoDate);
-  if (exc) {
-    const excStatus = exc.trang_thai;
-    const excMakeup = toSafeIsoDateOnly(exc.ngay_day_bu);
-    if (excStatus === 'nghi' || excStatus === 'huy') {
-      return { active: false, isException: true, exceptionReason: exc.ly_do || 'Báo nghỉ' };
-    }
-    if (excStatus === 'day_bu' && excMakeup && excMakeup !== targetIsoDate) {
-      return { active: false, isException: true, exceptionReason: exc.ly_do || 'Đã dời sang ngày dạy bù' };
-    }
-    if (excStatus === 'doi_ca') {
-      if (excMakeup && excMakeup !== targetIsoDate) {
-        return { active: false, isException: true, exceptionReason: exc.ly_do || 'Đã đổi ca sang ngày khác' };
-      }
-      return {
-        active: true,
-        isShiftSwap: true,
-        substituteLecturerId: exc.giang_vien_day_thay_id || undefined,
-        exceptionReason: exc.ly_do || 'Đổi ca / Dạy thay',
-      };
-    }
-  }
-
-  // 4. Lịch Chính Khóa: Thứ trong tuần phải khớp
-  const itemWeekday = item.thu_trong_tuan ?? 1;
-  if (itemWeekday !== targetWeekday) {
-    return { active: false };
-  }
-
-  // 5. Kiểm tra khoảng ngày hiệu lực [startDate, endDate]
-  const startIso = toSafeIsoDateOnly(item.ngay_bat_dau);
-  const endIso = toSafeIsoDateOnly(item.ngay_ket_thuc);
-
-  if (startIso && targetIsoDate < startIso) {
-    return { active: false };
-  }
-  if (endIso && targetIsoDate > endIso) {
-    return { active: false };
-  }
-
-  return { active: true };
-}
+export type { ScheduleType, ScheduleExceptionStatus, ViewMode };
 
 // =============================================================================
 // MAIN COMPONENT
@@ -367,14 +104,33 @@ function isScheduleActiveOnDate(
 export const Schedules: React.FC = () => {
   const { user } = useAuthStore();
   const isAdminOrDean = useMemo(() => canManageSubjects(user), [user]);
+  const isGlobalTopAdmin = useMemo(() => hasRole(user, ['admin', 'bgh']), [user]);
+  const canShowMyScheduleToggle = useMemo(
+    () =>
+      Boolean(user?.id) &&
+      !isSuperAdmin(user) &&
+      (isAdminOrDean || hasRole(user, ['tccb', 'ke_toan', 'truong_phong', 'pho_phong'])),
+    [user, isAdminOrDean]
+  );
 
   // 1. View Mode: 'matrix' (Thời khóa biểu tuần) | 'lecturer' (Theo giảng viên) | 'table' (Dạng bảng) | 'calendar' (Lịch tháng)
   const [viewMode, setViewMode] = useState<ViewMode>('matrix');
+  const [isMyScheduleOnly, setIsMyScheduleOnly] = useState<boolean>(false);
+  const canCreateAnySchedule = isAdminOrDean && !isMyScheduleOnly;
+  const canModifyScheduleItem = useCallback(
+    (item?: ScheduleItem | null): boolean => {
+      if (!item || !isAdminOrDean || isMyScheduleOnly) return false;
+      if (isGlobalTopAdmin) return true;
+      return !isUserOwnSchedule(item, String(user?.id || ''));
+    },
+    [isAdminOrDean, isMyScheduleOnly, isGlobalTopAdmin, user?.id]
+  );
 
-  // 2. Filters State: Ca, Ngành/Khoa, Giảng viên, Từ khóa tìm kiếm
+  // 2. Filters State: Ca, Ngành/Khoa, Giảng viên, Môn học, Từ khóa tìm kiếm
   const [selectedShiftFilter, setSelectedShiftFilter] = useState<string>('all');
   const [selectedDepartmentFilter, setSelectedDepartmentFilter] = useState<string>('all');
   const [selectedLecturerFilter, setSelectedLecturerFilter] = useState<string>('all');
+  const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
   // 3. Width mode for matrix: 'fit' (vừa màn hình) vs 'scroll' (cuộn rộng)
@@ -387,13 +143,19 @@ export const Schedules: React.FC = () => {
   // Shift dropdown filter state
   const [isShiftFilterOpen, setIsShiftFilterOpen] = useState<boolean>(false);
 
-  // Searchable lecturer dropdown filter state
+  // Searchable lecturer & subject dropdown filter states (outer bar)
   const [isLecturerFilterOpen, setIsLecturerFilterOpen] = useState<boolean>(false);
   const [lecturerSearchQuery, setLecturerSearchQuery] = useState<string>('');
+  const [isSubjectFilterOpen, setIsSubjectFilterOpen] = useState<boolean>(false);
+  const [subjectFilterSearch, setSubjectFilterSearch] = useState<string>('');
 
-  // Form Lecturer Search state
+  // Form Lecturer & Subject Search/Filter states (inside Create/Edit modal)
   const [isFormLecturerOpen, setIsFormLecturerOpen] = useState<boolean>(false);
   const [formLecturerSearch, setFormLecturerSearch] = useState<string>('');
+  const [formLecturerDeptFilter, setFormLecturerDeptFilter] = useState<string>('');
+  const [isFormSubjectOpen, setIsFormSubjectOpen] = useState<boolean>(false);
+  const [formSubjectSearch, setFormSubjectSearch] = useState<string>('');
+  const [formSubjectDeptFilter, setFormSubjectDeptFilter] = useState<string>('');
 
   // 6. Week navigation (for matrix & lecturer views)
   const [weekRefDate, setWeekRefDate] = useState<Date>(() => new Date());
@@ -422,29 +184,7 @@ export const Schedules: React.FC = () => {
   const [isEditing, setIsEditing] = useState<boolean>(false);
 
   // Form State
-  const [formData, setFormData] = useState<{
-    userId: string;
-    shiftId: string;
-    subjectId: string;
-    roomId: string;
-    co_so: string;
-    weekday: number | '';
-    startPeriod: number | '';
-    periodCount: number | '';
-    startTime: string;
-    endTime: string;
-    startDate: string;
-    endDate: string;
-    isRecurring: boolean;
-    scheduleType: ScheduleType;
-    makeupDate: string;
-    academicYear: string;
-    semester: number | '';
-    latitude: number;
-    longitude: number;
-    radiusMeters: number;
-    la_truc_tuyen: boolean;
-  }>({
+  const [formData, setFormData] = useState<ScheduleFormData>({
     userId: '',
     shiftId: '',
     subjectId: '',
@@ -468,8 +208,39 @@ export const Schedules: React.FC = () => {
     la_truc_tuyen: false,
   });
   const [formSubmitting, setFormSubmitting] = useState<boolean>(false);
+  const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
   const [conflictError, setConflictError] = useState<string | null>(null);
   const [formValidationErrors, setFormValidationErrors] = useState<string[]>([]);
+
+  const handleUseCurrentCoordinatesForSchedule = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('Trình duyệt hiện tại không hỗ trợ định vị GPS.');
+      return;
+    }
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setFormData((prev) => ({ ...prev, latitude: lat, longitude: lng }));
+        setIsLocatingGps(false);
+        toast.success(
+          `Đã đặt vị trí hiện tại: ${lat}, ${lng}${pos.coords.accuracy ? ` (sai số ~${Math.round(pos.coords.accuracy)}m)` : ''}.`
+        );
+      },
+      (err) => {
+        setIsLocatingGps(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          toast.error('Bạn đã từ chối quyền truy cập vị trí. Vui lòng cấp quyền GPS trên trình duyệt.');
+        } else if (err.code === err.TIMEOUT) {
+          toast.error('Hết thời gian chờ lấy tọa độ GPS. Vui lòng thử lại.');
+        } else {
+          toast.error('Không thể xác định tọa độ GPS hiện tại.');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
 
   // Exception Form State
   const [exceptionData, setExceptionData] = useState({
@@ -652,6 +423,60 @@ export const Schedules: React.FC = () => {
     });
   }, [lecturers, selectedDepartmentFilter, departments, getUserDepartmentName, isDepartmentInTargetTree]);
 
+  // Danh sách đơn vị phân cấp gọn cho thẻ <select> lọc theo Khoa/Bộ môn trong modal
+  const hierarchicalDeptOptions = useMemo(() => {
+    const result: Array<{ id: string; label: string }> = [];
+    const faculties = departments
+      .filter((d) => d.loai_don_vi === 'khoa')
+      .sort((a, b) => a.ten_phong_ban.localeCompare(b.ten_phong_ban, 'vi'));
+    const childDepts = departments
+      .filter((d) => d.loai_don_vi === 'bo_mon')
+      .sort((a, b) => a.ten_phong_ban.localeCompare(b.ten_phong_ban, 'vi'));
+    const others = departments
+      .filter((d) => d.loai_don_vi !== 'khoa' && d.loai_don_vi !== 'bo_mon')
+      .sort((a, b) => a.ten_phong_ban.localeCompare(b.ten_phong_ban, 'vi'));
+
+    const attachedIds = new Set<string>();
+    faculties.forEach((f) => {
+      result.push({ id: f.id, label: f.ten_phong_ban });
+      attachedIds.add(f.id);
+      childDepts.forEach((bm) => {
+        const pId = typeof bm.don_vi_cha_id === 'object' ? (bm.don_vi_cha_id as any)?.id : bm.don_vi_cha_id;
+        if (String(pId || '') === String(f.id)) {
+          result.push({ id: bm.id, label: `↳ ${bm.ten_phong_ban}` });
+          attachedIds.add(bm.id);
+        }
+      });
+    });
+    childDepts.forEach((bm) => {
+      if (!attachedIds.has(bm.id)) result.push({ id: bm.id, label: bm.ten_phong_ban });
+    });
+    others.forEach((o) => {
+      if (!attachedIds.has(o.id)) result.push({ id: o.id, label: o.ten_phong_ban });
+    });
+    return result;
+  }, [departments]);
+
+  const getSubjectDeptId = useCallback((sub?: SubjectItem | null): string => {
+    if (!sub) return '';
+    if (sub.phong_ban && typeof sub.phong_ban === 'object' && sub.phong_ban.id) return String(sub.phong_ban.id);
+    if (sub.phong_ban_id && typeof sub.phong_ban_id === 'object') return String((sub.phong_ban_id as any).id || '');
+    return sub.phong_ban_id ? String(sub.phong_ban_id) : '';
+  }, []);
+
+  const getSubjectDeptName = useCallback(
+    (sub?: SubjectItem | null): string => {
+      if (!sub) return 'Chưa gắn khoa';
+      if (sub.phong_ban?.ten_phong_ban) return sub.phong_ban.ten_phong_ban;
+      if (sub.phong_ban_id && typeof sub.phong_ban_id === 'object' && (sub.phong_ban_id as any).ten_phong_ban) {
+        return (sub.phong_ban_id as any).ten_phong_ban;
+      }
+      const dId = getSubjectDeptId(sub);
+      return dId && departmentMap.has(dId) ? departmentMap.get(dId)! : 'Chưa gắn khoa';
+    },
+    [departmentMap, getSubjectDeptId]
+  );
+
   // Reset Lecturer filter if current selected lecturer is not in the filtered department
   useEffect(() => {
     if (selectedDepartmentFilter !== 'all' && selectedLecturerFilter !== 'all') {
@@ -662,14 +487,37 @@ export const Schedules: React.FC = () => {
     }
   }, [selectedDepartmentFilter, selectedLecturerFilter, filteredLecturerOptions]);
 
+  // Danh sách môn lọc ở thanh ngoài (theo Khoa đang chọn + từ khóa tìm kiếm)
+  const filteredOuterSubjectOptions = useMemo(() => {
+    const q = parseSearchQuery(subjectFilterSearch);
+    return subjects
+      .filter((sub) => {
+        if (selectedDepartmentFilter && selectedDepartmentFilter !== 'all') {
+          const sDeptId = getSubjectDeptId(sub);
+          if (!isDepartmentInTargetTree(sDeptId, selectedDepartmentFilter)) return false;
+        }
+        if (q.accented) {
+          const entry = buildSearchIndexEntry([sub.ma_mon, sub.ten_mon, getSubjectDeptName(sub)]);
+          if (!matchesSearchEntry(entry, q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (a.ma_mon || '').localeCompare(b.ma_mon || '', 'vi'));
+  }, [subjects, selectedDepartmentFilter, subjectFilterSearch, getSubjectDeptId, getSubjectDeptName, isDepartmentInTargetTree]);
+
   // =============================================================================
   // FILTERED SCHEDULES (Applied across all view modes)
   // =============================================================================
 
+  const displayBaseSchedules = useMemo<ScheduleItem[]>(() => {
+    if (!isMyScheduleOnly || !user?.id) return schedules;
+    return schedules.filter((item) => isUserOwnSchedule(item, String(user.id)));
+  }, [schedules, isMyScheduleOnly, user]);
+
   // Pre-index O(1) tìm kiếm cho toàn bộ lịch trình (tính 1 lần khi dữ liệu đổi, không cấp phát rác khi gõ)
   const scheduleSearchIndex = useMemo(() => {
     const map = new Map<string, SearchIndexEntry>();
-    schedules.forEach((item) => {
+    displayBaseSchedules.forEach((item) => {
       const subInfo = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
       const lec = getScheduleLecturer(item, lecturers);
       map.set(
@@ -684,7 +532,7 @@ export const Schedules: React.FC = () => {
       );
     });
     return map;
-  }, [schedules, subjects, lecturers]);
+  }, [displayBaseSchedules, subjects, lecturers]);
 
   const parsedSearchQuery = useMemo(() => parseSearchQuery(searchKeyword), [searchKeyword]);
 
@@ -694,19 +542,19 @@ export const Schedules: React.FC = () => {
         ? shifts.find((s) => s.id === selectedShiftFilter)
         : null;
     const targetDept =
-      selectedDepartmentFilter && selectedDepartmentFilter !== 'all'
+      !isMyScheduleOnly && selectedDepartmentFilter && selectedDepartmentFilter !== 'all'
         ? departments.find((d) => d.id === selectedDepartmentFilter)
         : null;
     const targetDeptLower = targetDept ? targetDept.ten_phong_ban.toLowerCase() : '';
 
-    return schedules.filter((item) => {
+    return displayBaseSchedules.filter((item) => {
       // 1. Filter by Shift
       if (targetShift && !matchScheduleToShift(item, targetShift)) {
         return false;
       }
 
-      // 2. Filter by Department / Ngành
-      if (selectedDepartmentFilter && selectedDepartmentFilter !== 'all') {
+      // 2. Filter by Department / Ngành (chỉ áp dụng ở chế độ xem chung)
+      if (!isMyScheduleOnly && selectedDepartmentFilter && selectedDepartmentFilter !== 'all') {
         const lec = getScheduleLecturer(item, lecturers);
         if (!lec) return false;
         const deptId = typeof lec.don_vi_chinh_id === 'object' ? lec.don_vi_chinh_id?.id : lec.don_vi_chinh_id;
@@ -717,18 +565,20 @@ export const Schedules: React.FC = () => {
         if (!matchTree && !matchName) return false;
       }
 
-      // 3. Filter by Lecturer (bao gồm cả lịch được phân công dạy thay qua ngoại lệ doi_ca)
-      if (selectedLecturerFilter && selectedLecturerFilter !== 'all') {
-        const uId = getScheduleLecturerId(item);
-        const isSubstitute =
-          Array.isArray(item.ngoai_le) &&
-          item.ngoai_le.some(
-            (e: any) =>
-              e?.trang_thai === 'doi_ca' &&
-              e?.giang_vien_day_thay_id &&
-              String(e.giang_vien_day_thay_id) === String(selectedLecturerFilter)
-          );
-        if (uId !== selectedLecturerFilter && !isSubstitute) return false;
+      // 3. Filter by Lecturer (chỉ áp dụng ở chế độ xem chung)
+      if (!isMyScheduleOnly && selectedLecturerFilter && selectedLecturerFilter !== 'all') {
+        if (!isUserOwnSchedule(item, selectedLecturerFilter)) return false;
+      }
+
+      // 3.5 Filter by Subject
+      if (selectedSubjectFilter && selectedSubjectFilter !== 'all') {
+        const subId =
+          typeof item.mon_hoc === 'object' && item.mon_hoc?.id
+            ? item.mon_hoc.id
+            : typeof item.mon_hoc_id === 'object'
+              ? item.mon_hoc_id?.id
+              : item.mon_hoc_id;
+        if (String(subId || '') !== String(selectedSubjectFilter)) return false;
       }
 
       // 4. Keyword Search O(1) qua chỉ mục dựng sẵn (hỗ trợ cả có dấu & không dấu Tiếng Việt)
@@ -741,10 +591,12 @@ export const Schedules: React.FC = () => {
       return true;
     });
   }, [
-    schedules,
+    displayBaseSchedules,
+    isMyScheduleOnly,
     selectedShiftFilter,
     selectedDepartmentFilter,
     selectedLecturerFilter,
+    selectedSubjectFilter,
     parsedSearchQuery,
     scheduleSearchIndex,
     shifts,
@@ -775,16 +627,19 @@ export const Schedules: React.FC = () => {
 
   const hasActiveFilters =
     (selectedShiftFilter && selectedShiftFilter !== 'all') ||
-    (selectedDepartmentFilter && selectedDepartmentFilter !== 'all') ||
-    (selectedLecturerFilter && selectedLecturerFilter !== 'all') ||
+    (!isMyScheduleOnly && selectedDepartmentFilter && selectedDepartmentFilter !== 'all') ||
+    (!isMyScheduleOnly && selectedLecturerFilter && selectedLecturerFilter !== 'all') ||
+    (selectedSubjectFilter && selectedSubjectFilter !== 'all') ||
     Boolean(searchKeyword.trim());
 
   const handleResetFilters = () => {
     setSelectedShiftFilter('all');
     setSelectedDepartmentFilter('all');
     setSelectedLecturerFilter('all');
+    setSelectedSubjectFilter('all');
     setIsShiftFilterOpen(false);
     setIsLecturerFilterOpen(false);
+    setIsSubjectFilterOpen(false);
     setSearchKeyword('');
     setTablePage(1);
   };
@@ -904,6 +759,10 @@ export const Schedules: React.FC = () => {
 
     setIsFormLecturerOpen(false);
     setFormLecturerSearch('');
+    setFormLecturerDeptFilter('');
+    setIsFormSubjectOpen(false);
+    setFormSubjectSearch('');
+    setFormSubjectDeptFilter('');
 
     setFormData({
       userId: initUserId || '',
@@ -942,8 +801,14 @@ export const Schedules: React.FC = () => {
     const shId = getScheduleShift(item, shifts)?.id || (typeof item.ca_id === 'string' ? item.ca_id : item.ca_id?.id);
     const subId = item.mon_hoc?.id || (typeof item.mon_hoc_id === 'object' ? item.mon_hoc_id?.id : item.mon_hoc_id);
 
+    const editIsRecurring = item.lap_lai_hang_tuan ?? true;
+    const editWeekday = item.thu_trong_tuan ?? 1;
     const editStartDate = toSafeIsoDateOnly(item.ngay_bat_dau) || toIsoDateString(new Date());
-    const editEndDate = toSafeIsoDateOnly(item.ngay_ket_thuc) || editStartDate;
+    const rawEditEndDate = toSafeIsoDateOnly(item.ngay_ket_thuc) || editStartDate;
+    const editEndDate =
+      !editIsRecurring && item.loai_lich !== 'day_bu'
+        ? computeSingleOccurrenceIso(editStartDate, editWeekday) || rawEditEndDate
+        : rawEditEndDate;
 
     setFormData({
       userId: uId || user?.id || '',
@@ -951,14 +816,14 @@ export const Schedules: React.FC = () => {
       subjectId: subId || '',
       roomId: item.phong_hoc || '',
       co_so: item.co_so || '',
-      weekday: item.thu_trong_tuan ?? 1,
+      weekday: editWeekday,
       startPeriod: item.tiet_bat_dau || 1,
       periodCount: item.so_tiet || 4,
       startTime: item.gio_bat_dau || '07:00',
       endTime: item.gio_ket_thuc || '11:30',
       startDate: editStartDate,
       endDate: editEndDate,
-      isRecurring: item.lap_lai_hang_tuan ?? true,
+      isRecurring: editIsRecurring,
       scheduleType: (item.loai_lich || 'chinh_khoa') as ScheduleType,
       makeupDate: toSafeIsoDateOnly(item.ngay_day_bu),
       academicYear: item.nam_hoc || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
@@ -968,6 +833,12 @@ export const Schedules: React.FC = () => {
       radiusMeters: item.ban_kinh_met ?? 100,
       la_truc_tuyen: item.la_truc_tuyen ?? false,
     });
+    setIsFormLecturerOpen(false);
+    setFormLecturerSearch('');
+    setFormLecturerDeptFilter('');
+    setIsFormSubjectOpen(false);
+    setFormSubjectSearch('');
+    setFormSubjectDeptFilter('');
     setIsDetailModalOpen(false);
     setIsFormModalOpen(true);
   };
@@ -993,6 +864,100 @@ export const Schedules: React.FC = () => {
     setIsExceptionModalOpen(true);
   };
 
+  const isSubjectRequired = useMemo(
+    () => isSubjectRequiredForScheduleForm(formData.userId, formData.shiftId, lecturers, shifts),
+    [formData.userId, formData.shiftId, lecturers, shifts]
+  );
+
+  const selectedFormShift = useMemo(
+    () => shifts.find((s) => s.id === formData.shiftId) || null,
+    [shifts, formData.shiftId]
+  );
+
+  const isAdministrativeScheduleForm = useMemo(() => {
+    if (selectedFormShift && isAdminShiftName(selectedFormShift.ten_ca)) return true;
+    return Boolean(formData.userId) && !isSubjectRequired && !formData.subjectId;
+  }, [selectedFormShift, formData.userId, isSubjectRequired, formData.subjectId]);
+
+  const selectedFormLecturer = useMemo(
+    () => lecturers.find((l) => l.id === formData.userId) || null,
+    [lecturers, formData.userId]
+  );
+
+  const selectedLecturerDeptId = useMemo(() => {
+    if (!selectedFormLecturer) return '';
+    const raw = selectedFormLecturer.don_vi_chinh_id;
+    return typeof raw === 'object' ? String((raw as any)?.id || '') : raw ? String(raw) : '';
+  }, [selectedFormLecturer]);
+
+  const filteredFormLecturers = useMemo(() => {
+    const q = parseSearchQuery(formLecturerSearch);
+    const selfId = String(user?.id || '');
+    return lecturers.filter((lec) => {
+      if (isSuperAdmin(lec) || lec.kich_hoat === false) return false;
+      if (!isGlobalTopAdmin && selfId && String(lec.id) === selfId) return false;
+      if (formLecturerDeptFilter) {
+        const lecDeptId = typeof lec.don_vi_chinh_id === 'object' ? (lec.don_vi_chinh_id as any)?.id : lec.don_vi_chinh_id;
+        if (!isDepartmentInTargetTree(lecDeptId, formLecturerDeptFilter)) return false;
+      }
+      if (q.accented) {
+        const entry = buildSearchIndexEntry([lec.ho_ten, lec.ma_can_bo, lec.email, getUserDepartmentName(lec)]);
+        if (!matchesSearchEntry(entry, q)) return false;
+      }
+      return true;
+    });
+  }, [lecturers, formLecturerDeptFilter, formLecturerSearch, isDepartmentInTargetTree, getUserDepartmentName, isGlobalTopAdmin, user?.id]);
+
+  const filteredFormSubjects = useMemo(() => {
+    const q = parseSearchQuery(formSubjectSearch);
+    // Tìm Khoa gốc của giảng viên đang chọn để ưu tiên đưa môn cùng Khoa lên đầu
+    let lecturerFacultyId = selectedLecturerDeptId;
+    if (lecturerFacultyId) {
+      const deptObj = departments.find((d) => String(d.id) === String(lecturerFacultyId));
+      const parentRaw = deptObj?.don_vi_cha_id;
+      const parentId = parentRaw
+        ? typeof parentRaw === 'object' && 'id' in parentRaw
+          ? String((parentRaw as any).id)
+          : String(parentRaw)
+        : '';
+      if (deptObj?.loai_don_vi === 'bo_mon' && parentId) {
+        lecturerFacultyId = parentId;
+      }
+    }
+
+    const list = subjects.filter((sub) => {
+      if (sub.kich_hoat === false && sub.id !== formData.subjectId) return false;
+      const sDeptId = getSubjectDeptId(sub);
+      if (formSubjectDeptFilter && !isDepartmentInTargetTree(sDeptId, formSubjectDeptFilter)) return false;
+      if (q.accented) {
+        const entry = buildSearchIndexEntry([sub.ma_mon, sub.ten_mon, getSubjectDeptName(sub)]);
+        if (!matchesSearchEntry(entry, q)) return false;
+      }
+      return true;
+    });
+
+    return list
+      .map((sub) => {
+        const sDeptId = getSubjectDeptId(sub);
+        const sameDept = Boolean(lecturerFacultyId && isDepartmentInTargetTree(sDeptId, lecturerFacultyId));
+        return { sub, sameDept };
+      })
+      .sort((a, b) => {
+        if (a.sameDept !== b.sameDept) return a.sameDept ? -1 : 1;
+        return (a.sub.ma_mon || '').localeCompare(b.sub.ma_mon || '', 'vi');
+      });
+  }, [
+    subjects,
+    departments,
+    selectedLecturerDeptId,
+    formData.subjectId,
+    formSubjectDeptFilter,
+    formSubjectSearch,
+    getSubjectDeptId,
+    getSubjectDeptName,
+    isDepartmentInTargetTree,
+  ]);
+
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setConflictError(null);
@@ -1001,6 +966,9 @@ export const Schedules: React.FC = () => {
     const missingErrors: string[] = [];
     if (!formData.userId) missingErrors.push('Nhân sự / Giảng viên phụ trách');
     if (!formData.shiftId) missingErrors.push('Ca làm việc');
+    if (isSubjectRequired && !formData.subjectId) {
+      missingErrors.push('Môn học (bắt buộc đối với Giảng viên)');
+    }
     if (formData.weekday === '' || formData.weekday === null || formData.weekday === undefined) {
       missingErrors.push('Thứ trong tuần');
     }
@@ -1010,15 +978,17 @@ export const Schedules: React.FC = () => {
     if (formData.startTime && formData.endTime && formData.startTime >= formData.endTime) {
       missingErrors.push('Giờ bắt đầu phải trước giờ kết thúc');
     }
-    if (formData.startPeriod === '' || !Number.isInteger(Number(formData.startPeriod)) || Number(formData.startPeriod) < 1) {
-      missingErrors.push('Tiết bắt đầu (số nguyên từ 1 trở lên)');
-    }
-    if (formData.periodCount === '' || !Number.isInteger(Number(formData.periodCount)) || Number(formData.periodCount) < 1) {
-      missingErrors.push('Số tiết (số nguyên từ 1 trở lên)');
-    }
-    if (!String(formData.academicYear || '').trim()) missingErrors.push('Năm học');
-    if (formData.semester === '' || ![1, 2, 3].includes(Number(formData.semester))) {
-      missingErrors.push('Học kỳ');
+    if (!isAdministrativeScheduleForm) {
+      if (formData.startPeriod === '' || !Number.isInteger(Number(formData.startPeriod)) || Number(formData.startPeriod) < 1) {
+        missingErrors.push('Tiết bắt đầu (số nguyên từ 1 trở lên)');
+      }
+      if (formData.periodCount === '' || !Number.isInteger(Number(formData.periodCount)) || Number(formData.periodCount) < 1) {
+        missingErrors.push('Số tiết (số nguyên từ 1 trở lên)');
+      }
+      if (!String(formData.academicYear || '').trim()) missingErrors.push('Năm học');
+      if (formData.semester === '' || ![1, 2, 3].includes(Number(formData.semester))) {
+        missingErrors.push('Học kỳ');
+      }
     }
     if (formData.scheduleType === 'day_bu' && !formData.makeupDate) {
       missingErrors.push('Ngày dạy bù');
@@ -1037,15 +1007,17 @@ export const Schedules: React.FC = () => {
 
     setFormSubmitting(true);
     try {
+      const refYear = formData.startDate ? Number(formData.startDate.slice(0, 4)) : new Date().getFullYear();
+      const fallbackAcademicYear = `${refYear}-${refYear + 1}`;
       const payload: any = {
         nguoi_dung_id: formData.userId,
         ca_id: formData.shiftId || undefined,
-        mon_hoc_id: formData.subjectId || undefined,
+        mon_hoc_id: formData.subjectId || (isEditing ? null : undefined),
         phong_hoc: formData.roomId.trim(),
         co_so: formData.co_so.trim(),
         thu_trong_tuan: Number(formData.weekday),
-        tiet_bat_dau: Number(formData.startPeriod),
-        so_tiet: Number(formData.periodCount),
+        tiet_bat_dau: isAdministrativeScheduleForm ? (Number(formData.startPeriod) || 1) : Number(formData.startPeriod),
+        so_tiet: isAdministrativeScheduleForm ? (Number(formData.periodCount) || 1) : Number(formData.periodCount),
         gio_bat_dau: formData.startTime,
         gio_ket_thuc: formData.endTime,
         ngay_bat_dau: formData.startDate,
@@ -1053,8 +1025,8 @@ export const Schedules: React.FC = () => {
         lap_lai_hang_tuan: formData.isRecurring,
         loai_lich: formData.scheduleType,
         ngay_day_bu: formData.makeupDate || undefined,
-        nam_hoc: formData.academicYear,
-        hoc_ky: Number(formData.semester),
+        nam_hoc: String(formData.academicYear || '').trim() || fallbackAcademicYear,
+        hoc_ky: isAdministrativeScheduleForm ? (Number(formData.semester) || 1) : Number(formData.semester),
         vi_do: Number(formData.latitude),
         kinh_do: Number(formData.longitude),
         ban_kinh_met: Number(formData.radiusMeters),
@@ -1235,7 +1207,7 @@ export const Schedules: React.FC = () => {
             const desc = cellSchedules.map((item) => {
               const sub = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
               const lec = getScheduleLecturer(item, lecturers);
-              return `${sub?.name || 'Lớp học'} (${lec?.ho_ten || 'GV'}) [${item.phong_hoc || 'Phòng'}]`;
+              return `${sub?.name || getNoSubjectWorkLabel(item, shifts, lecturers)} (${lec?.ho_ten || 'GV'}) [${item.phong_hoc || 'Phòng'}]`;
             }).join('\n---\n');
             row.push(sanitizeExcelCell(desc));
           }
@@ -1267,974 +1239,12 @@ export const Schedules: React.FC = () => {
     }
   };
 
-  // Card theme generator based on shift name and status
-  const getCardStyle = (shiftName: string) => {
-    const sName = (shiftName || '').toLowerCase();
-    if (sName.includes('sáng') || sName.includes('sang')) {
-      return {
-        bg: 'bg-blue-50/70 border-blue-200/90 dark:bg-blue-950/25 dark:border-blue-900/60',
-        tagBg: 'bg-white/90 text-blue-700 dark:bg-slate-900/90 dark:text-blue-300 border-blue-200/60',
-        badgeColor: 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300',
-        hoverBorder: 'hover:border-blue-400',
-      };
-    }
-    if (sName.includes('hành chính') || sName.includes('hanh chinh')) {
-      return {
-        bg: 'bg-emerald-50/70 border-emerald-200/90 dark:bg-emerald-950/25 dark:border-emerald-900/60',
-        tagBg: 'bg-white/90 text-rose-700 dark:bg-slate-900/90 dark:text-rose-300 border-rose-200/60',
-        badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300',
-        hoverBorder: 'hover:border-emerald-400',
-      };
-    }
-    if (sName.includes('chiều') || sName.includes('chieu')) {
-      return {
-        bg: 'bg-amber-50/60 border-amber-200/90 dark:bg-amber-950/25 dark:border-amber-900/60',
-        tagBg: 'bg-white/90 text-amber-700 dark:bg-slate-900/90 dark:text-amber-300 border-amber-200/60',
-        badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300',
-        hoverBorder: 'hover:border-amber-400',
-      };
-    }
-    return {
-      bg: 'bg-purple-50/60 border-purple-200/90 dark:bg-purple-950/25 dark:border-purple-900/60',
-      tagBg: 'bg-white/90 text-purple-700 dark:bg-slate-900/90 dark:text-purple-300 border-purple-200/60',
-      badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-300',
-      hoverBorder: 'hover:border-purple-400',
-    };
-  };
-
-  // =============================================================================
-  // SHARED QUICK ACTION OVERLAY (ĐỒNG BỘ GIỮA TUẦN, THEO GIẢNG VIÊN & DẠNG BẢNG)
-  // =============================================================================
-
-  const renderQuickActionButtons = (item: ScheduleItem, compact = false) => {
-    if (!isAdminOrDean) return null;
-    const iconSize = compact ? 'w-3 h-3' : 'w-3.5 h-3.5';
-    return (
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="absolute top-1.5 right-1.5 z-20 hidden group-hover/card:flex items-center gap-0.5 bg-white/95 dark:bg-slate-900/95 rounded-lg p-0.5 shadow-md border border-slate-200 dark:border-slate-700 backdrop-blur-xs transition-all"
-      >
-        <button
-          type="button"
-          title="Xem chi tiết"
-          onClick={(e) => openDetailModal(item, e)}
-          className="p-1 text-slate-500 hover:text-blue-600 rounded transition-colors"
-        >
-          <Eye className={iconSize} />
-        </button>
-        <button
-          type="button"
-          title="Sửa lịch"
-          onClick={(e) => openEditModal(item, e)}
-          className="p-1 text-slate-500 hover:text-blue-600 rounded transition-colors"
-        >
-          <Edit className={iconSize} />
-        </button>
-        <button
-          type="button"
-          title="Báo nghỉ / bù (Đổi ca)"
-          onClick={(e) => openExceptionModal(item, e)}
-          className="p-1 text-slate-500 hover:text-amber-600 rounded transition-colors"
-        >
-          <AlertTriangle className={iconSize} />
-        </button>
-        <button
-          type="button"
-          title="Xóa lịch"
-          onClick={(e) => handleDeleteSchedule(item.id, e)}
-          className="p-1 text-slate-500 hover:text-rose-600 rounded transition-colors"
-        >
-          <Trash2 className={iconSize} />
-        </button>
-      </div>
-    );
-  };
-
-  // =============================================================================
-  // SUB-RENDERER 1: MATRIX VIEW (THỜI KHÓA BIỂU TUẦN MẪU GỐC)
-  // =============================================================================
-
-  const renderMatrixView = () => {
-    const isSingleDay = displayedDays.length === 1;
-    const isHorizontalScroll = !isSingleDay && widthMode === 'scroll';
-
-    return (
-      <div className="w-full">
-        {isHorizontalScroll && (
-          <div className="px-3.5 py-1.5 bg-slate-50/80 dark:bg-slate-800/40 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Chế độ cuộn rộng (7 ngày) — Kéo thanh trượt bên dưới hoặc bấm mũi tên để xem các ngày bên phải</span>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => matrixScrollRef.current?.scrollBy({ left: -360, behavior: 'smooth' })}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 text-slate-600 dark:text-slate-300 font-semibold transition-colors cursor-pointer"
-                title="Cuộn sang trái"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-                <span>Trái</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => matrixScrollRef.current?.scrollBy({ left: 360, behavior: 'smooth' })}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 text-slate-600 dark:text-slate-300 font-semibold transition-colors cursor-pointer"
-                title="Cuộn sang phải"
-              >
-                <span>Phải</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-        <div
-          ref={matrixScrollRef}
-          className={`w-full ${isHorizontalScroll ? 'overflow-x-scroll' : 'overflow-x-auto'} custom-scrollbar pb-1`}
-        >
-          <table
-            className={`w-full border-collapse text-left table-fixed ${
-              isHorizontalScroll ? 'min-w-[1620px]' : ''
-            }`}
-          >
-          {/* Table Header: CA GIẢNG DẠY + 7 Days (hoặc 1 ngày chi tiết) */}
-          <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-              {/* Column 1: Header CA GIẢNG DẠY */}
-              <th
-                className={`w-[180px] p-3.5 text-center text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 ${
-                  isHorizontalScroll ? 'sticky left-0 z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]' : ''
-                }`}
-              >
-                CA GIẢNG DẠY
-              </th>
-
-              {/* Day Headers */}
-              {displayedDays.map((day) => {
-                const dayScheduleCount = isSingleDay
-                  ? filteredSchedules.filter((item) =>
-                      isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet).active
-                    ).length
-                  : 0;
-
-                return (
-                  <th
-                    key={day.isoDate}
-                    className={`p-2 border-r border-slate-200/80 dark:border-slate-800 last:border-r-0 ${
-                      isSingleDay ? 'text-left px-4' : 'text-center'
-                    }`}
-                  >
-                    {isSingleDay ? (
-                      <div
-                        className={`rounded-xl py-2 px-3.5 flex items-center justify-between gap-3 ${
-                          day.isToday
-                            ? 'bg-blue-50/70 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-700'
-                            : 'bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span
-                            className={`text-xs font-extrabold uppercase tracking-wider ${
-                              day.isToday
-                                ? 'text-blue-700 dark:text-blue-300'
-                                : 'text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
-                            {day.label}
-                          </span>
-                          <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
-                            {day.dayNumber}/{day.monthNumber}/{day.isoDate.slice(0, 4)}
-                          </span>
-                          {day.isToday && (
-                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-600 text-white uppercase tracking-wider">
-                              HÔM NAY
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
-                          {dayScheduleCount} buổi học
-                        </span>
-                      </div>
-                    ) : day.isToday ? (
-                      /* Highlighted Box for Today (matching the design) */
-                      <div className="bg-blue-50/70 dark:bg-blue-950/40 border border-blue-300 dark:border-blue-700 rounded-xl py-2 px-2 shadow-2xs flex flex-col items-center justify-center">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                          {day.label}
-                        </span>
-                        <span className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
-                          {day.dayNumber}/{day.monthNumber}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black bg-blue-600 text-white shadow-xs uppercase tracking-wider mt-1">
-                          HÔM NAY
-                        </span>
-                      </div>
-                    ) : (
-                      /* Standard Day Header */
-                      <div className="py-2 px-2 flex flex-col items-center justify-center">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                          {day.label}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                          {day.dayNumber}/{day.monthNumber}
-                        </span>
-                      </div>
-                    )}
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-
-          {/* Table Body: Shift Rows */}
-          <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
-            {loading ? (
-              <tr>
-                <td colSpan={displayedDays.length + 1} className="p-16 text-center text-slate-400">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-                    <span className="text-xs font-medium">Đang tải lịch trình giảng dạy...</span>
-                  </div>
-                </td>
-              </tr>
-            ) : displayedShifts.length === 0 ? (
-              <tr>
-                <td colSpan={displayedDays.length + 1} className="p-16 text-center text-slate-400">
-                  <div className="flex flex-col items-center justify-center gap-2">
-                    <AlertCircle className="w-8 h-8 text-amber-500" />
-                    <span className="text-xs font-medium">Không tìm thấy ca làm việc phù hợp với bộ lọc hiện tại.</span>
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="text-xs font-bold text-blue-600 hover:underline mt-1"
-                    >
-                      Đặt lại bộ lọc
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              displayedShifts.map((shift) => {
-                const cardStyle = getCardStyle(shift.ten_ca || '');
-
-                return (
-                  <tr key={shift.id} className="divide-x divide-slate-200/80 dark:divide-slate-800">
-                    {/* Left Cell: Shift Info */}
-                    <td
-                      className={`p-3.5 bg-slate-50 dark:bg-slate-900 align-top ${
-                        isHorizontalScroll ? 'sticky left-0 z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]' : ''
-                      }`}
-                    >
-                      <div className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
-                        {shift.ten_ca}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1 font-mono">
-                        <Clock className="w-3.5 h-3.5 shrink-0 opacity-70" />
-                        <span>{shift.gio_bat_dau} - {shift.gio_ket_thuc}</span>
-                      </div>
-                      <div className="mt-2">
-                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800">
-                          Trễ {shift.nguong_di_muon_phut || 15}p
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Day Cells */}
-                    {displayedDays.map((day) => {
-                      // Filtered schedules for this day of week and this shift
-                      const cellSchedules = filteredSchedules.filter((item) => {
-                        const { active } = isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet);
-                        if (!active) return false;
-                        return matchScheduleToShift(item, shift);
-                      });
-
-                      return (
-                        <td
-                          key={day.isoDate}
-                          className={`${isSingleDay ? 'p-3.5' : 'p-2.5'} align-top min-h-[140px] transition-colors ${
-                            day.isToday ? 'bg-blue-50/15 dark:bg-blue-950/10' : ''
-                          }`}
-                        >
-                          {cellSchedules.length === 0 ? (
-                            /* Empty Cell: Chỉ cấp quản lý mới có nút Thêm lịch khi rê chuột/click */
-                            <div
-                              onClick={isAdminOrDean ? () => openCreateModal(day.weekday, shift) : undefined}
-                              title={isAdminOrDean ? `Thêm lịch vào ${day.label} (${shift.ten_ca})` : undefined}
-                              className={`h-full ${
-                                isSingleDay ? 'min-h-[72px] flex-row gap-3 px-4' : 'min-h-[110px] flex-col p-2'
-                              } flex items-center justify-center text-center rounded-xl ${
-                                isAdminOrDean
-                                  ? 'hover:bg-blue-50/30 dark:hover:bg-blue-950/20 cursor-pointer group/empty'
-                                  : ''
-                              } transition-all`}
-                            >
-                              <span className={`text-xs font-medium text-slate-400 ${isAdminOrDean ? 'group-hover/empty:hidden' : ''}`}>
-                                {isSingleDay ? 'Chưa có lịch giảng dạy trong ca này' : 'Trống'}
-                              </span>
-                              {isAdminOrDean && (
-                                <div className="hidden group-hover/empty:flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700 py-1 px-3 rounded-lg shadow-2xs">
-                                  <Plus className="w-3.5 h-3.5" />
-                                  <span>{isSingleDay ? 'Thêm lịch vào ca này' : '+ Thêm'}</span>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            /* Occupied Cell: Grid 2-3 cột gọn đẹp khi xem 1 ngày, Stacked Cards khi xem 7 ngày */
-                            <div className={isSingleDay ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch' : 'space-y-2'}>
-                              {cellSchedules.map((item) => {
-                                const subInfo = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
-                                const subName = subInfo?.name;
-                                const subCode = subInfo?.code;
-                                const lec = getScheduleLecturer(item, lecturers);
-                                const teacherName = lec?.ho_ten || 'Chưa phân công';
-                                const deptName = getUserDepartmentName(lec);
-                                const roomName = item.phong_hoc || 'Phòng học';
-                                const dateStatus = isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet);
-                                return (
-                                  <div
-                                    key={item.id}
-                                    onClick={(e) => openDetailModal(item, e)}
-                                    className={`rounded-2xl p-2.5 border transition-all text-xs cursor-pointer shadow-2xs hover:shadow-md relative group/card ${
-                                      dateStatus.isException
-                                        ? 'bg-rose-50/70 border-rose-300 dark:bg-rose-950/20 dark:border-rose-800 opacity-80'
-                                        : cardStyle.bg
-                                    } ${cardStyle.hoverBorder}`}
-                                  >
-                                    {/* Quick Actions Overlay (hiện mượt khi hover góc trên phải) */}
-                                    {renderQuickActionButtons(item)}
-
-                                    {/* Top Row: Location Tag */}
-                                    <div className="flex items-center gap-1 mb-1.5 pr-1">
-                                      <span
-                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${cardStyle.tagBg} truncate max-w-full`}
-                                        title={roomName}
-                                      >
-                                        <MapPin className="w-2.5 h-2.5 shrink-0 text-rose-500" />
-                                        <span className="truncate">{roomName}</span>
-                                      </span>
-                                    </div>
-
-                                    {/* Teacher Name (Bold) */}
-                                    <div className="font-bold text-slate-800 dark:text-slate-100 text-xs truncate leading-snug" title={teacherName}>
-                                      {teacherName}
-                                    </div>
-
-                                    {/* Department */}
-                                    <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate mt-0.5" title={deptName}>
-                                      <Building2 className="w-3 h-3 shrink-0 opacity-70" />
-                                      <span className="truncate">{deptName}</span>
-                                    </div>
-
-                                    {/* Subject (Blue Text) */}
-                                    {subInfo ? (
-                                      <div
-                                        className="text-[11px] font-bold text-blue-600 dark:text-blue-400 truncate mt-1 flex items-center gap-1"
-                                        title={`${subCode ? `[${subCode}] ` : ''}${subName}`}
-                                      >
-                                        <BookOpen className="w-3 h-3 shrink-0" />
-                                        <span className="truncate">{subCode ? `[${subCode}] ` : ''}{subName}</span>
-                                      </div>
-                                    ) : (
-                                      <div className="text-[10px] text-slate-400 italic mt-1 flex items-center gap-1">
-                                        <BookOpen className="w-3 h-3 shrink-0 opacity-40" />
-                                        <span>(Chưa gắn môn học)</span>
-                                      </div>
-                                    )}
-
-                                    {/* Bottom: Time & Recurring Badge (Không bao giờ rớt dòng) */}
-                                    <div className="flex items-center justify-between gap-1.5 mt-2 pt-1.5 border-t border-black/5 dark:border-white/5 text-[10px] whitespace-nowrap overflow-hidden">
-                                      <span className="font-mono text-slate-600 dark:text-slate-300 font-semibold text-[10px] tracking-tight shrink-0 whitespace-nowrap">
-                                        {item.gio_bat_dau} - {item.gio_ket_thuc}
-                                      </span>
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        {dateStatus.isShiftSwap && (
-                                          <span
-                                            className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 text-[9px] font-bold"
-                                            title={dateStatus.exceptionReason || 'Đổi ca / Dạy thay'}
-                                          >
-                                            Đổi ca
-                                          </span>
-                                        )}
-                                        {Array.isArray(item.ngoai_le) && item.ngoai_le.length > 0 && (
-                                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[9px] font-bold">
-                                            {item.ngoai_le.length} ngoại lệ
-                                          </span>
-                                        )}
-                                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold whitespace-nowrap shrink-0 ${cardStyle.badgeColor}`}>
-                                          {item.loai_lich === 'day_bu'
-                                            ? 'Dạy bù'
-                                            : item.lap_lai_hang_tuan === false
-                                              ? '1 buổi'
-                                              : 'Chính khóa'}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-
-                              {/* Bottom Cell Action: "+ Thêm" Button */}
-                              {isAdminOrDean && (
-                                <button
-                                  type="button"
-                                  onClick={() => openCreateModal(day.weekday, shift)}
-                                  className={
-                                    isSingleDay
-                                      ? 'min-h-[118px] p-3 text-xs font-semibold text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 bg-slate-50/50 dark:bg-slate-800/30 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 border border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-400 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer'
-                                      : 'w-full py-1 px-2 text-[11px] font-medium text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-blue-400 rounded-lg flex items-center justify-center gap-1 transition-colors shadow-2xs mt-1.5 cursor-pointer'
-                                  }
-                                >
-                                  <Plus className={isSingleDay ? 'w-4 h-4' : 'w-3 h-3'} />
-                                  <span>{isSingleDay ? 'Thêm lịch vào ca này' : 'Thêm'}</span>
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-        </div>
-      </div>
-    );
-  };
-
-  // =============================================================================
-  // SUB-RENDERER 2: LECTURER VIEW (THEO GIẢNG VIÊN / PHÂN CÔNG CÁN BỘ)
-  // =============================================================================
-
-  const renderLecturerView = () => {
-    // Only show lecturers matching department filter or keyword, or having scheduled items
-    const relevantLecturers = filteredLecturerOptions.filter((lec) => {
-      if (selectedLecturerFilter !== 'all' && lec.id !== selectedLecturerFilter) return false;
-      return true;
-    });
-
-    return (
-      <div className="p-4 space-y-4">
-        {loading ? (
-          <div className="p-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center">
-            <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-2" />
-            <span className="text-xs text-slate-500">Đang tải phân công theo giảng viên...</span>
-          </div>
-        ) : relevantLecturers.length === 0 ? (
-          <div className="p-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center">
-            <Users className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-            <h4 className="text-sm font-bold text-slate-700 dark:text-slate-300">Không tìm thấy giảng viên phù hợp</h4>
-            <p className="text-xs text-slate-500 mt-1">Vui lòng điều chỉnh lại bộ lọc ngành hoặc từ khóa tìm kiếm.</p>
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="mt-3 text-xs font-bold text-blue-600 hover:underline"
-            >
-              Đặt lại bộ lọc
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4">
-            {relevantLecturers.map((lec) => {
-              // Get schedules for this lecturer (bao gồm cả lịch được phân công dạy thay qua ngoại lệ doi_ca)
-              const lecSchedules = filteredSchedules.filter((item) => {
-                if (getScheduleLecturerId(item) === lec.id) return true;
-                return (
-                  Array.isArray(item.ngoai_le) &&
-                  item.ngoai_le.some(
-                    (e: any) =>
-                      e?.trang_thai === 'doi_ca' &&
-                      e?.giang_vien_day_thay_id &&
-                      String(e.giang_vien_day_thay_id) === String(lec.id)
-                  )
-                );
-              });
-
-              const deptName = getUserDepartmentName(lec);
-              const initials = (lec.ho_ten || 'GV')
-                .split(' ')
-                .map((n) => n[0])
-                .slice(-2)
-                .join('')
-                .toUpperCase();
-
-              return (
-                <div
-                  key={lec.id}
-                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-all overflow-hidden"
-                >
-                  {/* Card Header: Lecturer Profile */}
-                  <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-extrabold text-sm flex items-center justify-center shadow-sm shrink-0">
-                        {initials}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{lec.ho_ten}</h3>
-                          {lec.ma_can_bo && (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                              {lec.ma_can_bo}
-                            </span>
-                          )}
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
-                            {lec.vai_tro_chinh || 'Giảng viên'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                          <Building2 className="w-3.5 h-3.5 opacity-70" />
-                          <span>{deptName}</span>
-                          <span className="text-slate-300 dark:text-slate-600">•</span>
-                          <span>{lec.email}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800">
-                        {lecSchedules.length} buổi giảng dạy
-                      </span>
-                      {isAdminOrDean && (
-                        <button
-                          type="button"
-                          onClick={() => openCreateModal(1, undefined, lec.id)}
-                          className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Giao lịch mới
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 7-Day Horizontal Schedule Strip */}
-                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-                    {weekDaysList.map((day) => {
-                      const daySchedules = lecSchedules.filter((item) => {
-                        const { active } = isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet);
-                        return active;
-                      });
-
-                      return (
-                        <div
-                          key={day.isoDate}
-                          className={`rounded-xl border p-2.5 min-h-[110px] flex flex-col justify-between ${
-                            day.isToday
-                              ? 'bg-blue-50/25 border-blue-300 dark:bg-blue-950/20 dark:border-blue-700'
-                              : 'bg-slate-50/40 border-slate-200/70 dark:bg-slate-800/20 dark:border-slate-800'
-                          }`}
-                        >
-                          {/* Day Header */}
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                              {day.shortLabel}
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              {day.dayNumber}/{day.monthNumber}
-                            </span>
-                          </div>
-
-                          {/* Day Content */}
-                          <div className="space-y-1.5 flex-1">
-                            {daySchedules.length === 0 ? (
-                              <div className="h-full flex items-center justify-center text-center">
-                                <span className="text-[11px] text-slate-400 italic">Nghỉ</span>
-                              </div>
-                            ) : (
-                              daySchedules.map((item) => {
-                                const subInfo = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
-                                const subName = subInfo?.name || 'Phân công công tác';
-                                const roomName = item.phong_hoc || 'Phòng học';
-                                const sh = getScheduleShift(item, shifts);
-                                const shName = sh?.ten_ca || 'Ca học';
-                                const cardStyle = getCardStyle(shName);
-                                const dateStatus = isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet);
-
-                                return (
-                                  <div
-                                    key={item.id}
-                                    onClick={() => openDetailModal(item)}
-                                    className={`relative group/card p-1.5 rounded-lg border text-[11px] cursor-pointer shadow-2xs transition-all hover:scale-[1.02] ${cardStyle.bg} ${cardStyle.hoverBorder}`}
-                                    title="Nhấp để xem chi tiết"
-                                  >
-                                    {renderQuickActionButtons(item, true)}
-                                    <div className="font-bold truncate text-slate-800 dark:text-slate-100">
-                                      {subInfo?.code ? `[${subInfo.code}] ` : ''}{subName}
-                                    </div>
-                                    <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5 truncate">
-                                      <MapPin className="w-2.5 h-2.5 shrink-0" />
-                                      <span className="truncate">{roomName}</span>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-1 text-[9px] mt-1 text-slate-400 font-mono">
-                                      <span className="shrink-0">{item.gio_bat_dau} - {item.gio_ket_thuc}</span>
-                                      <div className="flex items-center gap-1 min-w-0">
-                                        {dateStatus.isShiftSwap && (
-                                          <span className="px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 font-sans font-bold shrink-0">
-                                            Đổi ca
-                                          </span>
-                                        )}
-                                        {Array.isArray(item.ngoai_le) && item.ngoai_le.length > 0 && (
-                                          <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-sans font-bold shrink-0">
-                                            {item.ngoai_le.length} ngoại lệ
-                                          </span>
-                                        )}
-                                        <span className="font-sans font-bold text-blue-600 truncate">
-                                          {shName}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })
-                            )}
-                          </div>
-
-                          {/* Quick Add Button */}
-                          {isAdminOrDean && (
-                            <button
-                              type="button"
-                              onClick={() => openCreateModal(day.weekday, undefined, lec.id)}
-                              className="mt-2 w-full py-0.5 text-[10px] font-semibold text-slate-400 hover:text-blue-600 border border-dashed border-slate-200 hover:border-blue-300 rounded flex items-center justify-center gap-0.5"
-                            >
-                              <Plus className="w-2.5 h-2.5" /> Thêm
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // =============================================================================
-  // SUB-RENDERER 3: TABLE VIEW (DẠNG BẢNG DANH SÁCH QUẢN TRỊ CHI TIẾT)
-  // =============================================================================
-
   const paginatedSchedules = useMemo(() => {
     const start = (tablePage - 1) * tablePageSize;
     return filteredSchedules.slice(start, start + tablePageSize);
   }, [filteredSchedules, tablePage, tablePageSize]);
 
   const totalPages = Math.ceil(filteredSchedules.length / tablePageSize) || 1;
-
-  const renderTableView = () => (
-    <div className="w-full overflow-hidden">
-      <div className="overflow-x-auto custom-scrollbar">
-        <table className="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr className="bg-slate-50 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-extrabold uppercase tracking-wider text-[11px]">
-              <th className="p-3.5 w-12 text-center">#</th>
-              <th className="p-3.5">Học phần / Môn học</th>
-              <th className="p-3.5">Giảng viên / Cán bộ</th>
-              <th className="p-3.5">Ngành / Đơn vị</th>
-              <th className="p-3.5">Lịch giảng dạy</th>
-              <th className="p-3.5">Ca làm việc</th>
-              <th className="p-3.5">Địa điểm</th>
-              <th className="p-3.5 text-center">Loại lịch</th>
-              <th className="p-3.5 text-right w-28">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
-            {loading ? (
-              <tr>
-                <td colSpan={9} className="p-16 text-center text-slate-400">
-                  <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-2" />
-                  Đang tải bảng danh sách...
-                </td>
-              </tr>
-            ) : paginatedSchedules.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="p-16 text-center text-slate-400">
-                  <TableIcon className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                  <p className="font-semibold text-slate-700 dark:text-slate-300">Không tìm thấy phân công lịch nào</p>
-                  <p className="text-xs text-slate-400 mt-1">Vui lòng thử tìm kiếm khác hoặc xóa bộ lọc.</p>
-                </td>
-              </tr>
-            ) : (
-              paginatedSchedules.map((item, idx) => {
-                const subInfo = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
-                const lec = getScheduleLecturer(item, lecturers);
-                const sh = getScheduleShift(item, shifts);
-                const teacherName = lec?.ho_ten || 'Chưa phân công';
-                const deptName = getUserDepartmentName(lec);
-                const roomName = item.phong_hoc || 'Phòng học';
-                const subName = subInfo?.name || 'Phân công công tác chung';
-                const subCode = subInfo?.code;
-                const shiftName = sh?.ten_ca || 'Ca học tiêu chuẩn';
-                const weekdayObj = WEEKDAYS.find((w) => w.value === (item.thu_trong_tuan));
-
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => openDetailModal(item)}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                  >
-                    <td className="p-3.5 text-center font-mono text-slate-400 font-bold">
-                      {(tablePage - 1) * tablePageSize + idx + 1}
-                    </td>
-
-                    {/* Subject */}
-                    <td className="p-3.5">
-                      <div className="font-bold text-blue-600 dark:text-blue-400">{subName}</div>
-                      {subCode && (
-                        <div className="text-[10px] font-mono text-slate-400 mt-0.5">Mã: {subCode}</div>
-                      )}
-                    </td>
-
-                    {/* Lecturer */}
-                    <td className="p-3.5">
-                      <div className="font-bold text-slate-800 dark:text-slate-100">{teacherName}</div>
-                      {lec?.ma_can_bo && (
-                        <div className="text-[10px] font-mono text-slate-400">{lec.ma_can_bo}</div>
-                      )}
-                    </td>
-
-                    {/* Department */}
-                    <td className="p-3.5">
-                      <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-medium">
-                        <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        {deptName}
-                      </span>
-                    </td>
-
-                    {/* Day & Time */}
-                    <td className="p-3.5">
-                      <div className="font-bold text-slate-800 dark:text-slate-200">
-                        {weekdayObj?.label || 'THỨ HAI'}
-                      </div>
-                      <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                        {item.gio_bat_dau} - {item.gio_ket_thuc}
-                      </div>
-                    </td>
-
-                    {/* Shift */}
-                    <td className="p-3.5">
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        {shiftName}
-                      </span>
-                    </td>
-
-                    {/* Room */}
-                    <td className="p-3.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px]">
-                        <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                        {roomName}
-                      </span>
-                    </td>
-
-                    {/* Type */}
-                    <td className="p-3.5 text-center">
-                      <div className="flex flex-col items-center gap-1">
-                        <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            item.loai_lich === 'day_bu'
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300'
-                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                          }`}
-                        >
-                          {item.loai_lich === 'day_bu' ? 'Dạy bù' : 'Chính khóa'}
-                        </span>
-                        {Array.isArray(item.ngoai_le) && item.ngoai_le.length > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                            {item.ngoai_le.length} ngoại lệ
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Action buttons */}
-                    <td className="p-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                      {isAdminOrDean && (
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            title="Chỉnh sửa"
-                            onClick={(e) => openEditModal(item, e)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Báo nghỉ / bù"
-                            onClick={(e) => openExceptionModal(item, e)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Xóa"
-                            onClick={(e) => handleDeleteSchedule(item.id, e)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination Footer */}
-      <ThanhPhanTrang
-        currentPage={tablePage}
-        totalPages={totalPages}
-        totalItems={filteredSchedules.length}
-        pageSize={tablePageSize}
-        pageSizeOptions={[10, 25, 50]}
-        itemLabel="lịch phân công"
-        onPageChange={setTablePage}
-        onPageSizeChange={(newSize) => {
-          setTablePageSize(newSize);
-          setTablePage(1);
-        }}
-      />
-    </div>
-  );
-
-  // =============================================================================
-  // SUB-RENDERER 4: CALENDAR VIEW (LỊCH THÁNG TRỰC QUAN)
-  // =============================================================================
-
-  const renderCalendarView = () => (
-    <div className="p-4 space-y-3">
-      {/* Calendar Header Month Navigator */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Tháng {calendarMonthDate.getMonth() + 1} / {calendarMonthDate.getFullYear()}
-          </h3>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handlePrevMonth}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleTodayMonth}
-            className="px-3 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg"
-          >
-            Hôm nay
-          </button>
-          <button
-            type="button"
-            onClick={handleNextMonth}
-            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* Calendar 7 Weekday Headers */}
-      <div className="grid grid-cols-7 gap-1 text-center font-bold text-xs uppercase tracking-wider text-slate-500 py-1">
-        {WEEKDAYS.map((w) => (
-          <div key={w.value} className="py-1">
-            {w.shortLabel}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Grid 35 Cells */}
-      <div className="grid grid-cols-7 gap-1.5">
-        {calendarDays.map((cd) => {
-          // Schedules matching this day of week
-          const daySchedules = filteredSchedules.filter((item) => {
-            const { active } = isScheduleActiveOnDate(item, cd.isoDate, cd.weekday, holidayDatesSet);
-            return active;
-          });
-
-          return (
-            <div
-              key={cd.isoDate}
-              className={`rounded-xl border p-2 min-h-[110px] flex flex-col justify-between transition-all ${
-                !cd.isCurrentMonth
-                  ? 'opacity-40 bg-slate-50/30 dark:bg-slate-900/30 border-slate-100 dark:border-slate-850'
-                  : cd.isToday
-                  ? 'bg-blue-50/30 border-blue-400 dark:bg-blue-950/30 dark:border-blue-700 shadow-2xs'
-                  : 'bg-white dark:bg-slate-850/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1">
-                <span
-                  className={`text-xs font-extrabold w-5 h-5 flex items-center justify-center rounded-full ${
-                    cd.isToday
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {cd.dayNumber}
-                </span>
-
-                {isAdminOrDean && cd.isCurrentMonth && (
-                  <button
-                    type="button"
-                    onClick={() => openCreateModal(cd.weekday)}
-                    title="Thêm lịch vào ngày này"
-                    className="opacity-0 hover:opacity-100 p-0.5 rounded text-blue-600 hover:bg-blue-50"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-
-              {/* Schedules inside calendar cell */}
-              <div className="space-y-1 flex-1 overflow-y-auto max-h-[70px] custom-scrollbar">
-                {daySchedules.slice(0, 3).map((item) => {
-                  const subInfo = resolveSubject(item.mon_hoc || item.mon_hoc_id, subjects);
-                  const sh = getScheduleShift(item, shifts);
-                  const shName = sh?.ten_ca || 'Ca';
-                  const cardStyle = getCardStyle(shName);
-                  const dateStatus = isScheduleActiveOnDate(item, cd.isoDate, cd.weekday, holidayDatesSet);
-
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => openDetailModal(item)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border flex items-center justify-between gap-1 cursor-pointer transition-transform hover:scale-[1.02] ${cardStyle.bg} ${cardStyle.hoverBorder}`}
-                      title={`${subInfo?.name || 'Lịch'} (${item.gio_bat_dau} - ${item.gio_ket_thuc})`}
-                    >
-                      <span className="truncate">
-                        <span className="font-mono">{item.gio_bat_dau}</span> {subInfo?.name || 'Công tác'}
-                      </span>
-                      {(dateStatus.isShiftSwap || (Array.isArray(item.ngoai_le) && item.ngoai_le.length > 0)) && (
-                        <span className="px-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[8.5px] font-bold shrink-0">
-                          {dateStatus.isShiftSwap ? 'Đổi ca' : `${item.ngoai_le?.length} NL`}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {daySchedules.length > 3 && (
-                  <div className="text-[9px] font-bold text-blue-600 pl-1">
-                    +{daySchedules.length - 3} lịch khác...
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 
   // =============================================================================
   // MAIN RETURN JSX
@@ -2261,7 +1271,7 @@ export const Schedules: React.FC = () => {
               Xuất Excel
             </Button>
 
-            {isAdminOrDean && (
+            {canCreateAnySchedule && (
               <Button
                 type="button"
                 variant="primary"
@@ -2316,9 +1326,45 @@ export const Schedules: React.FC = () => {
           UNIFIED SCHEDULE WORKSPACE CARD (TABS + FILTERS + WEEK/DAY NAV + VIEW)
          ========================================================================= */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        {/* Hàng 1: Chế độ xem + Điều hướng tuần + Độ rộng */}
+        {/* Hàng 1: Chế độ xem + Phạm vi cá nhân + Điều hướng tuần + Độ rộng */}
         <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+          <div className="flex flex-wrap items-center gap-2">
+            {canShowMyScheduleToggle && (
+              <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMyScheduleOnly(false);
+                    setTablePage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    !isMyScheduleOnly
+                      ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{hasRole(user, ['admin', 'bgh', 'dao_tao', 'tccb', 'ke_toan']) ? 'Toàn trường' : 'Đơn vị'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMyScheduleOnly(true);
+                    setTablePage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    isMyScheduleOnly
+                      ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>Lịch của tôi</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
             <button
               type="button"
               onClick={() => setViewMode('matrix')}
@@ -2370,6 +1416,7 @@ export const Schedules: React.FC = () => {
               <CalendarDays className="w-3.5 h-3.5" />
               <span>Lịch tháng</span>
             </button>
+            </div>
           </div>
 
           {(viewMode === 'matrix' || viewMode === 'lecturer') && (
@@ -2561,6 +1608,7 @@ export const Schedules: React.FC = () => {
           </div>
 
           {/* Filter 2: LỌC THEO KHOA / BỘ MÔN (DepartmentSelect Phân Cấp) */}
+          {!isMyScheduleOnly && (
           <div className="min-w-[200px] max-w-[260px]">
             <DepartmentSelect
               departments={departments}
@@ -2568,6 +1616,7 @@ export const Schedules: React.FC = () => {
               onChange={(val) => {
                 setSelectedDepartmentFilter(val || 'all');
                 setSelectedLecturerFilter('all');
+                setSelectedSubjectFilter('all');
               }}
               allowAll={true}
               allLabel="Tất cả khoa / ban"
@@ -2575,8 +1624,10 @@ export const Schedules: React.FC = () => {
               size="sm"
             />
           </div>
+          )}
 
           {/* Filter 3: LỌC THEO GIẢNG VIÊN (Searchable Combobox) */}
+          {!isMyScheduleOnly && (
           <div className="relative">
             <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs">
               <User className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -2698,6 +1749,128 @@ export const Schedules: React.FC = () => {
               </>
             )}
           </div>
+          )}
+
+          {/* Filter 3.5: LỌC THEO MÔN HỌC (Searchable Combobox) */}
+          <div className="relative">
+            <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs">
+              <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSubjectFilterOpen((prev) => !prev);
+                  setIsLecturerFilterOpen(false);
+                  setIsShiftFilterOpen(false);
+                  setSubjectFilterSearch('');
+                }}
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none max-w-[200px]"
+              >
+                <span className="truncate">
+                  {selectedSubjectFilter === 'all'
+                    ? 'Tất cả môn học'
+                    : (() => {
+                        const sel = subjects.find((s) => s.id === selectedSubjectFilter);
+                        return sel ? `${sel.ma_mon ? `[${sel.ma_mon}] ` : ''}${sel.ten_mon}` : 'Môn học đã chọn';
+                      })()}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              </button>
+
+              {selectedSubjectFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedSubjectFilter('all');
+                  }}
+                  className="p-0.5 text-slate-400 hover:text-slate-600 rounded"
+                  title="Bỏ chọn môn học"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {isSubjectFilterOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setIsSubjectFilterOpen(false)}
+                />
+                <div className="absolute left-0 top-full mt-1 w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-2 space-y-1.5">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={subjectFilterSearch}
+                      onChange={(e) => setSubjectFilterSearch(e.target.value)}
+                      placeholder="Tìm mã môn, tên môn hoặc khoa..."
+                      className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto space-y-0.5 custom-scrollbar">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSubjectFilter('all');
+                        setIsSubjectFilterOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between ${
+                        selectedSubjectFilter === 'all'
+                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span>Tất cả môn học</span>
+                      {selectedSubjectFilter === 'all' && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                    </button>
+
+                    {filteredOuterSubjectOptions.length === 0 ? (
+                      <div className="px-2.5 py-3 text-center text-[11px] text-slate-400">
+                        Không tìm thấy môn học phù hợp.
+                      </div>
+                    ) : (
+                      filteredOuterSubjectOptions.map((sub) => {
+                        const isSelected = selectedSubjectFilter === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSubjectFilter(sub.id);
+                              setIsSubjectFilterOpen(false);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition-colors ${
+                              isSelected
+                                ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <div className="truncate pr-2">
+                              <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                {sub.ma_mon && (
+                                  <span className="mr-1.5 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400">
+                                    {sub.ma_mon}
+                                  </span>
+                                )}
+                                {sub.ten_mon}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {getSubjectDeptName(sub)} • {sub.so_tin_chi || 3} TC
+                              </div>
+                            </div>
+                            {isSelected && <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
 
           {/* Filter 4: TÌM KIẾM TỪ KHÓA (Môn học, Giảng viên, Phòng) */}
           <SearchInput
@@ -2727,7 +1900,7 @@ export const Schedules: React.FC = () => {
 
         {/* Counter Badge */}
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400 shrink-0 pr-1">
-          Hiển thị <strong className="text-brand-600 dark:text-brand-400">{filteredSchedules.length}</strong> / {schedules.length} phân công
+          Hiển thị <strong className="text-brand-600 dark:text-brand-400">{filteredSchedules.length}</strong> / {displayBaseSchedules.length} phân công
         </div>
       </div>
 
@@ -2777,846 +1950,148 @@ export const Schedules: React.FC = () => {
       {/* =========================================================================
           MAIN CONTENT AREA ACCORDING TO VIEW MODE
          ========================================================================= */}
-      {viewMode === 'matrix' && renderMatrixView()}
-      {viewMode === 'lecturer' && renderLecturerView()}
-      {viewMode === 'table' && renderTableView()}
-      {viewMode === 'calendar' && renderCalendarView()}
+      {viewMode === 'matrix' && (
+        <LichTrinhMatrixView
+          loading={loading}
+          displayedDays={displayedDays}
+          displayedShifts={displayedShifts}
+          filteredSchedules={filteredSchedules}
+          subjects={subjects}
+          shifts={shifts}
+          lecturers={lecturers}
+          holidayDatesSet={holidayDatesSet}
+          widthMode={widthMode}
+          matrixScrollRef={matrixScrollRef}
+          canCreateAnySchedule={canCreateAnySchedule}
+          canModifyScheduleItem={canModifyScheduleItem}
+          getUserDepartmentName={getUserDepartmentName}
+          onResetFilters={handleResetFilters}
+          onOpenCreate={openCreateModal}
+          onOpenDetail={openDetailModal}
+          onOpenEdit={openEditModal}
+          onOpenException={openExceptionModal}
+          onDelete={handleDeleteSchedule}
+        />
+      )}
+      {viewMode === 'lecturer' && (
+        <LichTrinhLecturerView
+          loading={loading}
+          isMyScheduleOnly={isMyScheduleOnly}
+          currentUser={user}
+          lecturers={lecturers}
+          filteredLecturerOptions={filteredLecturerOptions}
+          selectedLecturerFilter={selectedLecturerFilter}
+          filteredSchedules={filteredSchedules}
+          weekDaysList={weekDaysList}
+          subjects={subjects}
+          shifts={shifts}
+          holidayDatesSet={holidayDatesSet}
+          canCreateAnySchedule={canCreateAnySchedule}
+          isGlobalTopAdmin={isGlobalTopAdmin}
+          canModifyScheduleItem={canModifyScheduleItem}
+          getUserDepartmentName={getUserDepartmentName}
+          onResetFilters={handleResetFilters}
+          onOpenCreate={openCreateModal}
+          onOpenDetail={openDetailModal}
+          onOpenEdit={openEditModal}
+          onOpenException={openExceptionModal}
+          onDelete={handleDeleteSchedule}
+        />
+      )}
+      {viewMode === 'table' && (
+        <LichTrinhTableView
+          loading={loading}
+          paginatedSchedules={paginatedSchedules}
+          totalItems={filteredSchedules.length}
+          tablePage={tablePage}
+          totalPages={totalPages}
+          tablePageSize={tablePageSize}
+          subjects={subjects}
+          shifts={shifts}
+          lecturers={lecturers}
+          canModifyScheduleItem={canModifyScheduleItem}
+          getUserDepartmentName={getUserDepartmentName}
+          onPageChange={setTablePage}
+          onPageSizeChange={(newSize) => {
+            setTablePageSize(newSize);
+            setTablePage(1);
+          }}
+          onOpenDetail={openDetailModal}
+          onOpenEdit={openEditModal}
+          onOpenException={openExceptionModal}
+          onDelete={handleDeleteSchedule}
+        />
+      )}
+      {viewMode === 'calendar' && (
+        <LichTrinhCalendarView
+          calendarMonthDate={calendarMonthDate}
+          calendarDays={calendarDays}
+          filteredSchedules={filteredSchedules}
+          subjects={subjects}
+          shifts={shifts}
+          lecturers={lecturers}
+          holidayDatesSet={holidayDatesSet}
+          canCreateAnySchedule={canCreateAnySchedule}
+          onPrevMonth={handlePrevMonth}
+          onTodayMonth={handleTodayMonth}
+          onNextMonth={handleNextMonth}
+          onOpenCreate={openCreateModal}
+          onOpenDetail={openDetailModal}
+        />
+      )}
       </div>
 
-      {/* =========================================================================
-          MODAL 1: CREATE / EDIT SCHEDULE FORM
-         ========================================================================= */}
-      {isFormModalOpen && (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 w-full max-w-2xl overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-            {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <CalendarIcon className="w-5 h-5 text-blue-600" />
-                  {isEditing ? 'Cập Nhật Lịch Phân Công' : 'Thêm Lịch Phân Công Mới'}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Điền thông tin nhân sự, môn học, ca làm việc và phòng học giảng dạy.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsFormModalOpen(false)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <ModalFormLichTrinh
+        isOpen={isFormModalOpen}
+        isEditing={isEditing}
+        formData={formData}
+        setFormData={setFormData}
+        formValidationErrors={formValidationErrors}
+        conflictError={conflictError}
+        formSubmitting={formSubmitting}
+        isLocatingGps={isLocatingGps}
+        onLocateGps={handleUseCurrentCoordinatesForSchedule}
+        isFormLecturerOpen={isFormLecturerOpen}
+        setIsFormLecturerOpen={setIsFormLecturerOpen}
+        formLecturerSearch={formLecturerSearch}
+        setFormLecturerSearch={setFormLecturerSearch}
+        formLecturerDeptFilter={formLecturerDeptFilter}
+        setFormLecturerDeptFilter={setFormLecturerDeptFilter}
+        isFormSubjectOpen={isFormSubjectOpen}
+        setIsFormSubjectOpen={setIsFormSubjectOpen}
+        formSubjectSearch={formSubjectSearch}
+        setFormSubjectSearch={setFormSubjectSearch}
+        formSubjectDeptFilter={formSubjectDeptFilter}
+        setFormSubjectDeptFilter={setFormSubjectDeptFilter}
+        lecturers={lecturers}
+        filteredFormLecturers={filteredFormLecturers}
+        shifts={shifts}
+        sortedShifts={sortedShifts}
+        subjects={subjects}
+        filteredFormSubjects={filteredFormSubjects}
+        hierarchicalDeptOptions={hierarchicalDeptOptions}
+        selectedLecturerDeptId={selectedLecturerDeptId}
+        isSubjectRequired={isSubjectRequired}
+        isAdministrativeScheduleForm={isAdministrativeScheduleForm}
+        getUserDepartmentName={getUserDepartmentName}
+        getSubjectDeptName={getSubjectDeptName}
+        onClose={() => setIsFormModalOpen(false)}
+        onSubmit={handleFormSubmit}
+      />
 
-            {/* Form */}
-            <form noValidate onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
-              {formValidationErrors.length > 0 && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
-                  <div>
-                    <strong className="font-bold">Vui lòng kiểm tra và điền đầy đủ thông tin bắt buộc:</strong>
-                    <ul className="list-disc pl-4 mt-1 space-y-0.5">
-                      {formValidationErrors.map((errMsg, idx) => (
-                        <li key={idx}>{errMsg}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-              {conflictError && (
-                <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
-                  <div>
-                    <strong className="font-bold">Xung đột lịch học:</strong> {conflictError}
-                  </div>
-                </div>
-              )}
-
-              {/* Nhân sự / Giảng viên phụ trách (Searchable Combobox) */}
-              <div className="space-y-1 relative">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Nhân sự / Giảng viên phụ trách <span className="text-rose-500">*</span>
-                </label>
-                
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsFormLecturerOpen((prev) => !prev);
-                      setFormLecturerSearch('');
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 flex items-center justify-between text-left focus:ring-2 focus:ring-blue-500/20"
-                  >
-                    <span>
-                      {(() => {
-                        const sel = lecturers.find((l) => l.id === formData.userId);
-                        return sel
-                          ? `${sel.ho_ten} (${sel.ma_can_bo || 'N/A'}) - ${getUserDepartmentName(sel)}`
-                          : '-- Chọn nhân sự / giảng viên --';
-                      })()}
-                    </span>
-                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                  </button>
-
-                  {isFormLecturerOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-30"
-                        onClick={() => setIsFormLecturerOpen(false)}
-                      />
-                      <div className="absolute left-0 top-full mt-1 w-full bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl z-40 p-2 space-y-2">
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            autoFocus
-                            value={formLecturerSearch}
-                            onChange={(e) => setFormLecturerSearch(e.target.value)}
-                            placeholder="Nhập tên hoặc mã giảng viên..."
-                            className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          />
-                        </div>
-
-                        <div className="max-h-48 overflow-y-auto space-y-0.5 custom-scrollbar">
-                          {lecturers
-                            .filter((lec) => {
-                              if (isSuperAdmin(lec) || lec.kich_hoat === false) return false;
-                              if (!formLecturerSearch.trim()) return true;
-                              const q = formLecturerSearch.toLowerCase();
-                              return (
-                                (lec.ho_ten || '').toLowerCase().includes(q) ||
-                                (lec.ma_can_bo || '').toLowerCase().includes(q)
-                              );
-                            })
-                            .map((lec) => {
-                              const isSelected = formData.userId === lec.id;
-                              return (
-                                <button
-                                  key={lec.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setFormData({ ...formData, userId: lec.id });
-                                    setIsFormLecturerOpen(false);
-                                  }}
-                                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors ${
-                                    isSelected
-                                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-bold'
-                                      : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                                  }`}
-                                >
-                                  <div>
-                                    <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                      {lec.ho_ten}
-                                      {lec.ma_can_bo && (
-                                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400">
-                                          {lec.ma_can_bo}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[10px] text-slate-400">
-                                      {getUserDepartmentName(lec)} {lec.email ? `• ${lec.email}` : ''}
-                                    </div>
-                                  </div>
-                                  {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                                </button>
-                              );
-                            })}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Ca làm việc & Thứ */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Ca làm việc <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.shiftId}
-                    onChange={(e) => {
-                      const sh = shifts.find((s) => s.id === e.target.value);
-                      setFormData({
-                        ...formData,
-                        shiftId: e.target.value,
-                        startTime: sh?.gio_bat_dau || formData.startTime,
-                        endTime: sh?.gio_ket_thuc || formData.endTime,
-                      });
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  >
-                    <option value="">-- Chọn ca làm việc --</option>
-                    {sortedShifts.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.ten_ca} ({s.gio_bat_dau} - {s.gio_ket_thuc})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Thứ trong tuần <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.weekday}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        weekday: e.target.value === '' ? '' : Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  >
-                    <option value="">-- Chọn thứ trong tuần --</option>
-                    {WEEKDAYS.map((w) => (
-                      <option key={w.value} value={w.value}>
-                        {w.label} ({w.shortLabel})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Phòng học & Môn học */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Phòng học / Địa điểm <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.roomId}
-                    onChange={(e) => setFormData({ ...formData, roomId: e.target.value })}
-                    placeholder="Ví dụ: Giảng đường CNTT A2-301, Văn phòng Đào Tạo"
-                    required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Cơ sở (dùng để gom ca liền nhau khi chấm công)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.co_so}
-                    onChange={(e) => setFormData({ ...formData, co_so: e.target.value })}
-                    placeholder="Ví dụ: Gia Lâm, Láng (để trống nếu chỉ có một cơ sở)"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Môn học (nếu có)
-                  </label>
-                  <select
-                    value={formData.subjectId}
-                    onChange={(e) => setFormData({ ...formData, subjectId: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  >
-                    <option value="">-- Không gắn môn học (Hành chính / Sinh hoạt) --</option>
-                    {subjects.map((sub) => {
-                      const sName = sub.ten_mon || 'Môn học';
-                      const sCode = sub.ma_mon;
-                      const sCredits = sub.so_tin_chi || 3;
-                      return (
-                        <option key={sub.id} value={sub.id}>
-                          {sCode ? `[${sCode}] ` : ''}{sName} ({sCredits} TC)
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              </div>
-
-              {/* A2: Cờ lịch trực tuyến */}
-              <div className="flex items-center gap-2.5 py-1">
-                <input
-                  type="checkbox"
-                  id="la_truc_tuyen_cb"
-                  checked={Boolean(formData.la_truc_tuyen)}
-                  onChange={(e) => setFormData({ ...formData, la_truc_tuyen: e.target.checked })}
-                  className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
-                />
-                <label htmlFor="la_truc_tuyen_cb" className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                  Lịch dạy trực tuyến (online) – bỏ qua kiểm tra GPS khi chấm công
-                </label>
-              </div>
-
-              {/* Tọa độ GPS & Bán kính điểm danh (Geofence NTU) */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                    <span>Tọa độ GPS & Bán kính điểm danh (Geofence NTU)</span>
-                  </label>
-                  <span className="text-[10px] text-slate-400">
-                    Mặc định: 28A Lê Trọng Tấn, Hà Đông
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Vĩ độ (Lat):</span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formData.latitude}
-                      onChange={(e) => setFormData({ ...formData, latitude: Number(e.target.value) })}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                    />
-                  </div>
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Kinh độ (Lng):</span>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formData.longitude}
-                      onChange={(e) => setFormData({ ...formData, longitude: Number(e.target.value) })}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                    />
-                  </div>
-                  <div className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Bán kính hợp lệ (mét):</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={1000}
-                      value={formData.radiusMeters}
-                      onChange={(e) => setFormData({ ...formData, radiusMeters: Number(e.target.value) })}
-                      className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Giờ bắt đầu, Kết thúc & Tiết học */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Giờ bắt đầu <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="time"
-                    value={formData.startTime}
-                    onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Giờ kết thúc <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="time"
-                    value={formData.endTime}
-                    onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Tiết bắt đầu <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    placeholder="VD: 1"
-                    value={formData.startPeriod}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        startPeriod: e.target.value === '' ? '' : Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Số tiết <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={15}
-                    placeholder="VD: 3"
-                    value={formData.periodCount}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        periodCount: e.target.value === '' ? '' : Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-              </div>
-              {formData.startPeriod !== '' && formData.periodCount !== '' && (
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
-                  {(() => {
-                    const sMin = toMinutesOfDay(formData.startTime);
-                    const eMin = toMinutesOfDay(formData.endTime);
-                    const mins = formData.startTime && formData.endTime && eMin > sMin ? eMin - sMin : 0;
-                    const endPeriod = Number(formData.startPeriod) + Number(formData.periodCount) - 1;
-                    return `Khung tiết: Tiết ${formData.startPeriod} – ${endPeriod} (${formData.periodCount} tiết)${mins > 0 ? ` • Thời lượng ca: ${mins} phút` : ''}`;
-                  })()}
-                </div>
-              )}
-
-              {/* Năm học & Học kỳ */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Năm học <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.academicYear}
-                    onChange={(e) => setFormData({ ...formData, academicYear: e.target.value })}
-                    placeholder="VD: 2026-2027"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Học kỳ <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.semester}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        semester: e.target.value === '' ? '' : Number(e.target.value),
-                      })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  >
-                    <option value="">-- Chọn học kỳ --</option>
-                    <option value={1}>Học kỳ 1</option>
-                    <option value={2}>Học kỳ 2</option>
-                    <option value={3}>Học kỳ Hè</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Loại lịch & Ngày dạy bù (nếu có) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Loại phân công <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.scheduleType}
-                    onChange={(e) => setFormData({ ...formData, scheduleType: e.target.value as ScheduleType })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                  >
-                    <option value="chinh_khoa">Lịch chính khóa (Hàng tuần)</option>
-                    <option value="day_bu">Lịch dạy bù (Một ngày cụ thể)</option>
-                  </select>
-                </div>
-
-                {formData.scheduleType === 'day_bu' ? (
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      Ngày dạy bù <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="date"
-                      value={formData.makeupDate}
-                      onChange={(e) => {
-                        const mDate = e.target.value;
-                        const d = new Date(mDate);
-                        const wd = !isNaN(d.getTime()) ? d.getDay() : formData.weekday;
-                        setFormData({
-                          ...formData,
-                          makeupDate: mDate,
-                          weekday: wd,
-                          startDate: mDate,
-                          endDate: mDate,
-                        });
-                      }}
-                      required
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 text-slate-800 dark:text-slate-200 font-mono"
-                    />
-                  </div>
-                ) : (
-                  <div className="flex items-center pt-5">
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={formData.isRecurring}
-                        onChange={(e) => setFormData({ ...formData, isRecurring: e.target.checked })}
-                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>Lặp lại hàng tuần theo thứ đã chọn</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Hiệu lực ngày */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Hiệu lực từ ngày <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                    required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Đến hết ngày <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.endDate}
-                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                    required
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Footer Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsFormModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={formSubmitting}
-                  className="px-5 py-2 text-xs font-bold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {formSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{isEditing ? 'Lưu Thay Đổi' : 'Tạo Phân Công'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Portal>
-    )}
-
-    {/* =========================================================================
-        MODAL 2: SCHEDULE DETAIL MODAL
-       ========================================================================= */}
-    {isDetailModalOpen && selectedSchedule && (() => {
-      const subInfo = resolveSubject(selectedSchedule.mon_hoc || selectedSchedule.mon_hoc_id, subjects);
-      const lec = getScheduleLecturer(selectedSchedule, lecturers);
-      const sh = getScheduleShift(selectedSchedule, shifts);
-      const wObj = WEEKDAYS.find((w) => w.value === (selectedSchedule.thu_trong_tuan ?? 1)) || WEEKDAYS[0];
-
-      const startP = selectedSchedule.tiet_bat_dau || 1;
-      const countP = selectedSchedule.so_tiet || 4;
-      const endP = startP + countP - 1;
-
-      const startDate = selectedSchedule.ngay_bat_dau;
-      const endDate = selectedSchedule.ngay_ket_thuc;
-      const isMakeup = selectedSchedule.loai_lich === 'day_bu';
-      const makeupDate = selectedSchedule.ngay_day_bu;
-      const isRecurring = selectedSchedule.lap_lai_hang_tuan ?? true;
-      const exceptions = selectedSchedule.ngoai_le || [];
-
-      return (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 animate-in zoom-in-95 duration-200">
-              {/* Header */}
-              <div className="p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-slate-50/60 dark:bg-slate-900/60">
-                <div className="space-y-1.5 pr-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                      isMakeup
-                        ? 'bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800'
-                        : 'bg-blue-100 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800'
-                    }`}>
-                      {isMakeup ? 'Lịch Dạy Bù' : 'Lịch Chính Khóa'}
-                    </span>
-                    {sh && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
-                        {sh.ten_ca} ({sh.gio_bat_dau} - {sh.gio_ket_thuc})
-                      </span>
-                    )}
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800">
-                      {wObj.label}
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                    {subInfo?.name || 'Phân công công tác / Hành chính'}
-                    {subInfo?.code && (
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-mono font-semibold">
-                        {subInfo.code}
-                      </span>
-                    )}
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsDetailModalOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  title="Đóng"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Body */}
-              <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4 custom-scrollbar text-xs">
-                {/* Giảng viên & Khung giờ */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
-                      <User className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>Cán bộ / Giảng viên</span>
-                    </div>
-                    <div className="space-y-1.5 pl-6 text-slate-600 dark:text-slate-300">
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Họ và tên:</span>
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{lec?.ho_ten || 'Chưa phân công'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Mã cán bộ:</span>
-                        <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">{lec?.ma_can_bo || 'N/A'}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Khoa / Phòng:</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{getUserDepartmentName(lec)}</span>
-                      </div>
-                      {lec?.email && (
-                        <div className="flex justify-between">
-                          <span className="text-slate-400">Email:</span>
-                          <span className="font-mono text-slate-600 dark:text-slate-300">{lec.email}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
-                      <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>Thời gian & Ca học</span>
-                    </div>
-                    <div className="space-y-1.5 pl-6 text-slate-600 dark:text-slate-300">
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Khung giờ:</span>
-                        <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
-                          {selectedSchedule.gio_bat_dau} - {selectedSchedule.gio_ket_thuc}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Tiết học:</span>
-                        <span className="font-semibold text-blue-600 dark:text-blue-400">
-                          Tiết {startP} - {endP} ({countP} tiết)
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Ca phân công:</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{sh?.ten_ca || 'Theo khung giờ'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Phòng học & Địa điểm GPS */}
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-2">
-                  <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
-                    <MapPin className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                    <span>Địa điểm & Phòng học</span>
-                  </div>
-                  <div className="space-y-1.5 pl-6 text-slate-600 dark:text-slate-300">
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Phòng học:</span>
-                      <span className="font-bold text-slate-900 dark:text-slate-100">{selectedSchedule.phong_hoc || 'Chưa xếp phòng'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Số tín chỉ:</span>
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{subInfo?.credits ? `${subInfo.credits} Tín chỉ` : '—'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-400">Tọa độ GPS Geofence:</span>
-                      <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        {selectedSchedule.vi_do ?? 20.9752}, {selectedSchedule.kinh_do ?? 105.7628} (R: {selectedSchedule.ban_kinh_met ?? 100}m)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Khối Thời gian áp dụng & Chu kỳ */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 space-y-3">
-                  <div className="flex items-center justify-between font-bold text-slate-800 dark:text-slate-200">
-                    <div className="flex items-center gap-2">
-                      <CalendarDays className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      <span>Kế hoạch Giảng dạy & Hiệu lực</span>
-                    </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
-                      {isRecurring ? 'Lặp lại hàng tuần' : 'Một lần'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/40 dark:border-slate-700/40 text-xs">
-                    <div>
-                      <span className="text-slate-400">Hiệu lực từ ngày: </span>
-                      <strong className="text-slate-800 dark:text-slate-200 font-mono">{formatDateFull(startDate)}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Đến hết ngày: </span>
-                      <strong className="text-slate-800 dark:text-slate-200 font-mono">{formatDateFull(endDate)}</strong>
-                    </div>
-                    {(selectedSchedule.nam_hoc || selectedSchedule.hoc_ky) && (
-                      <div className="sm:col-span-2">
-                        <span className="text-slate-400">Năm học / Học kỳ: </span>
-                        <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                          {selectedSchedule.nam_hoc || '—'}{selectedSchedule.hoc_ky ? ` • ${formatSemesterLabel(selectedSchedule.hoc_ky)}` : ''}
-                        </strong>
-                      </div>
-                    )}
-                    <div>
-                      <span className="text-slate-400">Ngày tạo: </span>
-                      <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                        {selectedSchedule.tao_luc ? new Date(selectedSchedule.tao_luc).toLocaleString('vi-VN') : '—'}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Cập nhật gần nhất: </span>
-                      <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                        {selectedSchedule.cap_nhat_luc ? new Date(selectedSchedule.cap_nhat_luc).toLocaleString('vi-VN') : '—'}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Lịch Ngoại lệ */}
-                {exceptions.length > 0 && (
-                  <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
-                      <AlertTriangle className="w-4 h-4" />
-                      <span>Lịch Ngoại lệ / Báo nghỉ / Dạy bù ({exceptions.length})</span>
-                    </div>
-                    <div className="space-y-1.5 pl-6">
-                      {exceptions.map((ex: any, idx: number) => {
-                        const exDate = ex.ngay;
-                        const exStatus = String(ex.trang_thai || '').toLowerCase();
-                        const exMakeupDate = ex.ngay_day_bu;
-                        const exReason = ex.ly_do;
-                        const subLecturerName =
-                          ex.giang_vien_day_thay?.ho_ten ||
-                          (ex.giang_vien_day_thay_id
-                            ? lecturers.find((l) => String(l.id) === String(ex.giang_vien_day_thay_id))?.ho_ten
-                            : null);
-                        const repShiftName =
-                          ex.ca_thay_the?.ten_ca ||
-                          (ex.ca_thay_the_id
-                            ? shifts.find((s) => String(s.id) === String(ex.ca_thay_the_id))?.ten_ca
-                            : null);
-                        return (
-                          <div key={ex.id || idx} className="text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 flex-wrap">
-                            <span>
-                              Ngày {formatDateFull(exDate)}:{' '}
-                              <strong>
-                                {exStatus === 'nghi'
-                                  ? 'Nghỉ'
-                                  : exStatus === 'day_bu'
-                                    ? 'Dạy bù'
-                                    : exStatus === 'doi_ca'
-                                      ? 'Đổi ca / Dạy thay'
-                                      : exStatus === 'huy'
-                                        ? 'Hủy buổi'
-                                        : exStatus}
-                              </strong>{' '}
-                              {exMakeupDate ? `→ ${exStatus === 'doi_ca' ? 'Đổi sang' : 'Bù ngày'} ${formatDateFull(exMakeupDate)} ` : ''}
-                              {subLecturerName ? `• GV dạy thay: ${subLecturerName} ` : ''}
-                              {repShiftName ? `• Ca mới: ${repShiftName} ` : ''}
-                              {exReason ? `(${exReason})` : ''}
-                            </span>
-                            {ex.tao_luc && (
-                              <span className="text-[10px] font-mono text-amber-700/80 dark:text-amber-300/80">
-                                Ghi nhận: {new Date(ex.tao_luc).toLocaleDateString('vi-VN')}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Detail Footer */}
-              <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-900/60">
-                  <div className="flex items-center gap-2">
-                    {isAdminOrDean && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => handleDeleteSchedule(selectedSchedule.id, e)}
-                        className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 dark:border-rose-900/60"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />
-                        Xóa lịch
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {isAdminOrDean && (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => openExceptionModal(selectedSchedule, e)}
-                          className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200 dark:border-amber-900/60"
-                        >
-                          <AlertTriangle className="w-3.5 h-3.5 mr-1" />
-                          Báo nghỉ / bù
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => openEditModal(selectedSchedule, e)}
-                        >
-                          <Edit className="w-3.5 h-3.5 mr-1" />
-                          Chỉnh sửa
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      size="sm"
-                      onClick={() => setIsDetailModalOpen(false)}
-                      className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-                    >
-                      Đóng
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Portal>
-        );
-      })()}
+      <ModalChiTietLichTrinh
+        isOpen={Boolean(isDetailModalOpen && selectedSchedule)}
+        schedule={selectedSchedule}
+        subjects={subjects}
+        shifts={shifts}
+        lecturers={lecturers}
+        getUserDepartmentName={getUserDepartmentName}
+        canModifyScheduleItem={canModifyScheduleItem}
+        onClose={() => setIsDetailModalOpen(false)}
+        onDelete={handleDeleteSchedule}
+        onOpenException={openExceptionModal}
+        onOpenEdit={openEditModal}
+      />
 
       <ModalNgoaiLeLichTrinh
         isOpen={Boolean(isExceptionModalOpen && selectedSchedule)}

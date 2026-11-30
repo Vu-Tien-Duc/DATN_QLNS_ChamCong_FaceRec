@@ -174,28 +174,6 @@ const recognizeFace = async ({
   });
 };
 
-// Xác minh khuôn mặt 1:1 theo mã cán bộ
-const verifyFace = async ({
-  imageBuffer,
-  employeeId,
-  threshold,
-  checkLiveness = true,
-  mimeType = 'image/jpeg',
-  fileName = 'verify.jpg',
-}) => {
-  const effectiveThreshold = getEffectiveThreshold(threshold);
-  const formData = new FormData();
-  formData.append('image', new Blob([imageBuffer], { type: mimeType }), fileName);
-  formData.append('employee_id', employeeId);
-
-  return callFaceService({
-    path: `/v1/face/verify?threshold=${effectiveThreshold}&check_liveness=${checkLiveness}`,
-    method: 'POST',
-    body: formData,
-    timeoutMs: 8000,
-  });
-};
-
 // Đồng bộ toàn bộ danh sách mẫu khuôn mặt vào chỉ mục FAISS RAM
 const syncFaissTemplates = async (templates) => {
   return callFaceService({
@@ -233,13 +211,14 @@ const removeFaissTemplate = async (userId) => {
   return result;
 };
 
-// Lấy thống kê bộ nhớ FAISS của Face Service
+// Lấy thống kê bộ nhớ FAISS của Face Service (bỏ bọc lớp data ngoài để trả trực tiếp total_vectors, total_users)
 const getFaissStats = async () => {
-  return callFaceService({
+  const raw = await callFaceService({
     path: '/v1/faiss/stats',
     method: 'GET',
     timeoutMs: 5000,
   });
+  return raw?.data || raw;
 };
 
 // Tự đồng bộ vector từ SQL Server lên FAISS RAM khi Face Service vừa khởi động lại hoặc lệch số lượng
@@ -328,7 +307,6 @@ module.exports = {
   detectFacePose,
   enrollMultiAngle,
   recognizeFace,
-  verifyFace,
   syncFaissTemplates,
   addFaissTemplate,
   removeFaissTemplate,

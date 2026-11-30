@@ -174,56 +174,11 @@ const withDistributedLock = async (lockKey, ttlSeconds, taskFn, options = {}) =>
   }
 };
 
-// Kiểm tra trạng thái hiện tại của một khóa phân tán
-const getLockStatus = async (lockKey) => {
-  const normalizedKey = `LOCK_${lockKey.toUpperCase().trim()}`;
-  const now = new Date();
-
-  if (isRedisReady()) {
-    const redisWorkerId = await redisGet(`DIST_LOCK:${lockKey.toUpperCase().trim()}`);
-    if (redisWorkerId) {
-      return { isLocked: true, lockedBy: redisWorkerId, storage: 'redis' };
-    }
-  }
-
-  if (!(await isSqlDbAvailable())) {
-    const mem = memoryLocks.get(normalizedKey);
-    if (!mem) return { isLocked: false, exists: false, storage: 'memory' };
-    const isExpired = mem.expiresAt && mem.expiresAt <= now;
-    return {
-      isLocked: mem.isLocked && !isExpired,
-      lockedBy: mem.lockedBy,
-      expiresAt: mem.expiresAt,
-      isExpired,
-      storage: 'memory',
-    };
-  }
-
-  const doc = await CauHinhHeThong.findOne({ where: { khoa_cau_hinh: normalizedKey } });
-  if (!doc || !doc.gia_tri) {
-    return { isLocked: false, exists: false, storage: 'sqlserver' };
-  }
-
-  const val = doc.gia_tri;
-  const expiresAt = val.expiresAt ? new Date(val.expiresAt) : null;
-  const isExpired = expiresAt && expiresAt <= now;
-
-  return {
-    isLocked: Boolean(val.isLocked) && !isExpired,
-    lockedBy: val.lockedBy || null,
-    acquiredAt: val.acquiredAt || null,
-    expiresAt,
-    isExpired,
-    storage: 'sqlserver',
-  };
-};
-
 module.exports = {
   DEFAULT_WORKER_ID,
   generateWorkerId,
   acquireLock,
   releaseLock,
   withDistributedLock,
-  getLockStatus,
   resetMemoryLocks,
 };

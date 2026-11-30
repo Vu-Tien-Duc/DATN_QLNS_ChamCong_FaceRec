@@ -179,11 +179,6 @@ export const leaveRequestApi = {
     return res.data?.data || res.data;
   },
 
-  getLeaveRequestById: async (id: string) => {
-    const res = await apiClient.get(`/don-nghi-phep/${id}`);
-    return res.data?.data || res.data;
-  },
-
   createLeaveRequest: async (payload: CreateLeavePayload) => {
     if (payload.file) {
       const formData = new FormData();

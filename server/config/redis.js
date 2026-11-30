@@ -309,11 +309,6 @@ const closeRedis = async () => {
   memoryStore.clear();
 };
 
-// Xóa sạch dữ liệu trong bộ nhớ tạm (dùng cho test)
-const clearAllMemoryStore = () => {
-  memoryStore.clear();
-};
-
 module.exports = {
   getRedisClient: () => redisClient,
   isRedisReady,
@@ -334,5 +329,4 @@ module.exports = {
   getCachedFaceVectors,
   invalidateFaceCache,
   closeRedis,
-  clearAllMemoryStore,
 };

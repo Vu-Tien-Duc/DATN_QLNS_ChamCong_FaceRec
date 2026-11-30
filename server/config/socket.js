@@ -311,7 +311,7 @@ const emitAttendanceUpdate = (attendanceData) => {
   }
 };
 
-// Phát cảnh báo gian lận tới phòng quản trị (admin-room)
+// Phát cảnh báo gian lận tới phòng quản trị (admin-room) và Trưởng khoa (dept:...)
 const emitFraudAlert = (alertData) => {
   if (!io) return false;
 
@@ -326,6 +326,13 @@ const emitFraudAlert = (alertData) => {
     };
 
     io.to('admin-room').emit('security:fraud-alert', payload);
+
+    // Phát tới phòng khoa để Trưởng khoa nhận cảnh báo
+    const deptId = alertData.departmentId || alertData.details?.don_vi_chinh_id;
+    if (deptId) {
+      io.to(`dept:${deptId.toString()}`).emit('security:fraud-alert', payload);
+    }
+
     return true;
   } catch (err) {
     return false;

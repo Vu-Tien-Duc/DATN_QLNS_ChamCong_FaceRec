@@ -2,7 +2,7 @@
  * socket.ts - Quản lý kết nối Realtime Socket.IO Client (CSDL v2.5)
  */
 import { io, Socket } from 'socket.io-client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { clearStoredAuthAndRedirect } from './apiClient';
 
@@ -68,14 +68,18 @@ export function disconnectSocket() {
 }
 
 export function useSocketEvent<T = any>(event: string, handler: (data: T) => void) {
+  const handlerRef = useRef(handler);
+  handlerRef.current = handler;
+
   useEffect(() => {
     const s = getSocket();
-    s.on(event, handler);
+    const stableListener = (data: T) => handlerRef.current(data);
+    s.on(event, stableListener);
 
     return () => {
-      s.off(event, handler);
+      s.off(event, stableListener);
     };
-  }, [event, handler]);
+  }, [event]);
 }
 
 export function useSocketStatus() {

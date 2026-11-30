@@ -18,6 +18,7 @@ export interface AttendanceReportSummary {
   absentCount: number;
   excusedAbsenceCount: number;
   thieuCheckOutCount?: number;
+  fraudCount?: number;
   approvedLeaveDays: number;
   weeklyTrend: WeeklyTrendItem[];
 }
@@ -38,6 +39,7 @@ export interface MonthlyUserReportItem {
   so_lan_vang_mat: number;
   so_lan_co_phep: number;
   so_lan_thieu_check_out?: number;
+  so_lan_gian_lan?: number;
   ty_le_chuyen_can: number;
 }
 
@@ -67,6 +69,7 @@ export interface ExportOverviewData {
   so_lan_vang_mat: number;
   so_lan_co_phep: number;
   so_lan_thieu_check_out?: number;
+  so_lan_gian_lan?: number;
   ty_le_chuyen_can: number;
   so_ngay_nghi_phep_da_duyet: number;
   thoi_diem_xuat: string;

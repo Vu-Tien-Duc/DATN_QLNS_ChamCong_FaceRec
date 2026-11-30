@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Clock,
   Calendar,
-  CheckCircle2,
-  XCircle,
   AlertCircle,
   RefreshCw,
   ScanFace,
@@ -11,201 +8,46 @@ import {
   MapPin,
   ChevronLeft,
   ChevronRight,
-  Download,
   Printer,
-  User,
   Eye,
-  ShieldAlert,
-  ArrowRight,
-  X,
-  Search,
-  RotateCcw,
-  Smartphone,
   Laptop,
   Check,
   CalendarDays,
-  FileCheck,
   CalendarRange,
-  Zap,
   FileSpreadsheet,
-  Send,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/useXacThucStore';
-import { Button } from '../../components/chung/NutBam';
-import { Portal } from '../../components/chung/CongDichChuyen';
-import { Badge } from '../../components/chung/NhanTrangThai';
 import { CompactStatsBar } from '../../components/chung/ThanhThongKeGon';
 import { AnhBaoMat } from '../../components/chung/AnhBaoMat';
 import { UserAvatar } from '../../components/chung/AnhDaiDienNguoiDung';
 import { SearchInput } from '../../components/chung/OTimKiem';
-import { getRoleLabel, hasRole } from '../../utils/phanQuyen';
-import {
-  formatLeaveReferenceText,
-  formatOverrideReasonText,
-  getAttendanceSourceLabel,
-  getPunchMethodLabel,
-} from '../../utils/dinhDangChamCong';
+import { getRoleLabel } from '../../utils/phanQuyen';
 import {
   attendanceApi,
   AttendanceHistoryItem,
-  AttendancePunchLogItem,
 } from '../../api/chamCong.api';
 import { FaceAttendanceScannerModal } from '../../components/sinhTracHoc/ModalQuetChamCong';
 import { leaveRequestApi } from '../../api/donNghiPhep.api';
-
-// =============================================================================
-// HELPER FUNCTIONS & FORMATTERS
-// =============================================================================
-
-function formatDateVN(dateStr?: string | Date): string {
-  if (!dateStr) return '--/--/----';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '--/--/----';
-  return d.toLocaleDateString('vi-VN', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
-function formatTimeVN(dateStr?: string | Date): string {
-  if (!dateStr) return '--:--';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '--:--';
-  return d.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-function formatShortTime(dateStr?: string | Date): string {
-  if (!dateStr) return '--:--';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '--:--';
-  return d.toLocaleTimeString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatMinutes(minutes?: number): string {
-  if (!minutes || minutes <= 0) return '0 phút';
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
-  if (h > 0) return `${h}h`;
-  return `${m}m`;
-}
-
-function formatWeekdayShort(dateStr?: string | Date): string {
-  if (!dateStr) return 'T-';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return 'T-';
-  const day = d.getDay();
-  if (day === 0) return 'CN';
-  return `T${day + 1}`;
-}
-
-function formatDayNumber(dateStr?: string | Date): string {
-  if (!dateStr) return '--';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '--';
-  return String(d.getDate()).padStart(2, '0');
-}
-
-function formatDateOnlyVN(dateStr?: string | Date): string {
-  if (!dateStr) return '--/--/----';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '--/--/----';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  return `${day}/${month}/${year}`;
-}
-
-function getWeekdayLongVN(dateStr?: string | Date): string {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '';
-  const day = d.getDay();
-  if (day === 0) return 'Chủ nhật';
-  return `Thứ ${day + 1}`;
-}
-
-function cleanShiftName(name?: string): string {
-  if (!name) return 'Ca làm việc';
-  return name.replace(/\s*\(\s*\d{1,2}h?\s*-\s*\d{1,2}h?\s*\)\s*$/i, '').trim();
-}
-
-// Map trạng thái CSDL v2.5
-const STATUS_CONFIG: Record<
-  string,
-  { label: string; badgeCls: string; dotColor: string; bgSoft: string; icon: any }
-> = {
-  on_time: {
-    label: 'Đúng Giờ',
-    badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
-    dotColor: 'bg-emerald-500',
-    bgSoft: 'bg-emerald-50 dark:bg-emerald-950/30',
-    icon: CheckCircle2,
-  },
-  late: {
-    label: 'Đi Muộn',
-    badgeCls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
-    dotColor: 'bg-amber-500',
-    bgSoft: 'bg-amber-50 dark:bg-amber-950/30',
-    icon: Clock,
-  },
-  early_leave: {
-    label: 'Về Sớm',
-    badgeCls: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800',
-    dotColor: 'bg-orange-500',
-    bgSoft: 'bg-orange-50 dark:bg-orange-950/30',
-    icon: AlertCircle,
-  },
-  thieu_check_out: {
-    label: 'Thiếu Check-out',
-    badgeCls: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800',
-    dotColor: 'bg-purple-500',
-    bgSoft: 'bg-purple-50 dark:bg-purple-950/30',
-    icon: AlertCircle,
-  },
-  excused_absence: {
-    label: 'Nghỉ Có Phép',
-    badgeCls: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
-    dotColor: 'bg-blue-500',
-    bgSoft: 'bg-blue-50 dark:bg-blue-950/30',
-    icon: FileCheck,
-  },
-  absent: {
-    label: 'Vắng Mặt',
-    badgeCls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
-    dotColor: 'bg-rose-500',
-    bgSoft: 'bg-rose-50 dark:bg-rose-950/30',
-    icon: XCircle,
-  },
-};
-
-const METHOD_CONFIG: Record<string, { label: string; icon: any; color: string; bg: string }> = {
-  face_ai: { label: 'FaceID AI', icon: ScanFace, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800' },
-  qr_code: { label: 'Mã QR TOTP', icon: QrCode, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800' },
-  gps_mobile: { label: 'GPS Mobile', icon: MapPin, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800' },
-  thu_cong_admin: { label: 'Quản trị sửa', icon: Laptop, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800' },
-  system_auto: { label: 'Tự động', icon: Zap, color: 'text-slate-500 dark:text-slate-400', bg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700' },
-};
-
-function resolveMediaUrl(url?: string): string {
-  if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  if (url.startsWith('data:image/')) return url;
-  if (url.startsWith('/api/tai-tep/tep/')) return url;
-  const clean = url.split('/').pop()?.replace(/^\/+/, '') || '';
-  return clean ? `/api/tai-tep/tep/${clean}` : '';
-}
+import {
+  STATUS_CONFIG,
+  METHOD_CONFIG,
+  formatDateVN,
+  formatTimeVN,
+  formatShortTime,
+  formatMinutes,
+  formatWeekdayShort,
+  formatDateOnlyVN,
+  getWeekdayLongVN,
+  cleanShiftName,
+  resolveMediaUrl,
+} from './components/chamCongCaNhan/chamCongCaNhan.helpers';
+import { ModalChiTietChamCong } from './components/chamCongCaNhan/ModalChiTietChamCong';
+import { ModalDiemDanhWebGps } from './components/chamCongCaNhan/ModalDiemDanhWebGps';
+import { ModalQuetQrTotp } from './components/chamCongCaNhan/ModalQuetQrTotp';
+import { ModalAnhMinhChung } from './components/chamCongCaNhan/ModalAnhMinhChung';
+import { ModalGiaiTrinhThieuCheckOut } from './components/chamCongCaNhan/ModalGiaiTrinhThieuCheckOut';
 
 // =============================================================================
 // MAIN COMPONENT: ATTENDANCE ME
@@ -555,6 +397,36 @@ export const AttendanceMe: React.FC = () => {
       toast.error(msg);
     } finally {
       setIsSubmittingManual(false);
+    }
+  };
+
+  const handleSubmitGiaiTrinh = async () => {
+    if (giaiTrinhLyDo.trim().length < 10) {
+      toast.error('Lý do phải có ít nhất 10 ký tự.');
+      return;
+    }
+    setIsSubmittingGiaiTrinh(true);
+    try {
+      await leaveRequestApi.createLeaveRequest({
+        loai_don: 'giai_trinh_thieu_check_out',
+        ly_do: giaiTrinhLyDo.trim(),
+        ngay_bat_dau: giaiTrinhModal.ngay,
+        ngay_ket_thuc: giaiTrinhModal.ngay,
+        nhat_ky_id: giaiTrinhModal.nhat_ky_id,
+      });
+      toast.success('Gửi đơn giải trình thành công! Chờ cấp trên phê duyệt.');
+      setExplanationStatusByLogId((prev) => ({
+        ...prev,
+        [String(giaiTrinhModal.nhat_ky_id).trim().toLowerCase()]: 'pending',
+      }));
+      setGiaiTrinhModal({ open: false, nhat_ky_id: '', ngay: '' });
+      setSelectedLog(null);
+      fetchMyAttendance();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Gửi đơn thất bại.';
+      toast.error(msg);
+    } finally {
+      setIsSubmittingGiaiTrinh(false);
     }
   };
 
@@ -1363,560 +1235,56 @@ export const AttendanceMe: React.FC = () => {
       {/* =====================================================================
           6. MODAL 1: CHI TIẾT BẢN GHI CHẤM CÔNG & NHẬT KÝ QUẸT THẺ (PUNCH LOGS)
       ===================================================================== */}
-      {selectedLog && (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-2xl w-full shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 border border-slate-200/90 dark:border-slate-800 max-h-[90vh] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
-            {/* Header Modal */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-inner">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Chi Tiết Chấm Công Ngày {formatDateVN(selectedLog.ngay_cong)}
-                  </h3>
-                  <p className="text-xs text-slate-500 font-mono">ID: {selectedLog.id}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedLog(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Scrollable Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
-            {/* Cảnh báo vi phạm gian lận hoặc lý do hiệu chỉnh thủ công */}
-            {(selectedLog.co_gian_lan || ((selectedLog.nguoi_ghi_de_id || selectedLog.ghi_de_thu_cong) && (selectedLog.ly_do_ghi_de || selectedLog.ly_do_gian_lan))) && (
-              <div
-                className={`p-4 rounded-2xl border flex items-start gap-3 ${
-                  selectedLog.co_gian_lan
-                    ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
-                }`}
-              >
-                <ShieldAlert className={`w-5 h-5 flex-shrink-0 mt-0.5 ${selectedLog.co_gian_lan ? 'text-rose-600' : 'text-amber-600'}`} />
-                <div>
-                  <p className="font-bold text-sm">
-                    {selectedLog.co_gian_lan ? 'Cảnh Báo Phát Hiện Gian Lận Điểm Danh' : 'Lý Do Hiệu Chỉnh / Ghi Đè Công'}
-                  </p>
-                  <p className={`text-xs mt-1 ${selectedLog.co_gian_lan ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}`}>
-                    {selectedLog.ly_do_gian_lan || selectedLog.ly_do_ghi_de || 'Phát hiện vị trí chấm công vượt quá bán kính Geofence khuôn viên trường.'}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {selectedLog.trang_thai === 'thieu_check_out' && (
-              <div className="flex gap-3 p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-200">
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-sm">Thiếu check-out</p>
-                  {(() => {
-                    const existingExpStatus = selectedLog.id
-                      ? explanationStatusByLogId[String(selectedLog.id).trim().toLowerCase()]
-                      : undefined;
-                    if (existingExpStatus) {
-                      const isApproved = existingExpStatus === 'approved';
-                      return (
-                        <>
-                          <p className="text-xs mt-1">
-                            {isApproved
-                              ? 'Đơn giải trình thiếu check-out cho buổi này đã được phê duyệt.'
-                              : 'Bạn đã gửi đơn giải trình thiếu check-out cho buổi này. Vui lòng chờ cấp trên xét duyệt.'}
-                          </p>
-                          <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-200 border border-purple-200 dark:border-purple-700">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {isApproved ? 'Đã duyệt giải trình' : 'Đã gửi đơn giải trình (Đang chờ duyệt)'}
-                          </span>
-                        </>
-                      );
-                    }
-                    return (
-                      <>
-                        <p className="text-xs mt-1">
-                          Bạn đã check-in nhưng chưa check-out khối ca này. Công chưa được tính, vui lòng gửi đơn giải trình để cấp trên duyệt.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!selectedLog.id) return;
-                            setGiaiTrinhLyDo('');
-                            setGiaiTrinhModal({
-                              open: true,
-                              nhat_ky_id: String(selectedLog.id),
-                              ngay: String(selectedLog.ngay_cong || ''),
-                            });
-                          }}
-                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition-colors"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          Gửi đơn giải trình
-                        </button>
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
-            )}
-
-            {/* Thông tin tóm tắt ca làm việc */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
-              <div>
-                <p className="text-xs text-slate-500">Ca Làm Việc</p>
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                  {cleanShiftName(selectedLog.ca?.ten_ca) || 'Ca chuẩn'}
-                </p>
-                {selectedLog.ca?.gio_bat_dau && (
-                  <p className="text-[11px] font-mono text-slate-500">
-                    {selectedLog.ca.gio_bat_dau}–{selectedLog.ca.gio_ket_thuc}
-                  </p>
-                )}
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Lịch / Giảng Đường</p>
-                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
-                  {(() => {
-                    const sch = selectedLog.lich_trinh;
-                    if (!sch || typeof sch !== 'object') return 'Phòng làm việc';
-                    const weekdayLabels = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
-                    const subj = sch.mon_hoc?.ten_mon || '';
-                    const room = sch.phong_hoc || 'Phòng làm việc';
-                    const wdIdx = sch.thu_trong_tuan;
-                    const wd = wdIdx !== undefined && wdIdx !== null ? weekdayLabels[Number(wdIdx)] || '' : '';
-                    const startP = sch.tiet_bat_dau;
-                    const pCount = sch.so_tiet;
-                    const periods = startP && pCount
-                      ? `Tiết ${startP}–${Number(startP) + Number(pCount) - 1}`
-                      : '';
-                    return [subj, room, wd, periods].filter(Boolean).join(' • ');
-                  })()}
-                </p>
-                {Array.isArray(selectedLog.ds_lich_trinh_id) && selectedLog.ds_lich_trinh_id.length > 1 && (
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Khối gồm {selectedLog.ds_lich_trinh_id.length} ca liên tục, điểm danh một lần
-                  </p>
-                )}
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Giờ Check-In</p>
-                <p className="text-sm font-bold font-mono text-emerald-600 mt-0.5">
-                  {formatTimeVN(selectedLog.thoi_gian_vao)}
-                </p>
-                {!selectedLog.thoi_gian_vao && (selectedLog.don_tu || selectedLog.don_tu_id || selectedLog.ghi_de_thu_cong) && (
-                  <p className="text-[10.5px] text-slate-400 mt-0.5">(Theo đơn / hiệu chỉnh)</p>
-                )}
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Giờ Check-Out</p>
-                <p className="text-sm font-bold font-mono text-cyan-600 mt-0.5">
-                  {formatTimeVN(selectedLog.thoi_gian_ra)}
-                </p>
-                {!selectedLog.thoi_gian_ra && (selectedLog.don_tu || selectedLog.don_tu_id || selectedLog.ghi_de_thu_cong) && (
-                  <p className="text-[10.5px] text-slate-400 mt-0.5">(Theo đơn / hiệu chỉnh)</p>
-                )}
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Giờ công / Số tiết / Kỳ công</p>
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 mt-1">
-                  {selectedLog.thoi_luong_lam_viec_phut != null
-                    ? formatMinutes(selectedLog.thoi_luong_lam_viec_phut)
-                    : '0m'}{' '}
-                  • {selectedLog.so_tiet_thuc_day ?? 0} tiết •{' '}
-                  <span className={selectedLog.da_chot ? 'text-emerald-600' : 'text-amber-600'}>
-                    {selectedLog.da_chot ? 'Đã khóa kỳ lương' : 'Chưa khóa kỳ công'}
-                  </span>
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Nguồn ghi nhận</p>
-                <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mt-1">
-                  {getAttendanceSourceLabel(selectedLog)}
-                </p>
-              </div>
-              {selectedLog.nguoi_ghi_de && (
-                <div>
-                  <p className="text-xs text-slate-500">
-                    {selectedLog.don_tu || selectedLog.don_tu_id ? 'Người duyệt đơn' : 'Người hiệu chỉnh'}
-                  </p>
-                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 mt-1">
-                    {selectedLog.nguoi_ghi_de.ho_ten || 'Quản trị viên'}
-                  </p>
-                </div>
-              )}
-              {(selectedLog.don_nghi_phep || selectedLog.don_tu || selectedLog.don_tu_id) && (
-                <div className="col-span-2">
-                  <p className="text-xs text-slate-500">Đơn từ liên kết</p>
-                  {(() => {
-                    const info = formatLeaveReferenceText(selectedLog);
-                    return (
-                      <div className="mt-1 space-y-0.5">
-                        <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                          {info.title}
-                          {info.dateRange ? ` • ${info.dateRange}` : ''}
-                        </p>
-                        {info.reason && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                            <span className="text-slate-400">Lý do: </span>
-                            {info.reason}
-                          </p>
-                        )}
-                        {info.approvalNote && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                            <span className="text-slate-400">Ghi chú duyệt: </span>
-                            {info.approvalNote}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-              <div>
-                <p className="text-xs text-slate-500">Ngày tạo bản ghi</p>
-                <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-1">
-                  {selectedLog.tao_luc ? new Date(selectedLog.tao_luc).toLocaleString('vi-VN') : '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Cập nhật gần nhất</p>
-                <p className="text-xs font-mono text-slate-700 dark:text-slate-300 mt-1">
-                  {selectedLog.cap_nhat_luc ? new Date(selectedLog.cap_nhat_luc).toLocaleString('vi-VN') : '—'}
-                </p>
-              </div>
-            </div>
-
-            {/* Bảng kê chi tiết các lượt quẹt thô PunchLog */}
-            <div>
-              {(() => {
-                const punchList = selectedLog.luot_quet || [];
-                return (
-                  <>
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-                      <Zap className="w-4 h-4 text-indigo-500" />
-                      Chi Tiết Lượt Điểm Danh Thực Tế ({punchList.length} lượt)
-                    </h4>
-
-                    {punchList.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {punchList.map((p, pIdx) => {
-                          const isCheckIn = p.loai_quet === 'check_in';
-                          const punchTimeVal = p.thoi_gian_quet;
-                          const methodStr = getPunchMethodLabel(p.phuong_thuc);
-                          const deviceStr = p.ma_thiet_bi || 'TERMINAL_DEFAULT';
-                          const angleStr = p.goc_mat_nhan_dien;
-                          const distM = p.khoang_cach_met;
-                          const gpsAcc = p.do_chinh_xac_gps;
-                          const latVal = p.vi_do;
-                          const lngVal = p.kinh_do;
-                          const isMock = p.vi_tri_gia_lap;
-                          const isValidLog = p.hop_le;
-                          const invalidMsg = p.ly_do_khong_hop_le;
-                          const aiConf = p.do_tin_cay_ai;
-                          const liveness = p.diem_mat_that;
-
-                          return (
-                            <div
-                              key={p.id || pIdx}
-                              className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-800 flex items-start justify-between gap-3 text-xs"
-                            >
-                              <div className="flex items-start gap-3 min-w-0">
-                                <span
-                                  className={`px-2 py-1 rounded-lg font-black uppercase text-[10px] tracking-wider shrink-0 ${
-                                    isCheckIn
-                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                      : 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300'
-                                  }`}
-                                >
-                                  {isCheckIn ? 'VÀO CA' : 'TAN CA'}
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                                    {formatTimeVN(punchTimeVal)}
-                                  </p>
-                                  <p className="text-[11px] text-slate-400 mt-0.5">
-                                    Phương thức: {methodStr} • Thiết bị: {deviceStr}
-                                    {angleStr ? ` • Góc mặt: ${angleStr}` : ''}
-                                  </p>
-                                  {(distM != null || gpsAcc != null || (latVal != null && lngVal != null)) && (
-                                    <p className="text-[11px] text-slate-400 mt-0.5 font-mono">
-                                      {distM != null ? `Khoảng cách GPS: ${Math.round(distM)}m` : ''}
-                                      {distM != null && gpsAcc != null ? ' • ' : ''}
-                                      {gpsAcc != null ? `Sai số GPS: ±${Math.round(gpsAcc)}m` : ''}
-                                      {(distM != null || gpsAcc != null) && latVal != null && lngVal != null ? ' • ' : ''}
-                                      {latVal != null && lngVal != null
-                                        ? `Tọa độ: ${Number(latVal).toFixed(5)}, ${Number(lngVal).toFixed(5)}`
-                                        : ''}
-                                    </p>
-                                  )}
-                                  {(isMock || isValidLog === false) && (
-                                    <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
-                                      {isMock ? 'Cảnh báo giả lập vị trí (Mock GPS)' : ''}
-                                      {isMock && invalidMsg ? ' • ' : ''}
-                                      {invalidMsg || (isValidLog === false ? 'Lượt quét không hợp lệ' : '')}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div className="text-right flex flex-col items-end gap-1 shrink-0">
-                                {aiConf !== undefined && aiConf !== null && (
-                                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                                    Độ tin cậy: {Math.round(aiConf * 100)}%
-                                  </span>
-                                )}
-                                {liveness !== undefined && liveness !== null && (
-                                  <span className="text-[11px] text-slate-500">
-                                    Liveness: {Math.round(liveness * 100)}%
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-                        {selectedLog.don_tu || selectedLog.don_tu_id || selectedLog.ghi_de_thu_cong
-                          ? `Không phát sinh lượt chấm công trực tiếp (${formatOverrideReasonText(selectedLog)}).`
-                          : 'Không có bản ghi lượt điểm danh nào đi kèm.'}
-                      </p>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-
-            {/* Ảnh chụp minh chứng */}
-            {selectedLog.anh_minh_chung && (
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-2">
-                  Ảnh Chụp Minh Chứng Điểm Danh
-                </h4>
-                <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 max-w-xs min-h-[8rem] bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                  <AnhBaoMat
-                    src={resolveMediaUrl(selectedLog.anh_minh_chung)}
-                    alt="Captured Evidence"
-                    className="w-full h-48 object-cover"
-                  />
-                  <button
-                    onClick={() => setPreviewImage(resolveMediaUrl(selectedLog.anh_minh_chung))}
-                    className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-xs font-semibold backdrop-blur-xs flex items-center gap-1"
-                  >
-                    <Eye className="w-3 h-3" /> Phóng to
-                  </button>
-                </div>
-              </div>
-            )}
-
-            </div>
-
-            <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex justify-end shrink-0">
-              <Button variant="secondary" onClick={() => setSelectedLog(null)}>
-                Đóng
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Portal>
-    )}
+      <ModalChiTietChamCong
+        selectedLog={selectedLog}
+        explanationStatusByLogId={explanationStatusByLogId}
+        onClose={() => setSelectedLog(null)}
+        onOpenGiaiTrinh={(log) => {
+          if (!log.id) return;
+          setGiaiTrinhLyDo('');
+          setGiaiTrinhModal({
+            open: true,
+            nhat_ky_id: String(log.id),
+            ngay: String(log.ngay_cong || ''),
+          });
+        }}
+        onPreviewImage={(url) => setPreviewImage(url)}
+      />
 
       {/* =====================================================================
           7. MODAL 2: ĐIỂM DANH THỦ CÔNG QUA WEB / GPS
       ===================================================================== */}
-      {isManualModalOpen && (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 border border-slate-200/90 dark:border-slate-800 space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Laptop className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Điểm Danh Cổng Web
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsManualModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Chọn hành động Check-in hay Check-out */}
-            <div>
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block mb-2">
-                Hành Động Điểm Danh
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setManualAction('check-in')}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                    manualAction === 'check-in'
-                      ? 'bg-blue-50 border-blue-500 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600'
-                  }`}
-                >
-                  Vào Ca (Check-In)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setManualAction('check-out')}
-                  className={`py-2.5 rounded-xl text-xs font-bold border transition-all ${
-                    manualAction === 'check-out'
-                      ? 'bg-cyan-50 border-cyan-500 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600'
-                  }`}
-                >
-                  Tan Ca (Check-Out)
-                </button>
-              </div>
-            </div>
-
-            {/* Tọa độ Geolocation */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-xs space-y-1.5">
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-indigo-500" />
-                  Vị trí GPS Hiện Tại:
-                </span>
-                {coords ? (
-                  <span className="text-emerald-600 dark:text-emerald-400 font-mono">
-                    {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
-                  </span>
-                ) : (
-                  <span className="text-amber-500 italic">Đang lấy tọa độ...</span>
-                )}
-              </div>
-              {campusDistance !== null && (
-                <p className="text-[11px] text-slate-400">
-                  Khoảng cách tới {campusName}: ~{campusDistance} mét
-                </p>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-400">
-              * Hệ thống sẽ tự động đối soát ca làm việc và lịch công tác phù hợp của bạn trong ngày hôm nay.
-            </p>
-
-            <div className="pt-2 flex justify-end gap-2.5">
-              <Button
-                variant="secondary"
-                onClick={() => setIsManualModalOpen(false)}
-                disabled={isSubmittingManual}
-              >
-                Hủy
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleManualPunch}
-                isLoading={isSubmittingManual}
-              >
-                Xác Nhận Điểm Danh
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Portal>
-    )}
+      <ModalDiemDanhWebGps
+        isOpen={isManualModalOpen}
+        manualAction={manualAction}
+        setManualAction={setManualAction}
+        coords={coords}
+        campusDistance={campusDistance}
+        campusName={campusName}
+        isSubmittingManual={isSubmittingManual}
+        onClose={() => setIsManualModalOpen(false)}
+        onConfirm={handleManualPunch}
+      />
 
       {/* =====================================================================
           8. MODAL 3: QUÉT MÃ QR TOTP ĐỘNG
       ===================================================================== */}
-      {isQrModalOpen && (
-        <Portal>
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl shadow-black/50 ring-1 ring-black/10 dark:ring-white/10 border border-slate-200/90 dark:border-slate-800 space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <QrCode className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Quét Mã QR Động
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsQrModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Nhập mã Token từ mã QR động hiển thị trên máy chiếu giảng đường hoặc màn hình thiết bị chấm công (hiệu lực 20 giây):
-            </p>
-
-            <div>
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                QR Token TOTP
-              </label>
-              <input
-                type="text"
-                value={qrInputToken}
-                onChange={(e) => setQrInputToken(e.target.value)}
-                placeholder="Dán mã QR token vào đây..."
-                className="form-input text-sm font-mono rounded-xl"
-              />
-            </div>
-
-            <div className="pt-2 flex justify-end gap-2.5">
-              <Button
-                variant="secondary"
-                onClick={() => setIsQrModalOpen(false)}
-                disabled={isSubmittingManual}
-              >
-                Hủy
-              </Button>
-              <Button
-                variant="primary"
-                onClick={handleScanQrSubmit}
-                isLoading={isSubmittingManual}
-              >
-                Xác Nhận Quét QR
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Portal>
-    )}
+      <ModalQuetQrTotp
+        isOpen={isQrModalOpen}
+        qrInputToken={qrInputToken}
+        setQrInputToken={setQrInputToken}
+        isSubmittingManual={isSubmittingManual}
+        onClose={() => setIsQrModalOpen(false)}
+        onSubmit={handleScanQrSubmit}
+      />
 
       {/* =====================================================================
           9. MODAL 4: PHÓNG TO ẢNH MINH CHỨNG (LIGHTBOX)
       ===================================================================== */}
-      {previewImage && (
-        <Portal>
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
-            onClick={() => setPreviewImage(null)}
-          >
-          <div
-            className="relative max-w-3xl max-h-[90vh] bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-700"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <AnhBaoMat
-              src={previewImage}
-              alt="Preview"
-              className="max-w-full max-h-[80vh] object-contain"
-            />
-            <button
-              onClick={() => setPreviewImage(null)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-slate-900/80 text-white hover:bg-slate-800 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-        </Portal>
-      )}
+      <ModalAnhMinhChung
+        previewImage={previewImage}
+        onClose={() => setPreviewImage(null)}
+      />
 
       {/* =====================================================================
           10. SCANNER MODAL: CAMERA QUÉT KHUÔN MẶT REALTIME
@@ -1933,93 +1301,19 @@ export const AttendanceMe: React.FC = () => {
           }}
         />
       )}
+
       {/* =====================================================================
           MODAL GIẢI TRÌNH THIẾU CHECK-OUT
       ===================================================================== */}
-      {giaiTrinhModal.open && (
-        <Portal>
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Gửi đơn giải trình thiếu check-out</h3>
-                <button
-                  type="button"
-                  onClick={() => setGiaiTrinhModal({ open: false, nhat_ky_id: '', ngay: '' })}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Ngày công: <strong className="text-slate-700 dark:text-slate-200">{giaiTrinhModal.ngay || '—'}</strong>
-              </p>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                  Lý do giải trình <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  value={giaiTrinhLyDo}
-                  onChange={(e) => setGiaiTrinhLyDo(e.target.value)}
-                  rows={4}
-                  placeholder="Mô tả lý do bạn không thể check-out (ví dụ: quên, hệ thống lỗi, ra muộn vì họp...)..."
-                  className="w-full text-sm border border-slate-300 dark:border-slate-600 rounded-xl p-3 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 resize-none focus:ring-2 focus:ring-purple-500 outline-none"
-                />
-                <p className="text-[11px] text-slate-400 mt-1">{giaiTrinhLyDo.length}/500 ký tự (tối thiểu 10)</p>
-              </div>
-              <div className="flex gap-2 justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() => setGiaiTrinhModal({ open: false, nhat_ky_id: '', ngay: '' })}
-                  className="px-4 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmittingGiaiTrinh || giaiTrinhLyDo.trim().length < 10}
-                  onClick={async () => {
-                    if (giaiTrinhLyDo.trim().length < 10) {
-                      toast.error('Lý do phải có ít nhất 10 ký tự.');
-                      return;
-                    }
-                    setIsSubmittingGiaiTrinh(true);
-                    try {
-                      await leaveRequestApi.createLeaveRequest({
-                        loai_don: 'giai_trinh_thieu_check_out',
-                        ly_do: giaiTrinhLyDo.trim(),
-                        ngay_bat_dau: giaiTrinhModal.ngay,
-                        ngay_ket_thuc: giaiTrinhModal.ngay,
-                        nhat_ky_id: giaiTrinhModal.nhat_ky_id,
-                      });
-                      toast.success('Gửi đơn giải trình thành công! Chờ cấp trên phê duyệt.');
-                      setExplanationStatusByLogId((prev) => ({
-                        ...prev,
-                        [String(giaiTrinhModal.nhat_ky_id).trim().toLowerCase()]: 'pending',
-                      }));
-                      setGiaiTrinhModal({ open: false, nhat_ky_id: '', ngay: '' });
-                      setSelectedLog(null);
-                      fetchMyAttendance();
-                    } catch (err: any) {
-                      const msg = err?.response?.data?.message || err?.message || 'Gửi đơn thất bại.';
-                      toast.error(msg);
-                    } finally {
-                      setIsSubmittingGiaiTrinh(false);
-                    }
-                  }}
-                  className="px-4 py-2 text-sm rounded-xl bg-purple-600 text-white font-semibold hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
-                >
-                  {isSubmittingGiaiTrinh ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  Gửi đơn
-                </button>
-              </div>
-            </div>
-          </div>
-        </Portal>
-      )}
+      <ModalGiaiTrinhThieuCheckOut
+        isOpen={giaiTrinhModal.open}
+        ngay={giaiTrinhModal.ngay}
+        giaiTrinhLyDo={giaiTrinhLyDo}
+        setGiaiTrinhLyDo={setGiaiTrinhLyDo}
+        isSubmittingGiaiTrinh={isSubmittingGiaiTrinh}
+        onClose={() => setGiaiTrinhModal({ open: false, nhat_ky_id: '', ngay: '' })}
+        onSubmit={handleSubmitGiaiTrinh}
+      />
 
     </div>
   );

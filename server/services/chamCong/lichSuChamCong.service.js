@@ -22,37 +22,6 @@ const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize
 const { ServiceError, buildAttendanceDateFilter } = require('../../utils/thoiGianChamCong.utils');
 const { normalizeRole, UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 
-// Thống kê tổng hợp chấm công của một nhân sự trong khoảng thời gian
-const getAttendanceSummaryByUser = async (userId, startDate, endDate) => {
-  const where = { nguoi_dung_id: userId };
-  if (startDate || endDate) {
-    Object.assign(where, buildAttendanceDateFilter(startDate, endDate));
-  }
-
-  const records = await NhatKyChamCong.findAll({
-    where,
-    include: [
-      { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc'] },
-      SCHEDULE_WITH_SUBJECT_INCLUDE,
-    ],
-    order: [
-      ['thoi_gian_vao', 'DESC'],
-      ['ngay_cong', 'DESC'],
-    ],
-  });
-
-  return {
-    totalRecords: records.length,
-    onTimeCount: records.filter((r) => r.trang_thai === 'on_time').length,
-    lateCount: records.filter((r) => r.trang_thai === 'late').length,
-    earlyLeaveCount: records.filter((r) => r.trang_thai === 'early_leave').length,
-    absentCount: records.filter((r) => r.trang_thai === 'absent').length,
-    excusedCount: records.filter((r) => r.trang_thai === 'excused_absence').length,
-    fraudCount: records.filter((r) => r.co_gian_lan === true).length,
-    records,
-  };
-};
-
 // Tra cứu lịch sử chấm công có lọc theo đơn vị, ngày, trạng thái và phân trang
 const getAttendanceHistory = async (params = {}) => {
   const {
@@ -184,43 +153,6 @@ const getAttendanceHistory = async (params = {}) => {
       page,
       limit,
       totalPages: Math.ceil(total / limit) || 1,
-    },
-  };
-};
-
-// Lấy danh sách lượt quét chấm công thô (LuotQuetChamCong) theo bộ lọc thời gian
-const getRawPunchLogs = async ({ nguoi_dung_id, from, to, page = 1, limit = 50 }) => {
-  const where = {};
-  if (nguoi_dung_id) where.nguoi_dung_id = nguoi_dung_id;
-  if (from || to) {
-    where.thoi_gian_quet = {};
-    if (from) where.thoi_gian_quet[Op.gte] = new Date(from);
-    if (to) where.thoi_gian_quet[Op.lte] = new Date(to);
-  }
-
-  const { page: pageNum, limit: limitNum, offset } = normalizePagination(page, limit, 200);
-
-  const { rows: punches, count: total } = await LuotQuetChamCong.findAndCountAll({
-    where,
-    include: [
-      {
-        model: NguoiDung,
-        as: 'nguoi_dung',
-        attributes: ['id', 'ho_ten', 'email', 'ma_can_bo'],
-      },
-    ],
-    order: [['thoi_gian_quet', 'DESC']],
-    offset,
-    limit: limitNum,
-  });
-
-  return {
-    punches,
-    pagination: {
-      total,
-      page: pageNum,
-      limit: limitNum,
-      totalPages: Math.ceil(total / limitNum) || 1,
     },
   };
 };
@@ -362,9 +294,7 @@ const getAttendanceById = async ({ id, currentUser }) => {
 };
 
 module.exports = {
-  getAttendanceSummaryByUser,
   getAttendanceHistory,
-  getRawPunchLogs,
   getAttendanceEvidence,
   getAttendanceById,
 };

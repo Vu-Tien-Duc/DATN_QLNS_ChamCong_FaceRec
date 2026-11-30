@@ -20,6 +20,7 @@ export interface AIRagSource {
   title: string;
   page?: number | null;
   chunkIndex?: number;
+  chunkCount?: number;
   score?: number;
 }
 
@@ -77,6 +78,7 @@ export interface AIChatMessage {
   mode?: string;
   provider?: string;
   model?: string;
+  response_mode?: 'live_ai' | 'offline_mock';
   timestamp: string;
   isError?: boolean;
   sources?: AIRagSource[];
@@ -89,6 +91,8 @@ export interface AIChatMessage {
   };
 }
 
+export type AIRagMode = 'auto' | 'manual' | 'none';
+
 export interface AIChatPayload {
   message: string;
   mode?: string;
@@ -96,16 +100,31 @@ export interface AIChatPayload {
   provider?: string;
   model?: string;
   documentIds?: string[];
+  ragMode?: AIRagMode;
   useRag?: boolean;
   file?: File | null;
 }
 
+export interface AIStreamStatusEvent {
+  stage: 'analyzing' | 'generating' | string;
+  message?: string;
+  mode?: string;
+  ragMode?: AIRagMode;
+  sourceCount?: number;
+}
+
+const SSE_FIRST_BYTE_TIMEOUT_MS = 25000;
+const SSE_STREAM_IDLE_TIMEOUT_MS = 45000;
+const SSE_STREAM_MAX_TIMEOUT_MS = 120000;
+
 export interface AIChatResponseData {
   reply: string;
   mode: string;
+  ragMode?: AIRagMode;
   modeMeta?: AIMode;
   provider: string;
   model: string;
+  response_mode?: 'live_ai' | 'offline_mock';
   tokens?: number;
   sources?: AIRagSource[];
   attachmentMeta?: AIAttachmentMeta | null;
@@ -120,6 +139,7 @@ const buildChatRequestPayload = (payload: AIChatPayload): FormData | Record<stri
     if (payload.history) formData.append('lich_su', JSON.stringify(payload.history));
     if (payload.provider) formData.append('nha_cung_cap', payload.provider);
     if (payload.model) formData.append('mo_hinh', payload.model);
+    if (payload.ragMode) formData.append('che_do_rag', payload.ragMode);
     if (payload.documentIds && payload.documentIds.length > 0) {
       formData.append('danh_sach_tai_lieu_id', JSON.stringify(payload.documentIds));
     }
@@ -136,6 +156,7 @@ const buildChatRequestPayload = (payload: AIChatPayload): FormData | Record<stri
     ...(payload.history ? { lich_su: payload.history } : {}),
     ...(payload.provider ? { nha_cung_cap: payload.provider } : {}),
     ...(payload.model ? { mo_hinh: payload.model } : {}),
+    ...(payload.ragMode ? { che_do_rag: payload.ragMode } : {}),
     ...(payload.documentIds && payload.documentIds.length > 0
       ? { danh_sach_tai_lieu_id: payload.documentIds }
       : {}),
@@ -164,6 +185,7 @@ export const aiApi = {
     payload: AIChatPayload,
     handlers: {
       onChunk: (delta: string) => void;
+      onStatus?: (status: AIStreamStatusEvent) => void;
       signal?: AbortSignal;
     }
   ): Promise<ApiResponse<AIChatResponseData>> => {
@@ -191,13 +213,26 @@ export const aiApi = {
     }
 
     const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => {
-      timeoutController.abort(new Error('Yêu cầu tới Trợ lý AI bị quá thời gian phản hồi.'));
-    }, 65000);
+    let firstByteTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      timeoutController.abort(new Error('Máy chủ AI không phản hồi (hết thời gian chờ kết nối ban đầu).'));
+    }, SSE_FIRST_BYTE_TIMEOUT_MS);
+    let streamIdleTimer: ReturnType<typeof setTimeout> | null = null;
+    const maxTotalTimer = setTimeout(() => {
+      timeoutController.abort(new Error('Yêu cầu tới Trợ lý AI vượt quá thời gian xử lý tối đa.'));
+    }, SSE_STREAM_MAX_TIMEOUT_MS);
+
+    const resetStreamIdleTimer = () => {
+      if (streamIdleTimer) clearTimeout(streamIdleTimer);
+      streamIdleTimer = setTimeout(() => {
+        timeoutController.abort(new Error('Luồng phản hồi từ Trợ lý AI tạm ngưng quá lâu.'));
+      }, SSE_STREAM_IDLE_TIMEOUT_MS);
+    };
+
     const onExternalAbort = () => timeoutController.abort(handlers.signal?.reason);
     if (handlers.signal) {
       if (handlers.signal.aborted) {
-        clearTimeout(timeoutId);
+        if (firstByteTimer) clearTimeout(firstByteTimer);
+        clearTimeout(maxTotalTimer);
         timeoutController.abort(handlers.signal.reason);
       } else {
         handlers.signal.addEventListener('abort', onExternalAbort, { once: true });
@@ -212,6 +247,10 @@ export const aiApi = {
         body: body instanceof FormData ? body : JSON.stringify(body),
         signal: timeoutController.signal,
       });
+      if (firstByteTimer) {
+        clearTimeout(firstByteTimer);
+        firstByteTimer = null;
+      }
 
       const contentType = response.headers.get('content-type') || '';
       if (response.status === 401 || response.status === 404) {
@@ -250,7 +289,9 @@ export const aiApi = {
           return;
         }
 
-        if (eventName === 'chunk' && typeof parsed?.delta === 'string') {
+        if (eventName === 'status' && parsed && typeof parsed === 'object') {
+          handlers.onStatus?.(parsed as AIStreamStatusEvent);
+        } else if (eventName === 'chunk' && typeof parsed?.delta === 'string') {
           handlers.onChunk(parsed.delta);
         } else if (eventName === 'done') {
           finalResponse = parsed as ApiResponse<AIChatResponseData>;
@@ -259,9 +300,11 @@ export const aiApi = {
         }
       };
 
+      resetStreamIdleTimer();
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        resetStreamIdleTimer();
         buffer += decoder.decode(value, { stream: true });
         const blocks = buffer.split(/\r?\n\r?\n/);
         buffer = blocks.pop() || '';
@@ -284,20 +327,13 @@ export const aiApi = {
       }
       return finalResponse;
     } finally {
-      clearTimeout(timeoutId);
+      if (firstByteTimer) clearTimeout(firstByteTimer);
+      if (streamIdleTimer) clearTimeout(streamIdleTimer);
+      clearTimeout(maxTotalTimer);
       if (handlers.signal) {
         handlers.signal.removeEventListener('abort', onExternalAbort);
       }
     }
-  },
-
-  getModes: async (): Promise<
-    ApiResponse<{ modes: AIMode[]; quickPrompts: Record<string, string[]>; defaultMode: string }>
-  > => {
-    const response = await apiClient.get<
-      ApiResponse<{ modes: AIMode[]; quickPrompts: Record<string, string[]>; defaultMode: string }>
-    >('/tro-ly-ai/che-do');
-    return response.data;
   },
 
   getProviders: async (): Promise<
@@ -337,6 +373,39 @@ export const aiApi = {
   getDocumentDetail: async (id: string): Promise<ApiResponse<AIDocumentDetail>> => {
     const response = await apiClient.get<ApiResponse<AIDocumentDetail>>(`/tro-ly-ai/tai-lieu/${id}`);
     return response.data;
+  },
+
+  fetchDocumentBlob: async (
+    id: string,
+    inline = false
+  ): Promise<{ blob: Blob; contentType: string }> => {
+    try {
+      const response = await apiClient.get<Blob>(`/tro-ly-ai/tai-lieu/${id}/tep`, {
+        params: inline ? { xem: 1 } : undefined,
+        responseType: 'blob',
+        timeout: 60000,
+      });
+      return {
+        blob: response.data,
+        contentType: String(response.headers?.['content-type'] || response.data.type || 'application/octet-stream'),
+      };
+    } catch (err: any) {
+      const errBlob = err?.response?.data;
+      if (errBlob instanceof Blob) {
+        try {
+          const text = await errBlob.text();
+          const parsed = JSON.parse(text);
+          if (parsed?.message) {
+            throw new Error(parsed.message);
+          }
+        } catch (parseErr: any) {
+          if (parseErr instanceof Error && parseErr.message && !parseErr.message.startsWith('Unexpected token')) {
+            throw parseErr;
+          }
+        }
+      }
+      throw err;
+    }
   },
 
   deleteDocument: async (

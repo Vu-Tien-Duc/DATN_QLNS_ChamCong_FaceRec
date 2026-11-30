@@ -38,15 +38,7 @@ export const shiftApi = {
   },
 
   /**
-   * 2. Lấy chi tiết thông tin một ca làm việc theo ID
-   */
-  async getShiftById(id: string): Promise<ShiftItem> {
-    const res = await apiClient.get<any>(`/ca-lam-viec/${id}`);
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * 3. Thêm mới ca làm việc (Chỉ Admin & BGH)
+   * 2. Thêm mới ca làm việc (Chỉ Admin & BGH)
    */
   async createShift(payload: CreateShiftPayload): Promise<ShiftItem> {
     const res = await apiClient.post<any>('/ca-lam-viec', payload);

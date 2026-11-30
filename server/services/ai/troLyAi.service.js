@@ -5,13 +5,14 @@ const {
   getGeminiChatModelChain,
   sanitizeModelName,
 } = require('./nhaCungCapAi.service');
-const { buildAIContext, detectAutoAiMode, SUPPORTED_MODES } = require('./nguCanhAi.service');
-const { extractTextFromBuffer } = require('./docTaiLieuAi.service');
+const { buildAIContext, detectAutoAiMode, classifyRagIntent, SUPPORTED_MODES } = require('./nguCanhAi.service');
+const { extractTextFromBuffer, inspectImageBufferSafety } = require('./docTaiLieuAi.service');
 const {
   ingestDocument,
   searchRelevantChunks,
   listDocuments,
   getDocumentById,
+  getDocumentFile,
   deleteDocument,
   canManageSchoolDocuments,
 } = require('./khoTriThucRag.service');
@@ -101,12 +102,13 @@ const parseJsonArray = (input) => {
   return [];
 };
 
+const MAX_CHAT_HISTORY_TURNS = 10;
+
 const sanitizeChatHistory = (rawHistory) => {
-  const MAX_TURNS = 10;
   const MAX_ITEM_CHARS = 2000;
   const MAX_TOTAL_CHARS = 12000;
 
-  const recent = parseJsonArray(rawHistory).slice(-MAX_TURNS);
+  const recent = parseJsonArray(rawHistory).slice(-MAX_CHAT_HISTORY_TURNS);
   const normalized = [];
   for (const item of recent) {
     if (!item || typeof item !== 'object') continue;
@@ -145,6 +147,7 @@ const prepareChatAttachment = async (uploadedFile, initialMessage) => {
   const mime = String(uploadedFile.mimetype || '').toLowerCase();
 
   if (IMAGE_MIME_TYPES.has(mime)) {
+    const dims = inspectImageBufferSafety(uploadedFile.buffer, mime);
     return {
       effectiveMessage:
         initialMessage ||
@@ -157,6 +160,8 @@ const prepareChatAttachment = async (uploadedFile, initialMessage) => {
         fileName: safeFileName,
         mimeType: mime,
         size: uploadedFile.size || uploadedFile.buffer.length,
+        width: dims.width,
+        height: dims.height,
       },
     };
   }
@@ -198,7 +203,7 @@ const prepareChatAttachment = async (uploadedFile, initialMessage) => {
 };
 
 // Chuẩn hóa và chuẩn bị ngữ cảnh/RAG dùng chung cho cả chat đồng bộ và SSE streaming
-const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
+const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus = null }) => {
   await syncAiRuntimeConfig();
   const {
     tin_nhan: message,
@@ -207,7 +212,8 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
     nha_cung_cap: provider = null,
     mo_hinh: model = null,
     danh_sach_tai_lieu_id: documentIds = [],
-    dung_rag: useRag = false,
+    dung_rag: useRag = undefined,
+    che_do_rag: rawRagMode = undefined,
   } = body;
 
   const rawMessage = typeof message === 'string' ? message.trim() : '';
@@ -234,37 +240,55 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
 
   const userId = user?.id;
   const parsedDocIds = parseJsonArray(documentIds);
+  const normalizedRagMode = ['auto', 'manual', 'none'].includes(String(rawRagMode || '').trim().toLowerCase())
+    ? String(rawRagMode).trim().toLowerCase()
+    : parsedDocIds.length > 0
+      ? 'manual'
+      : useRag === false || useRag === 'false'
+        ? mode === 'auto'
+          ? 'auto'
+          : 'none'
+        : 'auto';
+
   const { effectiveMessage, attachments, hasImageAttachment, inlineDocument, attachmentMeta } =
     await prepareChatAttachment(file, rawMessage);
+  const sanitizedHistory = sanitizeChatHistory(history);
 
-  const isAutoMode = !mode || mode === 'auto';
-  const preDetectedMode = isAutoMode
-    ? detectAutoAiMode({
-        prompt: effectiveMessage,
-        hasImageAttachment,
-        inlineDocument,
-        hasSelectedDocs: parsedDocIds.length > 0,
-        hasRagChunks: true,
-      })
-    : mode;
+  if (typeof onStatus === 'function') {
+    onStatus({
+      stage: 'analyzing',
+      message: 'Đang tra cứu ngữ cảnh & kho tài liệu RAG...',
+    });
+  }
 
-  const normMsgAscii = String(effectiveMessage || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-  const asksRegulationOrDoc = /\b(quy che|noi quy|quy dinh|tai lieu|thong tu|nghi dinh|van ban)\b/.test(normMsgAscii);
+  const ragIntent = classifyRagIntent(effectiveMessage, sanitizedHistory);
+  const effectiveRagQuery = ragIntent.effectiveRagQuery || effectiveMessage;
 
-  const shouldQueryRag =
-    parsedDocIds.length > 0 ||
-    useRag === true ||
-    useRag === 'true' ||
-    (preDetectedMode === 'rag_doc' && !file) ||
-    (preDetectedMode === 'hr_work' && asksRegulationOrDoc);
-
-  const ragChunks = shouldQueryRag
-    ? await searchRelevantChunks({ query: effectiveMessage, userId, documentIds: parsedDocIds, topK: 4 })
-    : [];
+  let ragChunks = [];
+  let ragMissingEvidence = false;
+  if (!file && normalizedRagMode === 'manual' && parsedDocIds.length > 0) {
+    ragChunks = await searchRelevantChunks({
+      query: effectiveRagQuery,
+      userId,
+      documentIds: parsedDocIds,
+      topK: 4,
+      allowUnmatchedSummary: ragIntent.asksExplicitDocReference,
+    });
+    if (ragIntent.asksInternalRegulation && ragChunks.length === 0) {
+      ragMissingEvidence = true;
+    }
+  } else if (!file && normalizedRagMode === 'auto' && ragIntent.shouldQueryRag) {
+    ragChunks = await searchRelevantChunks({
+      query: effectiveRagQuery,
+      userId,
+      documentIds: [],
+      topK: 4,
+      allowUnmatchedSummary: false,
+    });
+    if (ragIntent.asksInternalRegulation && ragChunks.length === 0) {
+      ragMissingEvidence = true;
+    }
+  }
 
   const {
     mode: selectedMode,
@@ -277,21 +301,25 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
     actorUser: user,
     mode,
     prompt: effectiveMessage,
+    history: sanitizedHistory,
     ragChunks,
     inlineDocument,
     hasImageAttachment,
-    hasSelectedDocs: parsedDocIds.length > 0,
+    hasSelectedDocs: normalizedRagMode === 'manual' && ragChunks.length > 0,
+    ragMissingEvidence,
   });
 
   return {
     selectedMode,
+    ragMode: normalizedRagMode,
+    ragMissingEvidence,
     modeMeta,
     systemInstruction,
     enrichedPrompt,
     mockContext,
     ragChunks,
     attachmentMeta,
-    sanitizedHistory: sanitizeChatHistory(history),
+    sanitizedHistory,
     attachments,
     hasImageAttachment,
     inlineDocument,
@@ -300,21 +328,46 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user }) => {
   };
 };
 
+const deduplicateRagSources = (ragChunks = []) => {
+  const byDoc = new Map();
+  for (const c of ragChunks) {
+    const key = String(c.documentId || c.title || '');
+    if (!key) continue;
+    const existing = byDoc.get(key);
+    const chunkScore = Number(c.score || 0);
+    if (!existing) {
+      byDoc.set(key, {
+        documentId: c.documentId,
+        title: c.title,
+        page: c.so_trang_uoc_luong ?? null,
+        chunkIndex: c.thu_tu,
+        chunkCount: 1,
+        score: chunkScore,
+      });
+    } else {
+      existing.chunkCount += 1;
+      if (chunkScore > existing.score) {
+        existing.score = chunkScore;
+      }
+      if (!existing.page && c.so_trang_uoc_luong) {
+        existing.page = c.so_trang_uoc_luong;
+      }
+    }
+  }
+  return Array.from(byDoc.values());
+};
+
 const formatAiChatResponse = ({ prep, aiResponse, user }) => {
   const responseData = {
     reply: aiResponse.text,
     mode: prep.selectedMode,
+    ragMode: prep.ragMode,
+    response_mode: aiResponse.provider === 'offline_mock' ? 'offline_mock' : 'live_ai',
     modeMeta: prep.modeMeta,
     provider: aiResponse.provider,
     model: aiResponse.model,
     tokens: aiResponse.tokens,
-    sources: prep.ragChunks.map((c) => ({
-      documentId: c.documentId,
-      title: c.title,
-      page: c.so_trang_uoc_luong ?? null,
-      chunkIndex: c.thu_tu,
-      score: c.score,
-    })),
+    sources: deduplicateRagSources(prep.ragChunks),
     attachmentMeta: prep.attachmentMeta,
   };
   if (isAiAdminUser(user)) {
@@ -338,13 +391,14 @@ const processAiChat = async ({ body = {}, file = null, user }) => {
     ragChunks: prep.ragChunks,
     inlineDocument: prep.inlineDocument,
     hasImageAttachment: prep.hasImageAttachment,
+    ragMissingEvidence: prep.ragMissingEvidence,
   });
   return formatAiChatResponse({ prep, aiResponse, user });
 };
 
 // Xử lý lượt trò chuyện AI dạng SSE streaming (trả từng cụm từ ngay khi Gemini sinh ra)
-const processAiChatStream = async ({ body = {}, file = null, user, signal = null, onReady = null, onChunk = null }) => {
-  const prep = await prepareAiChatExecution({ body, file, user });
+const processAiChatStream = async ({ body = {}, file = null, user, signal = null, onStatus = null, onReady = null, onChunk = null }) => {
+  const prep = await prepareAiChatExecution({ body, file, user, onStatus });
   if (typeof onReady === 'function') {
     onReady(prep);
   }
@@ -360,6 +414,7 @@ const processAiChatStream = async ({ body = {}, file = null, user, signal = null
     ragChunks: prep.ragChunks,
     inlineDocument: prep.inlineDocument,
     hasImageAttachment: prep.hasImageAttachment,
+    ragMissingEvidence: prep.ragMissingEvidence,
     signal,
     onChunk,
   });
@@ -414,7 +469,7 @@ const getRagDocumentList = async (user) => ({
   canUploadSchoolWide: canManageSchoolDocuments(user),
 });
 
-const uploadRagDocument = async ({ file, title, scope = 'ca_nhan', user, ipAddress }) => {
+const uploadRagDocument = async ({ file, title, scope = 'toan_truong', user, ipAddress }) => {
   await syncAiRuntimeConfig();
   if (!file) {
     throw new ServiceError('Vui lòng chọn tệp tài liệu (PDF, DOCX, DOC, TXT, MD) cần tải lên.', 400);
@@ -465,7 +520,9 @@ const removeRagDocument = async ({ id, user, ipAddress }) => {
 };
 
 module.exports = {
+  MAX_CHAT_HISTORY_TURNS,
   isAiAdminUser,
+  prepareAiChatExecution,
   processAiChat,
   processAiChatStream,
   getAvailableModes,
@@ -473,5 +530,6 @@ module.exports = {
   getRagDocumentList,
   uploadRagDocument,
   getRagDocumentDetail: getDocumentById,
+  getRagDocumentFile: getDocumentFile,
   removeRagDocument,
 };

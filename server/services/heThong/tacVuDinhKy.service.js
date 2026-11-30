@@ -965,13 +965,18 @@ const initCronJobs = () => {
 
           console.log('[Cron Service] Tự động kích hoạt lượt quét kiểm tra ca quá hạn ngay sau khi khởi động máy chủ...');
           await scanAndMarkExpiredShiftsAbsent();
+
+          const { retryPendingRagDeletions } = require('../ai/khoTriThucRag.service');
+          await retryPendingRagDeletions().catch((ragErr) =>
+            console.warn('[Cron Service] Lỗi dọn tài liệu RAG pending_delete lúc khởi động:', ragErr.message)
+          );
         },
         { logPrefix: '[Cron Startup Lock]' }
       );
     } catch (e) {
       console.error('[Cron Service] Lỗi quét khởi động máy chủ:', e.message);
     }
-  }, 8000);
+  }, 25000);
 
   scheduledCronTasks.push(
     cron.schedule(
@@ -982,6 +987,10 @@ const initCronJobs = () => {
           240,
           async () => {
             await scanAndMarkExpiredShiftsAbsent();
+            const { retryPendingRagDeletions } = require('../ai/khoTriThucRag.service');
+            await retryPendingRagDeletions().catch((ragErr) =>
+              console.warn('[Cron Job 5m] Lỗi dọn tài liệu RAG pending_delete/delete_failed:', ragErr.message)
+            );
           },
           { logPrefix: '[Cron Job 5m Lock]' }
         );

@@ -15,6 +15,7 @@ import {
   Copy,
   Maximize2,
   Minimize2,
+  Download,
   Image as ImageIcon,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -201,11 +202,11 @@ const MarkdownContent: React.FC<{ content: string }> = ({ content }) => {
     return parts.map((part, pIdx) => {
       if (part.type === 'code') {
         return (
-          <div key={pIdx} className="my-2 rounded-lg overflow-hidden border border-slate-700 bg-slate-900 text-slate-100 text-xs">
+          <div key={pIdx} className="my-2 max-w-full rounded-lg overflow-hidden border border-slate-700 bg-slate-900 text-slate-100 text-xs">
             <div className="bg-slate-800 px-3 py-1 font-mono text-[10px] text-slate-400 uppercase tracking-wider flex justify-between">
               <span>{part.lang}</span>
             </div>
-            <pre className="p-3 overflow-x-auto font-mono whitespace-pre-wrap leading-relaxed">
+            <pre className="p-2.5 sm:p-3 max-w-full overflow-x-auto font-mono whitespace-pre-wrap break-words leading-relaxed">
               <code>{part.value}</code>
             </pre>
           </div>
@@ -216,7 +217,7 @@ const MarkdownContent: React.FC<{ content: string }> = ({ content }) => {
         return (
           <div
             key={pIdx}
-            className="my-2 px-3 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center font-serif font-medium text-sm text-slate-900 dark:text-slate-100 overflow-x-auto"
+            className="my-2 max-w-full px-3 py-2 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center font-serif font-medium text-sm text-slate-900 dark:text-slate-100 overflow-x-auto"
           >
             {formatReadableLatex(part.value)}
           </div>
@@ -244,7 +245,7 @@ const MarkdownContent: React.FC<{ content: string }> = ({ content }) => {
           if (tableRows.length > 0) {
             const [headRow, ...bodyRows] = tableRows;
             elements.push(
-              <div key={`tbl-${i}`} className="my-2 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+              <div key={`tbl-${i}`} className="my-2 max-w-full overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="bg-slate-100/90 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200">
                     <tr>
@@ -309,7 +310,7 @@ const MarkdownContent: React.FC<{ content: string }> = ({ content }) => {
         i += 1;
       }
 
-      return <div key={pIdx} className="space-y-1.5">{elements}</div>;
+      return <div key={pIdx} className="space-y-1.5 min-w-0 max-w-full [overflow-wrap:anywhere] break-words">{elements}</div>;
     });
   };
 
@@ -325,7 +326,7 @@ const MarkdownContent: React.FC<{ content: string }> = ({ content }) => {
         return <em key={idx} className="italic">{formatInline(token.slice(1, -1))}</em>;
       }
       if (token.startsWith('`') && token.endsWith('`')) {
-        return <code key={idx} className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-indigo-600 dark:text-indigo-400 font-mono text-xs">{token.slice(1, -1)}</code>;
+        return <code key={idx} className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-indigo-600 dark:text-indigo-400 font-mono text-xs [overflow-wrap:anywhere] break-all sm:break-normal">{token.slice(1, -1)}</code>;
       }
       if ((token.startsWith('$') && token.endsWith('$')) || (token.startsWith('\\(') && token.endsWith('\\)'))) {
         const inner = token.startsWith('\\(') ? token.slice(2, -2) : token.slice(1, -1);
@@ -354,20 +355,20 @@ export const AiChatBox: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showPrompts, setShowPrompts] = useState(() => loadStoredMessages(user?.id).length === 0);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const [streamStatusText, setStreamStatusText] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   // Đính kèm tệp trực tiếp trong tin nhắn (Ảnh OCR / PDF / Word)
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
 
-  // Kho tài liệu RAG
+  // Kho tài liệu RAG (AI tự động tra cứu khi câu hỏi liên quan)
   const [ragDocuments, setRagDocuments] = useState<AIDocumentItem[]>([]);
-  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [canUploadSchoolWide, setCanUploadSchoolWide] = useState(false);
   const [showRagPanel, setShowRagPanel] = useState(false);
   const [isLoadingDocs, setIsLoadingDocs] = useState(false);
   const [isUploadingRag, setIsUploadingRag] = useState(false);
-  const [ragUploadScope, setRagUploadScope] = useState<'ca_nhan' | 'toan_truong'>('ca_nhan');
+  const [ragUploadScope, setRagUploadScope] = useState<'ca_nhan' | 'toan_truong'>('toan_truong');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -421,7 +422,6 @@ export const AiChatBox: React.FC = () => {
       revokeAllSessionBlobUrls();
       const restored = loadStoredMessages(user?.id);
       setMessages(restored);
-      setSelectedDocIds([]);
       setRagDocuments([]);
       setPendingFile(null);
       setPendingPreviewUrl(null);
@@ -525,6 +525,10 @@ export const AiChatBox: React.FC = () => {
   };
 
   const handleUploadRagDocument = async (file: File) => {
+    if (!canUploadSchoolWide) {
+      toast.error('Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho RAG.');
+      return;
+    }
     if (file.size > 10 * 1024 * 1024) {
       toast.error('Tài liệu RAG tối đa 10MB.');
       return;
@@ -532,7 +536,7 @@ export const AiChatBox: React.FC = () => {
     setIsUploadingRag(true);
     try {
       const res = await aiApi.uploadDocument(file, {
-        scope: canUploadSchoolWide ? ragUploadScope : 'ca_nhan',
+        scope: ragUploadScope,
       });
       if (res.success && res.data) {
         const isDuplicate = Boolean((res as any).isDuplicate);
@@ -542,7 +546,6 @@ export const AiChatBox: React.FC = () => {
             : `Đã nạp "${res.data.tieu_de}" (${res.data.tong_so_doan || 0} đoạn) vào Kho RAG!`
         );
         setRagDocuments((prev) => [res.data, ...prev.filter((d) => d.id !== res.data.id)]);
-        setSelectedDocIds((prev) => Array.from(new Set([...prev, res.data.id])));
         setShowRagPanel(true);
       } else {
         throw new Error(res.message || 'Nạp tài liệu thất bại.');
@@ -563,17 +566,32 @@ export const AiChatBox: React.FC = () => {
       if (res.success) {
         toast.success('Đã xóa tài liệu khỏi kho RAG.');
         setRagDocuments((prev) => prev.filter((d) => d.id !== docId));
-        setSelectedDocIds((prev) => prev.filter((id) => id !== docId));
       }
     } catch (err: any) {
       toast.error(err.response?.data?.message || err.message || 'Không thể xóa tài liệu.');
     }
   };
 
-  const toggleDocSelection = (docId: string) => {
-    setSelectedDocIds((prev) =>
-      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
-    );
+  const handleOpenOrDownloadRagDoc = async (doc: AIDocumentItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const isPdf = String(doc.loai_tep || '').toLowerCase() === 'pdf';
+    try {
+      const { blob } = await aiApi.fetchDocumentBlob(doc.id, isPdf);
+      const url = URL.createObjectURL(blob);
+      if (isPdf) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = doc.ten_tep_goc || `${doc.tieu_de || 'tai-lieu'}.${doc.loai_tep || 'bin'}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Không thể mở tệp tài liệu.');
+    }
   };
 
   // Gửi tin nhắn (văn bản hoặc kèm ảnh / PDF / Word)
@@ -614,9 +632,10 @@ export const AiChatBox: React.FC = () => {
     setIsLoading(true);
     setShowPrompts(false);
 
+    const MAX_CHAT_HISTORY_MESSAGES = 10;
     const historyPayload = messages
       .filter((m) => m.id !== 'welcome')
-      .slice(-6)
+      .slice(-MAX_CHAT_HISTORY_MESSAGES)
       .map((m) => ({
         role: m.role,
         content: m.content,
@@ -624,6 +643,7 @@ export const AiChatBox: React.FC = () => {
 
     const aiMsgId = `ai-${Date.now()}`;
     let hasCreatedStreamBubble = false;
+    setStreamStatusText('Đang kết nối tới Trợ lý AI...');
     chatAbortControllerRef.current?.abort();
     const requestController = new AbortController();
     chatAbortControllerRef.current = requestController;
@@ -634,16 +654,22 @@ export const AiChatBox: React.FC = () => {
           message: content,
           mode: 'auto',
           provider: 'auto',
+          ragMode: 'auto',
           history: historyPayload,
-          documentIds: selectedDocIds,
           file: fileToSend,
         },
         {
           signal: requestController.signal,
+          onStatus: (status) => {
+            if (status?.message) {
+              setStreamStatusText(status.message);
+            }
+          },
           onChunk: (delta) => {
             if (!delta) return;
             if (!hasCreatedStreamBubble) {
               hasCreatedStreamBubble = true;
+              setStreamStatusText(null);
               setStreamingMessageId(aiMsgId);
               setMessages((prev) => [
                 ...prev,
@@ -672,6 +698,7 @@ export const AiChatBox: React.FC = () => {
           mode: res.data.mode,
           provider: res.data.provider,
           model: res.data.model,
+          response_mode: res.data.response_mode,
           sources: res.data.sources,
           fallbackErrors: res.data.fallbackErrors,
           timestamp: finalTimestamp,
@@ -710,6 +737,7 @@ export const AiChatBox: React.FC = () => {
         chatAbortControllerRef.current = null;
       }
       setStreamingMessageId(null);
+      setStreamStatusText(null);
       setIsLoading(false);
       setTimeout(() => textareaRef.current?.focus(), 100);
     }
@@ -751,7 +779,7 @@ export const AiChatBox: React.FC = () => {
     <>
       {/* 1. Floating Action Mascot Button (Góc dưới bên phải) */}
       {!isOpen && (
-        <div className="fixed bottom-4 sm:bottom-6 right-4 sm:right-6 z-50 flex flex-col items-end">
+        <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
           <div
             onClick={() => setIsOpen(true)}
             className="group relative cursor-pointer flex flex-col items-center transition-transform hover:scale-105 active:scale-95"
@@ -766,7 +794,7 @@ export const AiChatBox: React.FC = () => {
             aria-label="Mở Trợ lý AI NTU Pug Mascot"
           >
             {/* Mascot Character with shadow & pulse indicator */}
-            <div className="relative filter drop-shadow-2xl">
+            <div className="relative filter drop-shadow-2xl scale-[0.82] sm:scale-100 origin-bottom-right">
               <Mascot
                 directions="/mascots/pug-directions.webp"
                 reactions="/mascots/pug-reactions.webp"
@@ -779,8 +807,8 @@ export const AiChatBox: React.FC = () => {
               </span>
             </div>
 
-            {/* Tooltip khi chưa mở */}
-            <div className="absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap flex items-center gap-1.5">
+            {/* Tooltip khi chưa mở (ẩn trên màn hình chạm mobile) */}
+            <div className="hidden sm:flex absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
               <span>Trợ lý AI NTU • Nhấn để trò chuyện!</span>
             </div>
@@ -788,29 +816,29 @@ export const AiChatBox: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Cửa Sổ Chat Floating Window */}
+      {/* 2. Cửa Sổ Chat Floating Window (Tối ưu hiển thị gọn vừa màn hình Mobile App & Desktop) */}
       {isOpen && (
         <div
-          className={`fixed bottom-4 sm:bottom-6 right-4 sm:right-6 z-50 flex flex-col bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
+          className={`fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-6 sm:right-6 z-50 flex flex-col bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
             isExpanded
-              ? 'w-[96vw] sm:w-[min(760px,92vw)] h-[86vh] max-h-[820px]'
-              : 'w-[94vw] sm:w-[480px] h-[640px] max-h-[calc(100vh-40px)]'
+              ? 'h-[calc(100dvh-16px)] sm:w-[min(760px,92vw)] sm:h-[86vh] sm:max-h-[820px]'
+              : 'h-[min(640px,calc(100dvh-20px))] sm:w-[480px] sm:h-[640px] sm:max-h-[calc(100vh-40px)]'
           }`}
         >
           {/* Header Gradient Hiện Đại kèm Icon Pet Mascot luôn hiển thị */}
-          <div className="px-4 py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white flex items-center justify-between gap-2 shadow-sm">
-            <div className="flex items-center gap-2.5 min-w-0 pr-1">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
+          <div className="px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white flex items-center justify-between gap-2 shadow-sm shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 pr-1">
+              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
                 <Mascot
                   directions="/mascots/pug-directions.webp"
                   reactions="/mascots/pug-reactions.webp"
-                  size={44}
+                  size={40}
                   label="Trợ lý AI NTU Pug Mascot"
                 />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-white leading-tight truncate">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <h3 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
                     Trợ Lý AI NTU
                   </h3>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30 text-[10px] font-semibold shrink-0">
@@ -818,18 +846,18 @@ export const AiChatBox: React.FC = () => {
                     Auto AI
                   </span>
                 </div>
-                <p className="text-[11px] text-blue-100/85 truncate mt-0.5">
+                <p className="text-[10px] sm:text-[11px] text-blue-100/85 truncate mt-0.5">
                   Tự chọn ngữ cảnh &amp; model phù hợp
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsExpanded((prev) => !prev)}
                 title={isExpanded ? 'Thu gọn khung chat' : 'Mở rộng khung chat'}
-                className="p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+                className="hidden sm:inline-flex p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
               >
                 {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
@@ -863,74 +891,76 @@ export const AiChatBox: React.FC = () => {
               type="button"
               onClick={() => setShowRagPanel((prev) => !prev)}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                showRagPanel || selectedDocIds.length > 0
+                showRagPanel
                   ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                   : 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/70 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/50'
               }`}
-              title="Bấm để mở Kho tài liệu RAG, tải lên hoặc chọn lọc tài liệu tham chiếu"
+              title={
+                canUploadSchoolWide
+                  ? 'Mở Kho tài liệu RAG để tải lên, xem hoặc xóa tài liệu tham chiếu tự động'
+                  : 'Xem tài liệu quy chế trong Kho RAG của trường'
+              }
             >
               <Database className="w-3 h-3 shrink-0" />
-              <span>
-                {selectedDocIds.length > 0
-                  ? `RAG: ${selectedDocIds.length}/${ragDocuments.length}`
-                  : `Tài liệu RAG (${ragDocuments.length})`}
-              </span>
+              <span>Kho RAG ({ragDocuments.length})</span>
             </button>
           </div>
 
-          {/* Panel Kho Tài Liệu RAG Cá Nhân / Toàn Trường */}
+          {/* Panel Kho Tài Liệu RAG (Read-only cho Giảng viên; chỉ Admin/BGH/TCCB/Đào tạo được nạp/xóa) */}
           {showRagPanel && (
             <div className="bg-blue-50/40 dark:bg-slate-900/95 border-b border-blue-100 dark:border-slate-800 px-3.5 py-2.5 space-y-2">
-              <input
-                ref={ragFileInputRef}
-                type="file"
-                accept=".pdf,.doc,.docx,.txt,.md"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleUploadRagDocument(file);
-                }}
-                className="hidden"
-              />
+              {canUploadSchoolWide && (
+                <input
+                  ref={ragFileInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.txt,.md"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleUploadRagDocument(file);
+                  }}
+                  className="hidden"
+                />
+              )}
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                  <Database className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Kho tri thức RAG ({ragDocuments.length})</span>
-                  {selectedDocIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDocIds([])}
-                      className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer ml-1"
-                    >
-                      Bỏ lọc ({selectedDocIds.length})
-                    </button>
-                  )}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <Database className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span>Kho tri thức RAG ({ragDocuments.length})</span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {canUploadSchoolWide
+                      ? 'AI tự phân tích câu hỏi & tự tra cứu các tài liệu phù hợp bên dưới.'
+                      : 'Tài liệu quy chế chính thống của trường (AI tự tra cứu khi trả lời).'}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   {canUploadSchoolWide && (
-                    <select
-                      value={ragUploadScope}
-                      onChange={(e) => setRagUploadScope(e.target.value as 'ca_nhan' | 'toan_truong')}
-                      className="text-[10px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
-                      title="Phạm vi lưu tài liệu mới tải lên"
-                    >
-                      <option value="ca_nhan">Cá nhân</option>
-                      <option value="toan_truong">Toàn trường</option>
-                    </select>
+                    <>
+                      <select
+                        value={ragUploadScope}
+                        onChange={(e) => setRagUploadScope(e.target.value as 'ca_nhan' | 'toan_truong')}
+                        className="text-[10px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
+                        title="Phạm vi lưu tài liệu mới tải lên"
+                      >
+                        <option value="toan_truong">Toàn trường</option>
+                        <option value="ca_nhan">Cá nhân</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={isUploadingRag}
+                        onClick={() => ragFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[10px] font-semibold shadow-2xs transition-colors cursor-pointer"
+                      >
+                        {isUploadingRag ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Upload className="w-3 h-3" />
+                        )}
+                        <span>Tải lên</span>
+                      </button>
+                    </>
                   )}
-                  <button
-                    type="button"
-                    disabled={isUploadingRag}
-                    onClick={() => ragFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-[10px] font-semibold shadow-2xs transition-colors cursor-pointer"
-                  >
-                    {isUploadingRag ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Upload className="w-3 h-3" />
-                    )}
-                    <span>Tải lên</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => setShowRagPanel(false)}
@@ -949,45 +979,31 @@ export const AiChatBox: React.FC = () => {
                 </div>
               ) : ragDocuments.length === 0 ? (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 py-2 text-center">
-                  Chưa có tài liệu nào. Hãy bấm <strong>Tải lên</strong> (PDF, Word, TXT, MD) để AI trả lời bám sát văn bản.
+                  {canUploadSchoolWide ? (
+                    <>
+                      Chưa có tài liệu nào. Hãy bấm <strong>Tải lên</strong> (PDF, Word, TXT, MD) để AI tự tra cứu khi cần.
+                    </>
+                  ) : (
+                    'Chưa có tài liệu quy chế nào trong kho. Bạn vẫn có thể đính kèm tệp trực tiếp tại ô chat để AI phân tích.'
+                  )}
                 </p>
               ) : (
                 <div className="max-h-[145px] overflow-y-auto space-y-1 pr-1">
                   {ragDocuments.map((doc) => {
-                    const isChecked = selectedDocIds.includes(doc.id);
                     const ownerId =
                       typeof doc.nguoi_tai_id === 'string'
                         ? doc.nguoi_tai_id
                         : doc.nguoi_tai_id?.id;
-                    const canDeleteDoc = canUploadSchoolWide || (ownerId && String(ownerId) === String(user?.id || ''));
+                    const canDeleteDoc =
+                      canUploadSchoolWide &&
+                      (doc.pham_vi === 'toan_truong' || (ownerId && String(ownerId) === String(user?.id || '')));
                     return (
                       <div
                         key={doc.id}
-                        onClick={() => toggleDocSelection(doc.id)}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleDocSelection(doc.id);
-                          }
-                        }}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                          isChecked
-                            ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-400 dark:border-blue-700'
-                            : 'bg-white dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 hover:border-blue-300'
-                        }`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border bg-white dark:bg-slate-800 border-slate-200/80 dark:border-slate-700"
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <span
-                            className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                              isChecked
-                                ? 'bg-blue-600 border-blue-600 text-white'
-                                : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
-                            }`}
-                          >
-                            {isChecked && <Check className="w-3 h-3" />}
-                          </span>
+                          <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                               {doc.tieu_de}
@@ -1000,16 +1016,30 @@ export const AiChatBox: React.FC = () => {
                           </div>
                         </div>
 
-                        {canDeleteDoc && (
+                        <div className="flex items-center gap-0.5 shrink-0">
                           <button
                             type="button"
-                            onClick={(e) => handleDeleteRagDocument(doc.id, doc.tieu_de, e)}
-                            title="Xóa tài liệu khỏi kho RAG"
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded-md transition-colors shrink-0 cursor-pointer"
+                            onClick={(e) => handleOpenOrDownloadRagDoc(doc, e)}
+                            title={
+                              String(doc.loai_tep || '').toLowerCase() === 'pdf'
+                                ? 'Mở xem file PDF gốc'
+                                : 'Tải file gốc về máy'
+                            }
+                            className="p-1 text-slate-400 hover:text-blue-600 rounded-md transition-colors cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Download className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                          {canDeleteDoc && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteRagDocument(doc.id, doc.tieu_de, e)}
+                              title="Xóa tài liệu khỏi kho RAG"
+                              className="p-1 text-slate-400 hover:text-rose-600 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -1019,21 +1049,25 @@ export const AiChatBox: React.FC = () => {
           )}
 
           {/* Danh Sách Tin Nhắn */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50 dark:bg-slate-950/40">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-3.5 sm:space-y-4 bg-slate-50/50 dark:bg-slate-950/40">
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
               return (
                 <div
                   key={msg.id}
-                  className={`flex items-start gap-2.5 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  className={`flex items-start gap-2 sm:gap-2.5 min-w-0 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
                   {!isUser && (
-                    <div className="w-7 h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-                      <Bot className="w-4 h-4" />
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                      <Bot className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   )}
 
-                  <div className={`max-w-[85%] ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
+                  <div
+                    className={`min-w-0 flex flex-col ${
+                      isUser ? 'max-w-[88%] sm:max-w-[85%] items-end' : 'max-w-[calc(100%-2.25rem)] sm:max-w-[85%] items-start'
+                    }`}
+                  >
                     {/* Hiển thị tệp đính kèm trong tin nhắn người dùng */}
                     {isUser && msg.attachmentPreview && (
                       <div className="mb-1.5">
@@ -1060,7 +1094,7 @@ export const AiChatBox: React.FC = () => {
                     )}
 
                     <div
-                      className={`px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed ${
+                      className={`max-w-full overflow-hidden [overflow-wrap:anywhere] break-words px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-[13px] sm:text-sm leading-relaxed ${
                         isUser
                           ? 'bg-blue-600 text-white rounded-tr-sm shadow-xs'
                           : msg.isError
@@ -1069,9 +1103,9 @@ export const AiChatBox: React.FC = () => {
                       }`}
                     >
                       {isUser ? (
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere] break-words">{msg.content}</p>
                       ) : (
-                        <div>
+                        <div className="min-w-0 max-w-full">
                           <MarkdownContent content={msg.content} />
                           {streamingMessageId === msg.id && (
                             <span className="inline-block w-1.5 h-3.5 bg-blue-600 dark:bg-blue-400 animate-pulse rounded-xs align-middle ml-1" />
@@ -1080,17 +1114,20 @@ export const AiChatBox: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Nguồn trích dẫn RAG */}
+                    {/* Nguồn trích dẫn RAG (đã gom nhóm duy nhất theo từng tài liệu) */}
                     {!isUser && msg.sources && msg.sources.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1.5">
+                      <div className="flex flex-wrap gap-1 mt-1.5 max-w-full">
                         {msg.sources.map((src, sIdx) => (
                           <span
                             key={`${src.documentId}-${sIdx}`}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70 text-[10px] font-medium"
+                            className="inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70 text-[10px] font-medium"
                           >
-                            <FileText className="w-2.5 h-2.5" />
-                            <span className="truncate max-w-[160px]">{src.title}</span>
-                            {src.page && <span className="font-mono opacity-80">Tr.{src.page}</span>}
+                            <FileText className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate max-w-[150px] sm:max-w-[180px]">{src.title}</span>
+                            {src.chunkCount && src.chunkCount > 1 && (
+                              <span className="font-mono opacity-80 shrink-0">({src.chunkCount} đoạn)</span>
+                            )}
+                            {src.page && <span className="font-mono opacity-80 shrink-0">Tr.{src.page}</span>}
                           </span>
                         ))}
                       </div>
@@ -1139,14 +1176,17 @@ export const AiChatBox: React.FC = () => {
                         </button>
                       )}
                     </div>
-                    {!isUser && msg.provider === 'offline_mock' && Array.isArray(msg.fallbackErrors) && msg.fallbackErrors.length > 0 && (
-                      <div className="mt-1 px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-[10px] text-amber-800 dark:text-amber-300 space-y-0.5">
-                        <div className="font-semibold">Lý do chuyển về Offline CSDL (lỗi API ngoài):</div>
-                        {msg.fallbackErrors.map((fe, fIdx) => (
-                          <div key={fIdx} className="truncate" title={fe.error}>
-                            • <strong className="uppercase">{fe.provider}</strong>: {fe.error}
-                          </div>
-                        ))}
+                    {!isUser && (msg.response_mode === 'offline_mock' || msg.provider === 'offline_mock') && (
+                      <div className="mt-1 max-w-full [overflow-wrap:anywhere] break-words px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 text-[10px] text-amber-800 dark:text-amber-300 space-y-0.5">
+                        <div className="font-semibold">
+                          Đang ở chế độ dự phòng ngoại tuyến — API AI ngoài tạm không khả dụng (chỉ dùng dữ liệu CSDL/RAG thực tế).
+                        </div>
+                        {Array.isArray(msg.fallbackErrors) &&
+                          msg.fallbackErrors.map((fe, fIdx) => (
+                            <div key={fIdx} className="truncate" title={fe.error}>
+                              • <strong className="uppercase">{fe.provider}</strong>: {fe.error}
+                            </div>
+                          ))}
                       </div>
                     )}
                   </div>
@@ -1156,13 +1196,13 @@ export const AiChatBox: React.FC = () => {
 
             {/* Trạng thái đang tải (chỉ hiện trước khi nhận chunk chữ đầu tiên) */}
             {isLoading && !streamingMessageId && (
-              <div className="flex items-center gap-2.5 text-slate-500 dark:text-slate-400">
-                <div className="w-7 h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                  <Bot className="w-4 h-4" />
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-slate-500 dark:text-slate-400">
+                <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                  <Bot className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2 rounded-2xl rounded-tl-sm shadow-xs flex items-center gap-2 text-xs">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                  <span>Trợ lý AI đang xử lý ngữ cảnh & kết nối phản hồi...</span>
+                <div className="min-w-0 max-w-[calc(100%-2.25rem)] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-2 rounded-2xl rounded-tl-sm shadow-xs flex items-center gap-2 text-xs">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                  <span className="[overflow-wrap:anywhere] break-words">{streamStatusText || 'Trợ lý AI đang xử lý ngữ cảnh & kết nối phản hồi...'}</span>
                 </div>
               </div>
             )}
@@ -1223,7 +1263,7 @@ export const AiChatBox: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  {!isPendingImage && (
+                  {!isPendingImage && canUploadSchoolWide && (
                     <button
                       type="button"
                       disabled={isUploadingRag}
@@ -1273,7 +1313,7 @@ export const AiChatBox: React.FC = () => {
           )}
 
           {/* Input & Gửi Tin Nhắn */}
-          <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 rounded-b-3xl">
+          <div className="p-2.5 sm:p-3 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 rounded-b-2xl sm:rounded-b-3xl shrink-0">
             <input
               ref={chatFileInputRef}
               type="file"

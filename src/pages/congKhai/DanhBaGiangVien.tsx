@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -269,6 +269,33 @@ export const FacultyDirectory: React.FC = () => {
     activeProgramTab === 'all'
       ? TRAINING_PROGRAMS
       : TRAINING_PROGRAMS.filter((p) => p.category === activeProgramTab);
+
+  // Sắp xếp danh sách đơn vị phân cấp: Khoa cha -> các Bộ môn con trực thuộc
+  const hierarchicalDeptOptions = useMemo(() => {
+    const khoas = departments.filter((d) => (d.loai_don_vi || 'khoa') === 'khoa');
+    const bomons = departments.filter((d) => d.loai_don_vi === 'bo_mon');
+    const usedChildIds = new Set<string>();
+    const options: Array<{ id: string; label: string }> = [];
+
+    for (const khoa of khoas) {
+      options.push({ id: khoa.id, label: khoa.ten_khoa });
+      const children = bomons.filter(
+        (bm) => bm.don_vi_cha_id && String(bm.don_vi_cha_id).toLowerCase() === String(khoa.id).toLowerCase()
+      );
+      for (const child of children) {
+        usedChildIds.add(String(child.id).toLowerCase());
+        options.push({ id: child.id, label: `— ${child.ten_khoa}` });
+      }
+    }
+
+    for (const bm of bomons) {
+      if (!usedChildIds.has(String(bm.id).toLowerCase())) {
+        options.push({ id: bm.id, label: bm.ten_khoa });
+      }
+    }
+
+    return options;
+  }, [departments]);
 
   return (
     <div className="w-full bg-white text-slate-800">
@@ -638,10 +665,10 @@ export const FacultyDirectory: React.FC = () => {
                 aria-label="Lọc theo đơn vị"
                 className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded bg-white focus:outline-none focus:border-[#002b5c]"
               >
-                <option value="">-- Tất cả Khoa / Đơn vị --</option>
-                {departments.map((d) => (
+                <option value="">-- Tất cả Khoa / Bộ môn --</option>
+                {hierarchicalDeptOptions.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.ten_khoa}
+                    {d.label}
                   </option>
                 ))}
               </select>
@@ -662,6 +689,8 @@ export const FacultyDirectory: React.FC = () => {
                 <option value="pho_giao_su">Phó Giáo sư (PGS)</option>
                 <option value="tien_si">Tiến sĩ (TS)</option>
                 <option value="thac_si">Thạc sĩ (ThS)</option>
+                <option value="ky_su">Kỹ sư (KS)</option>
+                <option value="cu_nhan">Cử nhân (CN)</option>
               </select>
             </div>
 

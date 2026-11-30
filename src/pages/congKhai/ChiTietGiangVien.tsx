@@ -52,8 +52,13 @@ export const FacultyDetail: React.FC = () => {
 
   useEffect(() => {
     if (faculty) {
-      const titlePrefix = faculty.danh_hieu ? `${faculty.danh_hieu} ` : '';
-      document.title = `${titlePrefix}${faculty.ho_ten} - Hồ sơ khoa học | ĐH Nguyễn Trãi (NTU)`;
+      const rawName = faculty.ho_ten.trim();
+      const hasTitlePrefix = /^(GS|PGS|TS|ThS|KS|CN)\b/i.test(rawName);
+      const displayTitle =
+        faculty.danh_hieu && faculty.danh_hieu !== 'GV' && !hasTitlePrefix
+          ? `${faculty.danh_hieu} ${rawName}`
+          : rawName;
+      document.title = `${displayTitle} - Hồ sơ khoa học | ĐH Nguyễn Trãi (NTU)`;
     } else {
       document.title = 'Hồ sơ Giảng viên & Nhà khoa học | ĐH Nguyễn Trãi (NTU)';
     }

@@ -844,6 +844,5 @@ module.exports = {
   createDepartment,
   updateDepartment,
   deleteDepartment,
-  validateDepartmentHierarchy,
   validateManagerEligibility,
 };

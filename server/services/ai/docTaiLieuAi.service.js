@@ -1,16 +1,33 @@
-// Trích xuất văn bản thuần (PDF, DOCX, DOC, TXT, MD), phát hiện PDF scan và chia đoạn phục vụ RAG
+// Trích xuất văn bản thuần (PDF, DOCX, DOC, TXT, MD), kiểm tra Magic Bytes / chống ZIP bomb và chia đoạn phục vụ RAG
 
 const path = require('path');
 const { PDFParse } = require('pdf-parse');
 const mammoth = require('mammoth');
 const WordExtractor = require('word-extractor');
+const ServiceError = require('../../utils/loiNghiepVu');
+const { validateFileMagicBytes } = require('../../middlewares/taiTep.middleware');
+
+const MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50MB tổng dung lượng giải nén tối đa
+const MAX_DOCX_ZIP_ENTRIES = 2000;
+const MAX_IMAGE_DIMENSION_PX = 8192;
+const MAX_IMAGE_PIXELS = 36_000_000;
+const MAX_EXTRACTED_TEXT_CHARS = 1_500_000;
+
+const DOCUMENT_MIME_BY_TYPE = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
 
 const VIETNAMESE_STOPWORDS = new Set([
   'va', 'cua', 'la', 'co', 'cho', 'trong', 'voi', 'cac', 'nhung', 'duoc', 'nay',
   'khi', 'tai', 'theo', 've', 'tu', 'den', 'khong', 'mot', 'nhu', 'de', 'da',
-  'se', 'dang', 'bi', 'boi', 'hoac', 'hay', 'neu', 'thi', 'ma', 'nhung', 'vi',
+  'se', 'dang', 'bi', 'boi', 'hoac', 'hay', 'neu', 'thi', 'ma', 'vi',
   'do', 'tren', 'duoi', 'sau', 'truoc', 'giua', 'ngoai', 'qua', 'ra', 'vao',
-  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were',
+  'toi', 'minh', 'ban', 'em', 'anh', 'chi', 'gi', 'nao', 'sao', 'bao', 'nhieu', 'lau',
+  'the', 'giup', 'tao', 'cau', 'hoi', 'tra', 'loi', 'giai', 'thich', 'muon', 'can',
+  'nhe', 'nha', 'xin', 'chao', 'noi', 'dung', 'duoc', 'phai', 'chi', 'tiet', 'hon',
+  'and', 'for', 'with', 'that', 'this', 'from', 'are', 'was', 'were',
 ]);
 
 // Chuẩn hóa chuỗi tiếng Việt về không dấu, chữ thường để đối chiếu từ khóa
@@ -71,16 +88,199 @@ const extractKeywords = (text = '', maxKeywords = 30) => {
     .map(([word]) => word);
 };
 
+// Kiểm tra Central Directory của tệp DOCX (ZIP) để ngăn ZIP bomb trước khi giải nén
+const inspectDocxZipSafety = (buffer) => {
+  const minEocdOffset = Math.max(0, buffer.length - 65557);
+  let eocdOffset = -1;
+  for (let i = buffer.length - 22; i >= minEocdOffset; i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new ServiceError('Tệp Word (.docx) không đúng cấu trúc ZIP hoặc đã bị hỏng.', 400, 'INVALID_DOCX_ARCHIVE');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const centralDirSize = buffer.readUInt32LE(eocdOffset + 12);
+  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
+
+  if (totalEntries > MAX_DOCX_ZIP_ENTRIES) {
+    throw new ServiceError('Tệp Word (.docx) chứa quá nhiều thành phần bên trong (vượt giới hạn an toàn).', 400, 'DOCX_ZIP_BOMB');
+  }
+
+  if (centralDirOffset !== 0xffffffff && centralDirOffset + centralDirSize <= buffer.length) {
+    let cursor = centralDirOffset;
+    let totalUncompressed = 0;
+    let parsedEntries = 0;
+
+    while (cursor + 46 <= centralDirOffset + centralDirSize && parsedEntries < MAX_DOCX_ZIP_ENTRIES) {
+      if (buffer.readUInt32LE(cursor) !== 0x02014b50) break;
+      const uncompressedSize = buffer.readUInt32LE(cursor + 24);
+      const fileNameLen = buffer.readUInt16LE(cursor + 28);
+      const extraLen = buffer.readUInt16LE(cursor + 30);
+      const commentLen = buffer.readUInt16LE(cursor + 32);
+
+      if (uncompressedSize === 0xffffffff) {
+        throw new ServiceError('Tệp Word (.docx) vượt quá kích thước giải nén cho phép.', 400, 'DOCX_ZIP_BOMB');
+      }
+      totalUncompressed += uncompressedSize;
+      if (
+        totalUncompressed > MAX_DOCX_UNCOMPRESSED_BYTES ||
+        (totalUncompressed > 10 * 1024 * 1024 && buffer.length > 0 && totalUncompressed / buffer.length > 100)
+      ) {
+        throw new ServiceError(
+          'Tệp Word (.docx) có dung lượng giải nén vượt quá ngưỡng an toàn (nghi vấn ZIP bomb).',
+          400,
+          'DOCX_ZIP_BOMB'
+        );
+      }
+
+      parsedEntries += 1;
+      cursor += 46 + fileNameLen + extraLen + commentLen;
+    }
+  }
+};
+
+// Kiểm tra tệp văn bản thuần (.txt/.md) không phải tệp nhị phân giả mạo
+const assertPlainTextBufferSafe = (buffer) => {
+  const sample = buffer.subarray(0, Math.min(buffer.length, 4096));
+  if (sample.includes(0x00)) {
+    throw new ServiceError('Nội dung tệp văn bản chứa dữ liệu nhị phân không hợp lệ.', 400, 'INVALID_TEXT_FILE');
+  }
+  const headAscii = sample.subarray(0, 16).toString('ascii');
+  if (
+    headAscii.startsWith('MZ') ||
+    headAscii.startsWith('%PDF-') ||
+    headAscii.startsWith('PK\x03\x04') ||
+    sample.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))
+  ) {
+    throw new ServiceError('Tệp không phải định dạng văn bản thuần (nghi vấn đổi đuôi tệp).', 400, 'INVALID_FILE_MAGIC_BYTES');
+  }
+};
+
+// Kiểm tra chữ ký nhị phân (Magic Bytes) và độ an toàn của tài liệu trước khi giải nén/trích xuất
+const validateDocumentBinarySafety = (buffer, fileType) => {
+  if (fileType === 'txt' || fileType === 'md') {
+    assertPlainTextBufferSafe(buffer);
+    return;
+  }
+  const canonicalMime = DOCUMENT_MIME_BY_TYPE[fileType];
+  if (!canonicalMime || !validateFileMagicBytes(buffer, canonicalMime)) {
+    throw new ServiceError(
+      'Nội dung nhị phân của tệp không khớp với định dạng tài liệu được khai báo (Magic Bytes không hợp lệ).',
+      400,
+      'INVALID_FILE_MAGIC_BYTES'
+    );
+  }
+  if (fileType === 'docx') {
+    inspectDocxZipSafety(buffer);
+  }
+};
+
+const extractImageDimensions = (buffer, mime) => {
+  if (mime === 'image/png' && buffer.length >= 24) {
+    return {
+      width: buffer.readUInt32BE(16),
+      height: buffer.readUInt32BE(20),
+    };
+  }
+  if (mime === 'image/webp' && buffer.length >= 30) {
+    const chunkTag = buffer.subarray(12, 16).toString('ascii');
+    if (chunkTag === 'VP8X') {
+      const width = 1 + (buffer[24] | (buffer[25] << 8) | (buffer[26] << 16));
+      const height = 1 + (buffer[27] | (buffer[28] << 8) | (buffer[29] << 16));
+      return { width, height };
+    }
+    if (chunkTag === 'VP8 ' && buffer.length >= 30) {
+      return {
+        width: buffer.readUInt16LE(26) & 0x3fff,
+        height: buffer.readUInt16LE(28) & 0x3fff,
+      };
+    }
+    if (chunkTag === 'VP8L' && buffer.length >= 25) {
+      const b0 = buffer[21];
+      const b1 = buffer[22];
+      const b2 = buffer[23];
+      const b3 = buffer[24];
+      return {
+        width: 1 + (((b1 & 0x3f) << 8) | b0),
+        height: 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6)),
+      };
+    }
+  }
+  if ((mime === 'image/jpeg' || mime === 'image/jpg') && buffer.length >= 4) {
+    let offset = 2;
+    while (offset + 8 < buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = buffer[offset + 1];
+      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      const segLen = buffer.readUInt16BE(offset + 2);
+      if (segLen < 2 || offset + 2 + segLen > buffer.length) break;
+      const isSof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSof && offset + 9 <= buffer.length) {
+        return {
+          height: buffer.readUInt16BE(offset + 5),
+          width: buffer.readUInt16BE(offset + 7),
+        };
+      }
+      offset += 2 + segLen;
+    }
+  }
+  return null;
+};
+
+// Kiểm tra chữ ký nhị phân và kích thước pixel của ảnh gửi tới AI Vision
+const inspectImageBufferSafety = (buffer, mimetype = '') => {
+  const mime = String(mimetype || '').toLowerCase();
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12 || !validateFileMagicBytes(buffer, mime)) {
+    throw new ServiceError(
+      'Nội dung nhị phân của hình ảnh không khớp định dạng PNG/JPG/WEBP (Magic Bytes không hợp lệ).',
+      400,
+      'INVALID_FILE_MAGIC_BYTES'
+    );
+  }
+  const dims = extractImageDimensions(buffer, mime);
+  if (!dims || dims.width <= 0 || dims.height <= 0) {
+    throw new ServiceError('Không đọc được kích thước hợp lệ từ tệp ảnh đính kèm.', 400, 'INVALID_IMAGE_HEADER');
+  }
+  if (
+    dims.width > MAX_IMAGE_DIMENSION_PX ||
+    dims.height > MAX_IMAGE_DIMENSION_PX ||
+    dims.width * dims.height > MAX_IMAGE_PIXELS
+  ) {
+    throw new ServiceError(
+      `Kích thước ảnh vượt quá giới hạn an toàn (tối đa ${MAX_IMAGE_DIMENSION_PX}px mỗi chiều).`,
+      400,
+      'IMAGE_DIMENSIONS_EXCEEDED'
+    );
+  }
+  return dims;
+};
+
 // Trích xuất văn bản từ Buffer tài liệu (PDF, DOCX, DOC, TXT, MD)
 const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' } = {}) => {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    throw new Error('Nội dung tệp rỗng hoặc không hợp lệ.');
+    throw new ServiceError('Nội dung tệp rỗng hoặc không hợp lệ.', 400, 'EMPTY_FILE');
   }
 
   const fileType = detectDocumentType(originalname, mimetype);
   if (!fileType) {
-    throw new Error('Định dạng tài liệu không được hỗ trợ. Chỉ chấp nhận PDF, DOCX, DOC, TXT, MD.');
+    throw new ServiceError('Định dạng tài liệu không được hỗ trợ. Chỉ chấp nhận PDF, DOCX, DOC, TXT, MD.', 400, 'UNSUPPORTED_FILE_TYPE');
   }
+
+  validateDocumentBinarySafety(buffer, fileType);
 
   if (fileType === 'pdf') {
     const parser = new PDFParse({ data: buffer });
@@ -95,10 +295,11 @@ const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' 
             .filter((p) => p.text.length > 0)
         : [];
 
-      const text =
+      const text = (
         pages.length > 0
           ? pages.map((p) => p.text).join('\n\n')
-          : cleanExtractedText(parsed?.text || '');
+          : cleanExtractedText(parsed?.text || '')
+      ).slice(0, MAX_EXTRACTED_TEXT_CHARS);
 
       const pageCount = parsed?.total || pages.length || 1;
       const isLikelyScanned = text.length < 60 && buffer.length > 4096;
@@ -110,6 +311,12 @@ const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' 
         pages,
         isLikelyScanned,
       };
+    } catch (pdfErr) {
+      const msg = String(pdfErr?.message || pdfErr?.name || '').toLowerCase();
+      if (msg.includes('password') || msg.includes('encrypt')) {
+        throw new ServiceError('Tệp PDF đang được đặt mật khẩu hoặc bị mã hóa, không thể trích xuất nội dung.', 400, 'PDF_ENCRYPTED');
+      }
+      throw new ServiceError('Cấu trúc tệp PDF bị lỗi hoặc không đọc được.', 400, 'PDF_PARSE_ERROR');
     } finally {
       await parser.destroy().catch(() => {});
     }
@@ -117,7 +324,7 @@ const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' 
 
   if (fileType === 'docx') {
     const result = await mammoth.extractRawText({ buffer });
-    const text = cleanExtractedText(result?.value || '');
+    const text = cleanExtractedText(result?.value || '').slice(0, MAX_EXTRACTED_TEXT_CHARS);
     return {
       fileType,
       text,
@@ -131,7 +338,7 @@ const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' 
     const extractor = new WordExtractor();
     const extracted = await extractor.extract(buffer);
     const bodyText = extracted?.getBody ? extracted.getBody() : '';
-    const text = cleanExtractedText(bodyText);
+    const text = cleanExtractedText(bodyText).slice(0, MAX_EXTRACTED_TEXT_CHARS);
     return {
       fileType,
       text,
@@ -142,7 +349,7 @@ const extractTextFromBuffer = async (buffer, { originalname = '', mimetype = '' 
   }
 
   // txt hoặc md
-  const text = cleanExtractedText(buffer.toString('utf8'));
+  const text = cleanExtractedText(buffer.toString('utf8')).slice(0, MAX_EXTRACTED_TEXT_CHARS);
   return {
     fileType,
     text,
@@ -247,6 +454,9 @@ module.exports = {
   detectDocumentType,
   normalizeVietnameseText,
   extractKeywords,
+  validateDocumentBinarySafety,
+  inspectImageBufferSafety,
+  inspectDocxZipSafety,
   extractTextFromBuffer,
   chunkDocumentText,
 };

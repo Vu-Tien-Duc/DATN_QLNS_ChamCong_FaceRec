@@ -2,7 +2,7 @@
 const { Op } = require('sequelize');
 const { NhatKyChamCong, LuotQuetChamCong, CaLamViec, NguoiDung, LichTrinh, NhatKyKiemToan } = require('../../models');
 const { sendCheckInNotificationEmail } = require('../heThong/guiEmail.service');
-const { validateGeofence, resolveUserGeofenceTargets } = require('../../utils/hoTroChamCong');
+const { validateGeofence, resolveUserGeofenceTargets, assertReliableGpsAccuracy } = require('../../utils/hoTroChamCong');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
@@ -118,13 +118,8 @@ const performCheckIn = async ({
         'ATTENDANCE_GPS_REQUIRED'
       );
     }
-    if ((finalMethod === 'gps_mobile' || hasCoordinates) && acc !== null && Number.isFinite(acc) && acc > 150) {
-      throw new ServiceError(
-        `Độ chính xác GPS không đủ tin cậy (sai số ${acc}m vượt ngưỡng cho phép <= 150m). Vui lòng di chuyển ra nơi thoáng.`,
-        400,
-        'GPS_ACCURACY_UNRELIABLE',
-        { accuracy: acc }
-      );
+    if (finalMethod === 'gps_mobile' || hasCoordinates) {
+      assertReliableGpsAccuracy(acc, { phase: 'check_in' });
     }
     if ((finalMethod === 'gps_mobile' || hasCoordinates) && hasCoordinates) {
       const geoTargets = await resolveUserGeofenceTargets(nguoi_dung_id, resolvedScheduleId);
@@ -276,6 +271,7 @@ const performCheckIn = async ({
       emitFraudAlert({
         type: 'GEOFENCE_CHECK_IN_ALERT',
         message: fraudReason || 'Cảnh báo vị trí check-in ngoài phạm vi trường.',
+        departmentId: attendanceOwner?.don_vi_chinh_id || null,
         details: { userId: nguoi_dung_id, attendanceId: attendance.id },
       });
     }

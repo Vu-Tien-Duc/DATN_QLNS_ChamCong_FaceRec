@@ -98,15 +98,7 @@ export const subjectApi = {
   },
 
   /**
-   * 2. Lấy thông tin chi tiết một môn học theo ID
-   */
-  async getSubjectById(id: string): Promise<SubjectItem> {
-    const res = await apiClient.get<any>(`/mon-hoc/${id}`);
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * 3. Thêm mới môn học (Admin & Trưởng khoa)
+   * 2. Thêm mới môn học (Admin & Trưởng khoa)
    */
   async createSubject(payload: CreateSubjectPayload): Promise<SubjectItem> {
     const res = await apiClient.post<any>('/mon-hoc', payload);

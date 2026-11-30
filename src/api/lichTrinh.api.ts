@@ -53,14 +53,6 @@ export const scheduleApi = {
   },
 
   /**
-   * Lấy chi tiết lịch giảng dạy theo ID
-   */
-  getScheduleById: async (id: string): Promise<ApiResponse<ScheduleItem>> => {
-    const res = await apiClient.get<ApiResponse<ScheduleItem>>(`/lich-trinh/${id}`);
-    return res.data;
-  },
-
-  /**
    * Tạo mới lịch phân công giảng dạy / công tác (Admin / Trưởng khoa)
    */
   createSchedule: async (payload: CreateSchedulePayload): Promise<ApiResponse<ScheduleItem>> => {

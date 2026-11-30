@@ -311,6 +311,7 @@ const processScanQRCode = async ({
         emitFraudAlert({
           type: 'QR_GEOFENCE_CHECK_IN_ALERT',
           message: fraudReason || 'Cảnh báo vị trí quét QR vào ca.',
+          departmentId: ownerDoc?.don_vi_chinh_id || null,
           details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
         });
       }
@@ -423,6 +424,7 @@ const processScanQRCode = async ({
       emitFraudAlert({
         type: 'QR_GEOFENCE_CHECK_OUT_ALERT',
         message: fraudReason || 'Cảnh báo vị trí quét QR tan ca.',
+        departmentId: ownerDoc?.don_vi_chinh_id || null,
         details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
       });
     }

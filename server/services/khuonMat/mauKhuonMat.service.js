@@ -474,13 +474,6 @@ const removeFaceDescriptorForUser = async ({ id, currentUser, ip }) => {
 };
 
 // Lấy thông tin mẫu khuôn mặt mặc định theo ID người dùng
-const getFaceTemplateByUserId = async (userId) => {
-  return MauKhuonMat.findOne({
-    where: { nguoi_dung_id: userId, mac_dinh: true },
-    attributes: ['id', 'so_luong_mau', 'mo_hinh_ai', 'ngay_dang_ky', 'so_chieu_vector', 'mac_dinh', 'anh_dai_dien', 'trang_thai'],
-  });
-};
-
 // Tìm người dùng theo UUID, email hoặc mã cán bộ
 const findTargetUserForFace = async (identifier) => {
   if (!identifier) return null;
@@ -541,7 +534,6 @@ module.exports = {
   registerFaceDescriptorForUser,
   registerFaceImagesForUser,
   removeFaceDescriptorForUser,
-  getFaceTemplateByUserId,
   findTargetUserForFace,
   getFaceRegistrationStatusByUserId,
 };

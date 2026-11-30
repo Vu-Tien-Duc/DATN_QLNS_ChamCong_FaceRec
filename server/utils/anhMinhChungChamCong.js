@@ -137,18 +137,9 @@ const removeAttendanceEvidence = async (reference) => {
   await minioStorage.deleteObject(`minh_chung/${reference}`);
 };
 
-// Tạo URL tạm thời có thời hạn để xem ảnh minh chứng từ MinIO
-const getEvidencePresignedUrl = async (reference, expirySeconds = 900) => {
-  if (!FILE_NAME_PATTERN.test(reference)) {
-    return null;
-  }
-  return await minioStorage.getPresignedUrl(`minh_chung/${reference}`, expirySeconds);
-};
-
 module.exports = {
   MAX_EVIDENCE_BYTES,
   storeAttendanceEvidence,
   readAttendanceEvidence,
   removeAttendanceEvidence,
-  getEvidencePresignedUrl,
 };

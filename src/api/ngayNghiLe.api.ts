@@ -48,15 +48,7 @@ export const holidayApi = {
   },
 
   /**
-   * 2. Lấy chi tiết thông tin một ngày nghỉ lễ theo ID
-   */
-  async getHolidayById(id: string): Promise<HolidayItem> {
-    const res = await apiClient.get<any>(`/ngay-nghi-le/${id}`);
-    return res.data?.data || res.data;
-  },
-
-  /**
-   * 3. Thêm mới ngày nghỉ lễ (Admin & BGH)
+   * 2. Thêm mới ngày nghỉ lễ (Admin & BGH)
    */
   async createHoliday(payload: CreateHolidayPayload): Promise<HolidayItem> {
     const res = await apiClient.post<any>('/ngay-nghi-le', payload);

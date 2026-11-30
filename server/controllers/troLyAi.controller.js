@@ -8,8 +8,18 @@ const {
   getRagDocumentList,
   uploadRagDocument,
   getRagDocumentDetail,
+  getRagDocumentFile,
   removeRagDocument,
 } = require('../services/ai/troLyAi.service');
+
+const RAG_CONTENT_TYPES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  txt: 'text/plain; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+};
+const RAG_INLINE_SAFE_TYPES = new Set(['pdf', 'txt', 'md']);
 
 const formatChatControllerError = (error, user) => {
   const status = error.statusCode || error.status || 500;
@@ -63,6 +73,17 @@ const chatStream = async (req, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
   };
 
+  const ensureKeepaliveActive = () => {
+    if (keepaliveTimer || res.writableEnded || abortController.signal.aborted) return;
+    ensureStreamHeaders();
+    res.write(': stream-open\n\n');
+    keepaliveTimer = setInterval(() => {
+      if (!res.writableEnded && !abortController.signal.aborted) {
+        res.write(': keepalive\n\n');
+      }
+    }, 10000);
+  };
+
   res.on('close', () => {
     if (!res.writableEnded && !res.writableFinished) {
       abortController.abort();
@@ -75,15 +96,21 @@ const chatStream = async (req, res) => {
       file: req.file || null,
       user: req.user,
       signal: abortController.signal,
-      onReady: () => {
+      onStatus: (statusPayload) => {
         if (res.writableEnded || abortController.signal.aborted) return;
-        ensureStreamHeaders();
-        res.write(': stream-open\n\n');
-        keepaliveTimer = setInterval(() => {
-          if (!res.writableEnded && !abortController.signal.aborted) {
-            res.write(': keepalive\n\n');
-          }
-        }, 10000);
+        ensureKeepaliveActive();
+        writeSseEvent('status', statusPayload);
+      },
+      onReady: (prep) => {
+        if (res.writableEnded || abortController.signal.aborted) return;
+        ensureKeepaliveActive();
+        writeSseEvent('status', {
+          stage: 'generating',
+          mode: prep?.selectedMode,
+          ragMode: prep?.ragMode,
+          sourceCount: Array.isArray(prep?.ragChunks) ? prep.ragChunks.length : 0,
+          message: 'Đang tổng hợp câu trả lời...',
+        });
       },
       onChunk: (delta) => writeSseEvent('chunk', { delta }),
     });
@@ -133,7 +160,7 @@ const getDocuments = async (req, res) => {
 // POST /api/tro-ly-ai/tai-lieu - Tải lên và nạp tài liệu vào Kho tri thức RAG
 const uploadDocument = async (req, res) => {
   try {
-    const { tieu_de: title, pham_vi: scope = 'ca_nhan' } = req.body || {};
+    const { tieu_de: title, pham_vi: scope = 'toan_truong' } = req.body || {};
     const { document, isDuplicate } = await uploadRagDocument({
       file: req.file,
       title,
@@ -171,6 +198,55 @@ const getDocumentDetail = async (req, res) => {
   }
 };
 
+// GET /api/tro-ly-ai/tai-lieu/:id/tep - Xem trực tiếp (PDF/TXT/MD) hoặc tải tệp gốc (Word/PDF) từ MinIO
+const downloadOrViewDocumentFile = async (req, res) => {
+  try {
+    const { doc, fileStream } = await getRagDocumentFile(req.params.id, req.user);
+    const fileType = String(doc.loai_tep || '').toLowerCase();
+    const isInlineRequested = String(req.query?.xem || '') === '1';
+    const disposition = isInlineRequested && RAG_INLINE_SAFE_TYPES.has(fileType) ? 'inline' : 'attachment';
+    const contentType = RAG_CONTENT_TYPES[fileType] || doc.mime_type || fileStream.contentType || 'application/octet-stream';
+    const rawFileName = String(doc.ten_tep_goc || `${doc.tieu_de || 'tai-lieu'}.${fileType || 'bin'}`);
+    const fallbackAsciiName = rawFileName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/[^a-zA-Z0-9._-]/g, '_');
+    const encodedName = encodeURIComponent(rawFileName);
+
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+      'Content-Type': contentType,
+      'Content-Disposition': `${disposition}; filename="${fallbackAsciiName}"; filename*=UTF-8''${encodedName}`,
+    });
+    if (fileStream.size) {
+      res.set('Content-Length', String(fileStream.size));
+    }
+
+    const stream = fileStream.stream;
+    stream.on('error', (streamError) => {
+      console.error('[AI Controller] Lỗi đọc luồng tệp RAG từ MinIO:', streamError?.message || streamError);
+      if (!res.headersSent) {
+        return res.status(500).json({ success: false, message: 'Không thể đọc tệp từ hệ thống lưu trữ.' });
+      }
+      res.destroy(streamError);
+    });
+    res.on('close', () => {
+      if (typeof stream.destroy === 'function' && !stream.destroyed) {
+        stream.destroy();
+      }
+    });
+
+    return stream.pipe(res);
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Không thể tải tệp tài liệu.',
+    });
+  }
+};
+
 // DELETE /api/tro-ly-ai/tai-lieu/:id - Xóa tài liệu khỏi kho tri thức RAG
 const removeDocument = async (req, res) => {
   try {
@@ -200,5 +276,6 @@ module.exports = {
   getDocuments,
   uploadDocument,
   getDocumentDetail,
+  downloadOrViewDocumentFile,
   removeDocument,
 };

@@ -22,6 +22,7 @@ const { setGraceToken, getGraceToken, deleteGraceToken, redisSet, redisGet, redi
 const { transporter } = require('../../config/mailer');
 const { disconnectUserSockets } = require('../../config/socket');
 const { normalizeRole, getActiveUserRoles } = require('../../utils/vaiTro.utils');
+const { invalidateAuthUserCache } = require('../../middlewares/xacThuc.middleware');
 const { normalizeSafeAvatarUrl } = require('./taiTep.service');
 const ServiceError = require('../../utils/loiNghiepVu');
 
@@ -355,31 +356,49 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
     throw new ServiceError('Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ phòng Tổ chức Cán bộ.', 403);
   }
 
+  // Single Active Session (Phương án A): tăng phiên bản token & thu hồi toàn bộ phiên trên thiết bị cũ
+  const nextTokenVersion = (Number(user.phien_ban_token) || 1) + 1;
+  user.phien_ban_token = nextTokenVersion;
+
   const token = generateAccessToken(user);
   const { tokenString: refreshTokenString, tokenFamily } = generateRefreshToken(user);
 
   const expiresDays = parseInt(process.env.REFRESH_TOKEN_EXPIRES_DAYS || '7', 10);
   const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000);
 
-  const [, , , faceTemplate] = await Promise.all([
+  await runInTransaction(async (transaction) => {
+    await MaLamMoi.destroy({ where: { nguoi_dung_id: user.id }, transaction });
+    await NguoiDung.update(
+      { lan_dang_nhap_cuoi: new Date(), phien_ban_token: nextTokenVersion },
+      { where: { id: user.id }, transaction }
+    );
+    await MaLamMoi.create(
+      {
+        chuoi_token: hashToken(refreshTokenString),
+        ma_nhom_token: tokenFamily,
+        nguoi_dung_id: user.id,
+        dia_chi_ip: ipAddress || null,
+        thiet_bi: userAgent || null,
+        het_han_luc: expiresAt,
+      },
+      { transaction }
+    );
+  });
+
+  const [, , faceTemplate] = await Promise.all([
     clearUserLoginFailures(user.id),
-    MaLamMoi.create({
-      chuoi_token: hashToken(refreshTokenString),
-      ma_nhom_token: tokenFamily,
-      nguoi_dung_id: user.id,
-      dia_chi_ip: ipAddress || null,
-      thiet_bi: userAgent || null,
-      het_han_luc: expiresAt,
-    }),
-    NguoiDung.update(
-      { lan_dang_nhap_cuoi: new Date() },
-      { where: { id: user.id } }
-    ),
+    revokeUserGraceTokens(user.id).catch(() => {}),
     MauKhuonMat.findOne({
       where: { nguoi_dung_id: user.id, mac_dinh: true },
       attributes: ['ngay_dang_ky', 'so_luong_mau', 'anh_dai_dien', 'mo_hinh_ai', 'so_chieu_vector', 'mac_dinh', 'trang_thai'],
     }).catch(() => null),
   ]);
+
+  invalidateAuthUserCache(user.id);
+  disconnectUserSockets(
+    user.id,
+    'Tài khoản của bạn vừa được đăng nhập từ thiết bị hoặc trình duyệt khác.'
+  );
 
   NhatKyKiemToan.create({
     nguoi_thuc_hien_id: user.id,

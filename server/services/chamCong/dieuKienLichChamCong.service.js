@@ -21,6 +21,188 @@ const {
   LOAI_GIANG_DAY,
 } = require('../../utils/gomKhoiCaDay.utils');
 
+const ADMIN_SHIFT_NAME_REGEX = /hành\s*chính|hanh\s*chinh|văn\s*phòng|van\s*phong|ca\s*ngày/i;
+const TEACHING_OR_TEST_SHIFT_REGEX = /tiết\s*\d|tiet\s*\d|\btest\b|ca\s*tối|ca\s*toi/i;
+
+/** Lọc danh sách ca áp dụng cho khối hành chính, loại trừ ca tiết học/ca tối/ca test */
+const selectAdminShifts = (shifts = [], specificShiftId = null) => {
+  if (specificShiftId && isValidUuid(String(specificShiftId))) {
+    return shifts;
+  }
+  const explicitAdmin = shifts.filter((s) => ADMIN_SHIFT_NAME_REGEX.test(String(s?.ten_ca || '')));
+  if (explicitAdmin.length > 0) {
+    return explicitAdmin;
+  }
+  return shifts.filter((s) => !TEACHING_OR_TEST_SHIFT_REGEX.test(String(s?.ten_ca || '')));
+};
+
+/** Đánh giá ca hành chính dự phòng dùng chung cho cán bộ hành chính và quản lý kiêm nhiệm */
+const evaluateAdminShiftFallback = async ({
+  userId,
+  specificShiftId,
+  currentWeekday,
+  dateStr,
+  startOfDay,
+  endOfDay,
+  currentMinutes,
+  configuredCheckInWindow,
+  prefix,
+  userName,
+  cancelledSchedules = [],
+  sourceType = null,
+}) => {
+  const hasSpecificShift = Boolean(specificShiftId && isValidUuid(String(specificShiftId)));
+  if (!hasSpecificShift && (currentWeekday < 1 || currentWeekday > 5)) {
+    return {
+      isNonWorkday: true,
+      result: {
+        canCheckIn: false,
+        status: 'NO_SCHEDULE',
+        message: `${prefix} ${userName} hôm nay (cuối tuần) không có lịch làm việc hành chính.`,
+      },
+    };
+  }
+
+  if (!hasSpecificShift) {
+    const holiday = await NgayNghiLe.findOne({
+      where: {
+        ngay_bat_dau: { [Op.lte]: dateStr },
+        ngay_ket_thuc: { [Op.gte]: dateStr },
+      },
+      attributes: ['id', 'ten_ngay_le'],
+    }).catch(() => null);
+    if (holiday) {
+      return {
+        isNonWorkday: true,
+        result: {
+          canCheckIn: false,
+          status: 'NO_SCHEDULE',
+          message: `Hôm nay là ngày nghỉ lễ (${holiday.ten_ngay_le}), không áp dụng ca hành chính.`,
+        },
+      };
+    }
+  }
+
+  const shiftWhere = { kich_hoat: true };
+  if (hasSpecificShift) {
+    shiftWhere.id = specificShiftId;
+  }
+  const rawShifts = await CaLamViec.findAll({ where: shiftWhere, order: [['gio_bat_dau', 'ASC']] });
+  const adminShifts = selectAdminShifts(rawShifts, specificShiftId);
+  if (!adminShifts || adminShifts.length === 0) {
+    return {
+      isNonWorkday: false,
+      result: {
+        canCheckIn: false,
+        status: 'NO_SCHEDULE',
+        message: `${prefix} ${userName} hôm nay không có ca làm việc hành chính nào được kích hoạt trên hệ thống.`,
+      },
+    };
+  }
+
+  let chosenShift = null;
+  let upcomingShift = null;
+  let alreadyCheckedInLog = null;
+
+  for (const shift of adminShifts) {
+    const shiftStartStr = shift.gio_bat_dau;
+    const shiftEndStr = shift.gio_ket_thuc;
+    const startMinutes = timeStringToMinutes(shiftStartStr);
+    const rawEndMinutes = timeStringToMinutes(shiftEndStr);
+    const isOvernightShift = rawEndMinutes < startMinutes;
+    const effectiveEndMinutes = isOvernightShift ? rawEndMinutes + 1440 : rawEndMinutes;
+    const effectiveCurrentMinutes =
+      isOvernightShift && currentMinutes < rawEndMinutes ? currentMinutes + 1440 : currentMinutes;
+
+    const existingAdminLog = await NhatKyChamCong.findOne({
+      where: {
+        nguoi_dung_id: userId,
+        ca_id: shift.id,
+        lich_trinh_id: null,
+        [Op.or]: [
+          { ngay_cong: dateStr },
+          { thoi_gian_vao: { [Op.between]: [startOfDay, endOfDay] } },
+        ],
+      },
+    });
+
+    if (existingAdminLog) {
+      if (existingAdminLog.thoi_gian_ra || existingAdminLog.trang_thai === 'thieu_check_out') continue;
+      if (existingAdminLog.thoi_gian_vao && !existingAdminLog.thoi_gian_ra) {
+        alreadyCheckedInLog = existingAdminLog;
+        continue;
+      }
+    }
+
+    const adminCheckInWindow = Math.max(configuredCheckInWindow, 60);
+    const earlyLimitMinutes = Math.max(0, startMinutes - adminCheckInWindow);
+    if (effectiveCurrentMinutes < earlyLimitMinutes) {
+      if (!upcomingShift) {
+        const openH = Math.floor(earlyLimitMinutes / 60).toString().padStart(2, '0');
+        const openM = (earlyLimitMinutes % 60).toString().padStart(2, '0');
+        upcomingShift = {
+          shiftId: shift.id,
+          shiftName: shift.ten_ca,
+          startTime: shiftStartStr,
+          endTime: shiftEndStr,
+          openCheckInTime: `${openH}:${openM}`,
+        };
+      }
+      continue;
+    }
+
+    if (effectiveCurrentMinutes > effectiveEndMinutes) continue;
+
+    const status = effectiveCurrentMinutes > startMinutes ? 'late' : 'on_time';
+    const lateMinutes = status === 'late' ? effectiveCurrentMinutes - startMinutes : 0;
+    chosenShift = { shift, status, lateMinutes, shiftStartStr, shiftEndStr };
+    break;
+  }
+
+  if (chosenShift) {
+    const resObj = {
+      canCheckIn: true,
+      selectedSchedule: {
+        id: null,
+        ca_id: chosenShift.shift.id,
+        gio_bat_dau: chosenShift.shiftStartStr,
+        gio_ket_thuc: chosenShift.shiftEndStr,
+        phong_hoc: 'Văn phòng hành chính',
+      },
+      shift: chosenShift.shift,
+      status: chosenShift.status,
+      lateMinutes: chosenShift.lateMinutes,
+      cancelledSchedules,
+    };
+    if (sourceType) resObj._sourceType = sourceType;
+    return { isNonWorkday: false, result: resObj };
+  }
+
+  if (alreadyCheckedInLog) {
+    return {
+      isNonWorkday: false,
+      result: {
+        canCheckIn: false,
+        status: 'ALREADY_CHECKED_IN',
+        message: `${prefix} ${userName} đã check-in vào ca hành chính rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
+        existingLog: alreadyCheckedInLog,
+      },
+    };
+  }
+
+  if (upcomingShift) {
+    const resObj = {
+      canCheckIn: false,
+      status: 'TOO_EARLY',
+      message: `Chưa đến giờ chấm công cho ${upcomingShift.shiftName} (${upcomingShift.startTime}). Cổng chấm công mở lúc ${upcomingShift.openCheckInTime}.`,
+    };
+    if (sourceType) resObj._sourceType = sourceType;
+    return { isNonWorkday: false, result: resObj };
+  }
+
+  return { isNonWorkday: false, result: null };
+};
+
 // Đánh giá lịch giảng dạy/công tác và chọn ca phù hợp để thực hiện điểm danh vào ca
 const evaluateUserScheduleForCheckIn = async (
   userId,
@@ -178,117 +360,21 @@ const evaluateUserScheduleForCheckIn = async (
       };
     }
 
-    const shiftWhere = { kich_hoat: true };
-    if (specificShiftId && isValidUuid(String(specificShiftId))) {
-      shiftWhere.id = specificShiftId;
-    }
-    const adminShifts = await CaLamViec.findAll({ where: shiftWhere, order: [['gio_bat_dau', 'ASC']] });
-    if (!adminShifts || adminShifts.length === 0) {
-      return {
-        canCheckIn: false,
-        status: 'NO_SCHEDULE',
-        message: `Cán bộ ${userName} hôm nay không có ca làm việc hành chính nào được kích hoạt trên hệ thống.`,
-      };
-    }
-
-    let chosenShift = null;
-    let upcomingShift = null;
-    let alreadyCheckedInAdminLog = null;
-
-    for (const shift of adminShifts) {
-      const shiftStartStr = shift.gio_bat_dau;
-      const shiftEndStr = shift.gio_ket_thuc;
-      const startMinutes = timeStringToMinutes(shiftStartStr);
-      const rawEndMinutes = timeStringToMinutes(shiftEndStr);
-      const isOvernightShift = rawEndMinutes < startMinutes;
-      const effectiveEndMinutes = isOvernightShift ? rawEndMinutes + 1440 : rawEndMinutes;
-      const effectiveCurrentMinutes =
-        isOvernightShift && currentMinutes < rawEndMinutes ? currentMinutes + 1440 : currentMinutes;
-
-      const existingAdminLog = await NhatKyChamCong.findOne({
-        where: {
-          nguoi_dung_id: userId,
-          ca_id: shift.id,
-          lich_trinh_id: null,
-          [Op.or]: [
-            { ngay_cong: dateStr },
-            { thoi_gian_vao: { [Op.between]: [startOfDay, endOfDay] } },
-          ],
-        },
-      });
-
-      if (existingAdminLog) {
-        if (existingAdminLog.thoi_gian_ra || existingAdminLog.trang_thai === 'thieu_check_out') continue;
-        if (existingAdminLog.thoi_gian_vao && !existingAdminLog.thoi_gian_ra) {
-          alreadyCheckedInAdminLog = existingAdminLog;
-          continue;
-        }
-      }
-
-      const adminCheckInWindow = Math.max(configuredCheckInWindow, 60);
-      const earlyLimitMinutes = Math.max(0, startMinutes - adminCheckInWindow);
-      if (effectiveCurrentMinutes < earlyLimitMinutes) {
-        if (!upcomingShift) {
-          const openH = Math.floor(earlyLimitMinutes / 60).toString().padStart(2, '0');
-          const openM = (earlyLimitMinutes % 60).toString().padStart(2, '0');
-          upcomingShift = {
-            shiftId: shift.id,
-            shiftName: shift.ten_ca,
-            startTime: shiftStartStr,
-            endTime: shiftEndStr,
-            openCheckInTime: `${openH}:${openM}`,
-          };
-        }
-        continue;
-      }
-
-      if (effectiveCurrentMinutes > effectiveEndMinutes) continue;
-
-      const status = effectiveCurrentMinutes > startMinutes ? 'late' : 'on_time';
-      const lateMinutes = status === 'late' ? effectiveCurrentMinutes - startMinutes : 0;
-
-      chosenShift = {
-        shift,
-        status,
-        lateMinutes,
-        shiftStartStr,
-        shiftEndStr,
-      };
-      break;
-    }
-
-    if (chosenShift) {
-      return {
-        canCheckIn: true,
-        selectedSchedule: {
-          id: null,
-          ca_id: chosenShift.shift.id,
-          gio_bat_dau: chosenShift.shiftStartStr,
-          gio_ket_thuc: chosenShift.shiftEndStr,
-          phong_hoc: 'Văn phòng hành chính',
-        },
-        shift: chosenShift.shift,
-        status: chosenShift.status,
-        lateMinutes: chosenShift.lateMinutes,
-        cancelledSchedules: [],
-      };
-    }
-
-    if (alreadyCheckedInAdminLog) {
-      return {
-        canCheckIn: false,
-        status: 'ALREADY_CHECKED_IN',
-        message: `${prefix} ${userName} đã check-in vào ca làm việc này rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
-        existingLog: alreadyCheckedInAdminLog,
-      };
-    }
-
-    if (upcomingShift) {
-      return {
-        canCheckIn: false,
-        status: 'TOO_EARLY',
-        message: `Chưa đến giờ chấm công cho ${upcomingShift.shiftName} (${upcomingShift.startTime}). Cổng chấm công mở lúc ${upcomingShift.openCheckInTime}.`,
-      };
+    const adminFallback = await evaluateAdminShiftFallback({
+      userId,
+      specificShiftId,
+      currentWeekday,
+      dateStr,
+      startOfDay,
+      endOfDay,
+      currentMinutes,
+      configuredCheckInWindow,
+      prefix,
+      userName,
+      cancelledSchedules: [],
+    });
+    if (adminFallback.result) {
+      return adminFallback.result;
     }
 
     return {
@@ -478,97 +564,22 @@ const evaluateUserScheduleForCheckIn = async (
   // A3: Người dùng kiêm nhiệm (trưởng/phó khoa có cả lịch dạy lẫn ca hành chính)
   // → Nếu không có khối giảng dạy nào đang mở, thử tìm ca hành chính phù hợp trong ngày
   if (isFaculty && !isPureLecturer) {
-    const shiftWhere2 = { kich_hoat: true };
-    if (specificShiftId && isValidUuid(String(specificShiftId))) {
-      shiftWhere2.id = specificShiftId;
-    }
-    const adminShifts2 = await CaLamViec.findAll({ where: shiftWhere2, order: [['gio_bat_dau', 'ASC']] });
-
-    let chosenAdminShift = null;
-    let upcomingAdminShift = null;
-    let alreadyCheckedInAdmin = null;
-
-    for (const shift of adminShifts2) {
-      const startM = timeStringToMinutes(shift.gio_bat_dau);
-      const rawEndM = timeStringToMinutes(shift.gio_ket_thuc);
-      const isOvernight = rawEndM < startM;
-      const effectiveEndM = isOvernight ? rawEndM + 1440 : rawEndM;
-      const effectiveCurM = isOvernight && currentMinutes < rawEndM ? currentMinutes + 1440 : currentMinutes;
-
-      const existingAdminLog2 = await NhatKyChamCong.findOne({
-        where: {
-          nguoi_dung_id: userId,
-          ca_id: shift.id,
-          lich_trinh_id: null,
-          ngay_cong: dateStr,
-        },
-      });
-      if (existingAdminLog2) {
-        if (existingAdminLog2.thoi_gian_ra || existingAdminLog2.trang_thai === 'thieu_check_out') continue;
-        if (existingAdminLog2.thoi_gian_vao && !existingAdminLog2.thoi_gian_ra) {
-          alreadyCheckedInAdmin = existingAdminLog2;
-          continue;
-        }
-      }
-
-      const adminWindow = Math.max(configuredCheckInWindow, 60);
-      const earlyLimitM = Math.max(0, startM - adminWindow);
-      if (effectiveCurM < earlyLimitM) {
-        if (!upcomingAdminShift) {
-          const openH = Math.floor(earlyLimitM / 60).toString().padStart(2, '0');
-          const openMm = (earlyLimitM % 60).toString().padStart(2, '0');
-          upcomingAdminShift = {
-            shiftId: shift.id,
-            shiftName: shift.ten_ca,
-            startTime: shift.gio_bat_dau,
-            endTime: shift.gio_ket_thuc,
-            openCheckInTime: `${openH}:${openMm}`,
-          };
-        }
-        continue;
-      }
-      if (effectiveCurM > effectiveEndM) continue;
-
-      const shiftStatus = effectiveCurM > startM ? 'late' : 'on_time';
-      const shiftLateMin = shiftStatus === 'late' ? effectiveCurM - startM : 0;
-      chosenAdminShift = { shift, status: shiftStatus, lateMinutes: shiftLateMin };
-      break;
-    }
-
-    if (chosenAdminShift) {
-      return {
-        canCheckIn: true,
-        selectedSchedule: {
-          id: null,
-          ca_id: chosenAdminShift.shift.id,
-          gio_bat_dau: chosenAdminShift.shift.gio_bat_dau,
-          gio_ket_thuc: chosenAdminShift.shift.gio_ket_thuc,
-          phong_hoc: 'Văn phòng hành chính',
-        },
-        shift: chosenAdminShift.shift,
-        status: chosenAdminShift.status,
-        lateMinutes: chosenAdminShift.lateMinutes,
-        cancelledSchedules,
-        _sourceType: 'admin_shift_fallback',
-      };
-    }
-
-    if (alreadyCheckedInAdmin) {
-      return {
-        canCheckIn: false,
-        status: 'ALREADY_CHECKED_IN',
-        message: `${prefix} ${userName} đã check-in vào ca hành chính rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
-        existingLog: alreadyCheckedInAdmin,
-      };
-    }
-
-    if (upcomingAdminShift) {
-      return {
-        canCheckIn: false,
-        status: 'TOO_EARLY',
-        message: `Chưa đến giờ chấm công cho ca hành chính ${upcomingAdminShift.shiftName} (${upcomingAdminShift.startTime}). Cổng mở lúc ${upcomingAdminShift.openCheckInTime}.`,
-        _sourceType: 'admin_shift_fallback',
-      };
+    const adminFallback2 = await evaluateAdminShiftFallback({
+      userId,
+      specificShiftId,
+      currentWeekday,
+      dateStr,
+      startOfDay,
+      endOfDay,
+      currentMinutes,
+      configuredCheckInWindow,
+      prefix,
+      userName,
+      cancelledSchedules,
+      sourceType: 'admin_shift_fallback',
+    });
+    if (!adminFallback2.isNonWorkday && adminFallback2.result) {
+      return adminFallback2.result;
     }
   }
 

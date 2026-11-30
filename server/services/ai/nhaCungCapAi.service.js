@@ -666,7 +666,7 @@ const callDeepSeek = async ({ apiKey, model = 'deepseek-chat', maxTokens = 8192,
   });
 };
 
-// Phản hồi dự phòng nội bộ khi chưa cấu hình API key hoặc toàn bộ provider ngoại tuyến
+// Phản hồi dự phòng nội bộ khi chưa cấu hình API key hoặc toàn bộ provider ngoại tuyến (không bịa quy chế/số liệu)
 const callOfflineMock = ({
   prompt,
   systemInstruction = '',
@@ -675,6 +675,7 @@ const callOfflineMock = ({
   ragChunks = [],
   inlineDocument = null,
   hasImageAttachment = false,
+  ragMissingEvidence = false,
 }) => {
   let reply = '';
   try {
@@ -686,24 +687,18 @@ const callOfflineMock = ({
       ragChunks,
       inlineDocument,
       hasImageAttachment,
+      ragMissingEvidence,
     });
-  } catch (err) {
-    const lower = prompt.toLowerCase();
-    if (lower.includes('lịch') || lower.includes('tiết') || lower.includes('phòng')) {
-      reply = 'Dạ thưa Thầy/Cô, hệ thống ghi nhận Thầy/Cô có lịch giảng dạy trong ngày tại phòng học được phân công. Vui lòng kiểm tra mục Thời khóa biểu trên thanh menu để xem chi tiết từng tiết học.';
-    } else if (lower.includes('phép') || lower.includes('nghỉ')) {
-      reply = 'Dạ thưa Thầy/Cô, hạn mức nghỉ phép năm của cán bộ/giảng viên được quy định là 12 ngày/năm. Thầy/Cô có thể tạo đơn nghỉ phép trực tuyến tại mục Đơn nghỉ phép để Trưởng khoa phê duyệt.';
-    } else if (lower.includes('lương') || lower.includes('thuế')) {
-      reply = 'Dạ bảng lương của Thầy/Cô được tổng hợp tự động hàng tháng dựa trên hệ số lương, phụ cấp chức vụ, thù lao vượt giờ giảng và biểu thuế TNCN 5 bậc năm 2026.';
-    } else {
-      reply = `Dạ chào Thầy/Cô! Em là Trợ lý ảo Đại học Nguyễn Trãi. Em đã nhận được câu hỏi: "${prompt}". Hệ thống sẵn sàng hỗ trợ Thầy/Cô tra cứu thông tin công tác, soạn thảo bài giảng và nghiên cứu khoa học.`;
-    }
+  } catch {
+    reply =
+      '**[Chế độ dự phòng ngoại tuyến]** Các kết nối AI ngoài hiện không khả dụng nên hệ thống chưa thể xử lý câu hỏi này. Vui lòng thử lại sau ít phút.';
   }
 
   return {
     text: reply,
     provider: 'offline_mock',
     model: 'rule-based-v1',
+    response_mode: 'offline_mock',
     tokens: 0,
   };
 };
@@ -767,6 +762,7 @@ const dispatchAIWithFailover = async ({
   ragChunks = [],
   inlineDocument = null,
   hasImageAttachment = false,
+  ragMissingEvidence = false,
   temperature = 0.7,
   maxTokens = 8192,
   stream = false,
@@ -819,6 +815,7 @@ const dispatchAIWithFailover = async ({
           ragChunks,
           inlineDocument,
           hasImageAttachment,
+          ragMissingEvidence,
         });
         if (stream) emitChunk(offlineRes.text);
         return offlineRes;
@@ -936,6 +933,7 @@ const dispatchAIWithFailover = async ({
     ragChunks,
     inlineDocument,
     hasImageAttachment,
+    ragMissingEvidence,
   });
   mockResult.fallbackErrors = errors;
   if (stream) emitChunk(mockResult.text);

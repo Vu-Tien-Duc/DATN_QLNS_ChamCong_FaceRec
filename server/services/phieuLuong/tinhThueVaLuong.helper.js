@@ -331,6 +331,7 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
 
   let totalActualTeachingHours = 0;
   const logsByDate = new Map();
+  let fraudShiftCount = 0;
 
   for (const log of attendanceLogs) {
     const dateKey = String(log.ngay_cong || '').slice(0, 10);
@@ -338,6 +339,13 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
       if (!logsByDate.has(dateKey)) logsByDate.set(dateKey, []);
       logsByDate.get(dateKey).push(log);
     }
+
+    // Bản ghi còn gắn cờ gian lận (chưa được gỡ cờ hợp lệ) → không cộng công / giờ dạy
+    if (Boolean(log.co_gian_lan)) {
+      fraudShiftCount += 1;
+      continue;
+    }
+
     // Chỉ tính giờ giảng dạy cho ca thuộc lịch giảng dạy (lich_trinh_id != null) và không vắng / thiếu check-out
     if (
       isFaculty &&
@@ -358,6 +366,11 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
     const totalShifts = dayLogs.length || 1;
     let unpaidOrAbsentShifts = 0;
     for (const log of dayLogs) {
+      // Bản ghi đang gắn cờ gian lận → tính như ca không hợp lệ (không cộng công)
+      if (Boolean(log.co_gian_lan)) {
+        unpaidOrAbsentShifts += 1;
+        continue;
+      }
       const leaveType = log.don_tu_id ? leaveTypeMap.get(String(log.don_tu_id)) : '';
       const isUnpaidLeave = log.trang_thai === 'excused_absence' && leaveType === 'viec_rieng';
       if (log.trang_thai === 'absent' || log.trang_thai === 'thieu_check_out' || isUnpaidLeave) {
@@ -455,16 +468,17 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
 
   const deductions = [];
   if (absenceDeduction > 0) {
+    const fraudNote = fraudShiftCount > 0 ? `, ${fraudShiftCount} ca gian lận bị loại` : '';
     const reasonText =
       attendanceLogs.length === 0
         ? 'Không phát sinh dữ liệu chấm công trong kỳ'
         : workedDaysOnly <= 0
-          ? 'Vắng mặt toàn bộ kỳ công trong tháng'
+          ? `Vắng mặt toàn bộ kỳ công trong tháng${fraudNote}`
           : isFaculty
-            ? `Khấu trừ ${unexcusedAbsenceDays} ngày vắng không phép / thiếu check-out`
+            ? `Khấu trừ ${unexcusedAbsenceDays} ngày vắng không phép / thiếu check-out${fraudNote}`
             : `Tính theo công thực tế (${actualWorkDays}/${standardWorkingDays} ngày công chuẩn${
                 holidayWorkDays > 0 ? `, gồm ${holidayWorkDays} ngày lễ` : ''
-              })`;
+              }${fraudNote})`;
     deductions.push({
       ly_do: reasonText,
       so_tien: absenceDeduction,
@@ -495,6 +509,7 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
     },
     allowances,
     deductions,
+    fraudShiftCount,
   };
 };
 

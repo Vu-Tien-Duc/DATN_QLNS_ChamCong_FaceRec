@@ -137,11 +137,31 @@ const SEARCH_ITEMS: QuickSearchItem[] = [
   },
 ];
 
+const NavbarClock: React.FC = React.memo(() => {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="hidden xl:flex items-center gap-2 h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-xs whitespace-nowrap shrink-0">
+      <Clock className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
+      <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+        {now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </span>
+      <span className="text-slate-300 dark:text-slate-600">•</span>
+      <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium">
+        {now.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}
+      </span>
+    </div>
+  );
+});
+
 export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
-
-  const [currentTime, setCurrentTime] = useState(new Date());
 
   // Dropdown & Modal States
   const [showNotifications, setShowNotifications] = useState(false);
@@ -165,9 +185,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const dropdownGroupRef = useRef<HTMLDivElement | null>(null);
+  const notifDebounceRef = useRef<number | null>(null);
+  const currentUserId = user?.id;
 
   const loadNotifications = useCallback(async () => {
-    if (!user) return;
+    if (!currentUserId) return;
     try {
       const lastReadAt = localStorage.getItem('ntu_notif_read_at') || undefined;
       const result = await thongBaoApi.getNotifications(lastReadAt);
@@ -195,25 +217,35 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
     } catch {
       // Bỏ qua lỗi mạng khi tải thông báo nền
     }
-  }, [user]);
+  }, [currentUserId]);
+
+  const scheduleLoadNotifications = useCallback(() => {
+    if (notifDebounceRef.current) {
+      window.clearTimeout(notifDebounceRef.current);
+    }
+    notifDebounceRef.current = window.setTimeout(() => {
+      notifDebounceRef.current = null;
+      loadNotifications();
+    }, 500);
+  }, [loadNotifications]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!currentUserId) return;
     loadNotifications();
     const intervalId = setInterval(loadNotifications, 60000);
-    return () => clearInterval(intervalId);
-  }, [user, loadNotifications]);
+    return () => {
+      clearInterval(intervalId);
+      if (notifDebounceRef.current) {
+        window.clearTimeout(notifDebounceRef.current);
+        notifDebounceRef.current = null;
+      }
+    };
+  }, [currentUserId, loadNotifications]);
 
-  useSocketEvent('leave:status-changed', loadNotifications);
-  useSocketEvent('attendance:new-punch', loadNotifications);
-  useSocketEvent('attendance:update', loadNotifications);
-  useSocketEvent('security:fraud-alert', loadNotifications);
-
-  // Real-time Clock Timer
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  useSocketEvent('leave:status-changed', scheduleLoadNotifications);
+  useSocketEvent('attendance:new-punch', scheduleLoadNotifications);
+  useSocketEvent('attendance:update', scheduleLoadNotifications);
+  useSocketEvent('security:fraud-alert', scheduleLoadNotifications);
 
   // Escape & click outside dropdowns
   useEffect(() => {
@@ -240,23 +272,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
-
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('vi-VN', {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    });
-  };
 
   // Filtered search results (lọc theo quyền truy cập thực tế của user)
   const canManageAttendance = hasRole(user, [
@@ -403,16 +418,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
               </button>
             )}
             {/* 1. Realtime Digital Clock */}
-            <div className="hidden xl:flex items-center gap-2 h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 text-xs whitespace-nowrap shrink-0">
-              <Clock className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
-                {formatTime(currentTime)}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">•</span>
-              <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium">
-                {formatDate(currentTime)}
-              </span>
-            </div>
+            <NavbarClock />
 
             {/* 2. Liên kết tới Website Giới Thiệu & Danh Bạ Giảng Viên Công Khai */}
             <a

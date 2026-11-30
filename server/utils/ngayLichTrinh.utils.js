@@ -1,12 +1,26 @@
 // Kiểm tra lịch trình có hiệu lực trong ngày dựa theo tuần học và các ngoại lệ nghỉ, hủy, dạy bù, dạy thay.
 const { getVietnamTime } = require('./thoiGianChamCong.utils');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const toVnDayTimestamp = (value) => {
   const vnDate = getVietnamTime(value);
   return Date.UTC(vnDate.getFullYear(), vnDate.getMonth(), vnDate.getDate());
 };
 
 const extractEntityId = (val) => (val && typeof val === 'object' ? val.id : val);
+
+// Tính timestamp ngày diễn ra duy nhất đầu tiên kể từ ngay_bat_dau khớp thu_trong_tuan (dùng cho lịch không lặp lại)
+const resolveSingleOccurrenceTimestamp = (startTime, weekday) => {
+  if (weekday === undefined || weekday === null || weekday === '' || !Number.isFinite(Number(weekday))) {
+    return null;
+  }
+  const normalizedWeekday = Number(weekday);
+  if (normalizedWeekday < 0 || normalizedWeekday > 6) return null;
+  const startWeekday = new Date(startTime).getUTCDay();
+  const deltaDays = (normalizedWeekday - startWeekday + 7) % 7;
+  return startTime + deltaDays * DAY_MS;
+};
 
 // Kiểm tra lịch trình có hoạt động trong ngày dựa trên khoảng ngày, tuần học và ngoại lệ
 const isScheduleActiveOnDate = (schedule, date = new Date()) => {
@@ -62,6 +76,15 @@ const isScheduleActiveOnDate = (schedule, date = new Date()) => {
   if (schedule.ngay_ket_thuc) {
     const endTime = toVnDayTimestamp(schedule.ngay_ket_thuc);
     if (checkTime > endTime) return false;
+  }
+
+  // 3. Nếu tắt lặp lại hàng tuần (lap_lai_hang_tuan === false), chỉ hiệu lực đúng 1 buổi đầu tiên
+  if (schedule.lap_lai_hang_tuan === false) {
+    const singleOccurTime = resolveSingleOccurrenceTimestamp(startTime, schedule.thu_trong_tuan);
+    if (singleOccurTime !== null) {
+      return checkTime === singleOccurTime;
+    }
+    return checkTime < startTime + 7 * DAY_MS;
   }
 
   return true;
@@ -137,4 +160,5 @@ const resolveActiveSchedulesForUserDate = ({
 module.exports = {
   isScheduleActiveOnDate,
   resolveActiveSchedulesForUserDate,
+  resolveSingleOccurrenceTimestamp,
 };

@@ -151,6 +151,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   login: async (payload: LoginPayload, rememberMe = false) => {
     set({ isLoading: true });
+    // Đóng socket cũ trên tab hiện tại trước khi login phiên mới để tránh tự nhận auth:force-logout
+    disconnectSocket();
     try {
       const res = await authApi.login(payload);
       if (res.success && res.data) {

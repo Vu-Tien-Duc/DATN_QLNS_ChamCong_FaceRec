@@ -60,7 +60,7 @@ const startServer = async () => {
     const { initSocketServer, closeSocketServer } = require('./config/socket');
     initSocketServer(server);
 
-    server.listen(PORT, '0.0.0.0', () => {
+    server.listen(PORT, () => {
       console.log(`===================================================`);
       console.log(`[Server] Máy chủ đang chạy tại: http://localhost:${PORT}`);
       console.log(`[Realtime] WebSocket Socket.IO Server: SẴN SÀNG`);

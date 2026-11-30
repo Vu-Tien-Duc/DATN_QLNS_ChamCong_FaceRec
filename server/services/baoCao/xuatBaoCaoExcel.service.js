@@ -214,6 +214,7 @@ const generateExportReportData = async ({
       thoi_gian_ra: formatTimeVN(checkOut),
       trang_thai: getStatusLabel(log.trang_thai),
       ma_trang_thai: log.trang_thai,
+      co_gian_lan: Boolean(log.co_gian_lan) ? 'Có' : '',
       so_phut_lech: lateEarlyMinutes,
       phuong_thuc: getMethodLabel(method),
       toa_do_gps: gpsCoords,
@@ -274,6 +275,7 @@ const generateExportReportData = async ({
     const absent = uLogs.filter((l) => l.trang_thai === 'absent').length;
     const excused = uLogs.filter((l) => l.trang_thai === 'excused_absence').length;
     const thieuCheckOut = uLogs.filter((l) => l.trang_thai === 'thieu_check_out').length;
+    const fraudCount = uLogs.filter((l) => Boolean(l.co_gian_lan)).length;
     const rate = totalShifts > 0 ? Math.round(((onTime + excused) / totalShifts) * 100) : 0;
 
     return {
@@ -290,6 +292,7 @@ const generateExportReportData = async ({
       so_lan_vang_mat: absent,
       so_lan_co_phep: excused,
       so_lan_thieu_check_out: thieuCheckOut,
+      so_lan_gian_lan: fraudCount,
       ty_le_chuyen_can: rate,
     };
   });
@@ -315,6 +318,7 @@ const generateExportReportData = async ({
         so_lan_vang_mat: 0,
         so_lan_co_phep: 0,
         so_lan_thieu_check_out: 0,
+        so_lan_gian_lan: 0,
       };
     }
     currentCursor.setUTCDate(currentCursor.getUTCDate() + 1);
@@ -335,10 +339,12 @@ const generateExportReportData = async ({
         so_lan_vang_mat: 0,
         so_lan_co_phep: 0,
         so_lan_thieu_check_out: 0,
+        so_lan_gian_lan: 0,
       };
     }
 
     dailyStatsMap[dateKey].tong_so_ca += 1;
+    if (Boolean(log.co_gian_lan)) dailyStatsMap[dateKey].so_lan_gian_lan += 1;
     if (log.trang_thai === 'on_time') dailyStatsMap[dateKey].so_lan_dung_gio += 1;
     else if (log.trang_thai === 'late') dailyStatsMap[dateKey].so_lan_di_muon += 1;
     else if (log.trang_thai === 'early_leave') dailyStatsMap[dateKey].so_lan_ve_som += 1;
@@ -360,6 +366,7 @@ const generateExportReportData = async ({
   const absentCount = attendanceLogs.filter((l) => l.trang_thai === 'absent').length;
   const excusedAbsenceCount = attendanceLogs.filter((l) => l.trang_thai === 'excused_absence').length;
   const thieuCheckOutCount = attendanceLogs.filter((l) => l.trang_thai === 'thieu_check_out').length;
+  const totalFraudCount = attendanceLogs.filter((l) => Boolean(l.co_gian_lan)).length;
   const overallAttendanceRate =
     totalShifts > 0 ? Math.round(((onTimeCount + excusedAbsenceCount) / totalShifts) * 100) : 0;
 
@@ -421,6 +428,7 @@ const generateExportReportData = async ({
       so_lan_vang_mat: absentCount,
       so_lan_co_phep: excusedAbsenceCount,
       so_lan_thieu_check_out: thieuCheckOutCount,
+      so_lan_gian_lan: totalFraudCount,
       ty_le_chuyen_can: overallAttendanceRate,
       so_ngay_nghi_phep_da_duyet: approvedLeaveDays,
       thoi_diem_xuat: `${formatDateVN(new Date())} ${formatTimeVN(new Date())}`,
