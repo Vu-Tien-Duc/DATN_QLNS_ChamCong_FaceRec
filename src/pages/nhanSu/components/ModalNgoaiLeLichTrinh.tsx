@@ -2,25 +2,17 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 import { Button } from '../../../components/chung/NutBam';
-import { ScheduleExceptionStatus, ShiftItem, UserProfile } from '../../../types';
-
-export interface ExceptionFormData {
-  date: string;
-  status: ScheduleExceptionStatus | string;
-  makeupDate: string;
-  substituteLecturerId: string;
-  replacementShiftId: string;
-  reason: string;
-}
+import { ShiftItem, UserProfile } from '../../../types';
+import { ScheduleExceptionFormData } from './lichTrinh/lichTrinh.helpers';
 
 interface ModalNgoaiLeLichTrinhProps {
   isOpen: boolean;
-  exceptionData: ExceptionFormData;
+  exceptionData: ScheduleExceptionFormData;
   submitting: boolean;
   lecturers?: UserProfile[];
   shifts?: ShiftItem[];
   currentLecturerId?: string;
-  onChange: (next: ExceptionFormData) => void;
+  onChange: (next: ScheduleExceptionFormData) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }
@@ -38,7 +30,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  const normalizedStatus = String(exceptionData.status || '').toLowerCase();
+  const normalizedStatus = String(exceptionData.trang_thai || '').toLowerCase();
   const isMakeup = normalizedStatus === 'day_bu';
   const isShiftSwap = normalizedStatus === 'doi_ca';
 
@@ -72,8 +64,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
               </label>
               <input
                 type="date"
-                value={exceptionData.date}
-                onChange={(e) => onChange({ ...exceptionData, date: e.target.value })}
+                value={exceptionData.ngay}
+                onChange={(e) => onChange({ ...exceptionData, ngay: e.target.value })}
                 required
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
               />
@@ -84,15 +76,15 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                 Trạng thái ngoại lệ
               </label>
               <select
-                value={exceptionData.status}
+                value={exceptionData.trang_thai}
                 onChange={(e) => {
                   const nextStatus = e.target.value;
                   onChange({
                     ...exceptionData,
-                    status: nextStatus,
-                    ...(nextStatus !== 'day_bu' && nextStatus !== 'doi_ca' ? { makeupDate: '' } : {}),
+                    trang_thai: nextStatus,
+                    ...(nextStatus !== 'day_bu' && nextStatus !== 'doi_ca' ? { ngay_day_bu: '' } : {}),
                     ...(nextStatus !== 'doi_ca'
-                      ? { substituteLecturerId: '', replacementShiftId: '' }
+                      ? { giang_vien_day_thay_id: '', ca_thay_the_id: '' }
                       : {}),
                   });
                 }}
@@ -112,8 +104,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                 </label>
                 <input
                   type="date"
-                  value={exceptionData.makeupDate}
-                  onChange={(e) => onChange({ ...exceptionData, makeupDate: e.target.value })}
+                  value={exceptionData.ngay_day_bu}
+                  onChange={(e) => onChange({ ...exceptionData, ngay_day_bu: e.target.value })}
                   required
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                 />
@@ -128,8 +120,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                   </label>
                   <select
                     aria-label="Giảng viên dạy thay"
-                    value={exceptionData.substituteLecturerId}
-                    onChange={(e) => onChange({ ...exceptionData, substituteLecturerId: e.target.value })}
+                    value={exceptionData.giang_vien_day_thay_id}
+                    onChange={(e) => onChange({ ...exceptionData, giang_vien_day_thay_id: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                   >
                     <option value="">-- Giữ nguyên giảng viên chính --</option>
@@ -148,8 +140,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                   </label>
                   <select
                     aria-label="Ca thay thế"
-                    value={exceptionData.replacementShiftId}
-                    onChange={(e) => onChange({ ...exceptionData, replacementShiftId: e.target.value })}
+                    value={exceptionData.ca_thay_the_id}
+                    onChange={(e) => onChange({ ...exceptionData, ca_thay_the_id: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                   >
                     <option value="">-- Giữ nguyên ca hiện tại --</option>
@@ -167,8 +159,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                   </label>
                   <input
                     type="date"
-                    value={exceptionData.makeupDate}
-                    onChange={(e) => onChange({ ...exceptionData, makeupDate: e.target.value })}
+                    value={exceptionData.ngay_day_bu}
+                    onChange={(e) => onChange({ ...exceptionData, ngay_day_bu: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                   />
                 </div>
@@ -184,8 +176,8 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                 Lý do ghi nhận
               </label>
               <textarea
-                value={exceptionData.reason}
-                onChange={(e) => onChange({ ...exceptionData, reason: e.target.value })}
+                value={exceptionData.ly_do}
+                onChange={(e) => onChange({ ...exceptionData, ly_do: e.target.value })}
                 rows={2}
                 placeholder={
                   isShiftSwap

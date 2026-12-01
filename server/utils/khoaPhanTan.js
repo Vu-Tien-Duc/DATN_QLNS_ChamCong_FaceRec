@@ -1,6 +1,6 @@
 // Cơ chế khóa phân tán theo thứ tự ưu tiên: Redis, SQL Server, bộ nhớ cục bộ.
 const { sequelize, CauHinhHeThong } = require('../models');
-const { acquireRedisLock, releaseRedisLock, isRedisReady, redisGet } = require('../config/redis');
+const { acquireRedisLock, releaseRedisLock, isRedisReady } = require('../config/redis');
 
 // Sinh mã định danh riêng cho worker hiện tại
 const generateWorkerId = () =>
@@ -20,7 +20,7 @@ const isSqlDbAvailable = async () => {
   try {
     await sequelize.authenticate();
     return true;
-  } catch (_) {
+  } catch {
     return false;
   }
 };

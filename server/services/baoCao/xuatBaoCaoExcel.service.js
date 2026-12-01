@@ -214,7 +214,7 @@ const generateExportReportData = async ({
       thoi_gian_ra: formatTimeVN(checkOut),
       trang_thai: getStatusLabel(log.trang_thai),
       ma_trang_thai: log.trang_thai,
-      co_gian_lan: Boolean(log.co_gian_lan) ? 'Có' : '',
+      co_gian_lan: log.co_gian_lan ? 'Có' : '',
       so_phut_lech: lateEarlyMinutes,
       phuong_thuc: getMethodLabel(method),
       toa_do_gps: gpsCoords,
@@ -344,7 +344,7 @@ const generateExportReportData = async ({
     }
 
     dailyStatsMap[dateKey].tong_so_ca += 1;
-    if (Boolean(log.co_gian_lan)) dailyStatsMap[dateKey].so_lan_gian_lan += 1;
+    if (log.co_gian_lan) dailyStatsMap[dateKey].so_lan_gian_lan += 1;
     if (log.trang_thai === 'on_time') dailyStatsMap[dateKey].so_lan_dung_gio += 1;
     else if (log.trang_thai === 'late') dailyStatsMap[dateKey].so_lan_di_muon += 1;
     else if (log.trang_thai === 'early_leave') dailyStatsMap[dateKey].so_lan_ve_som += 1;

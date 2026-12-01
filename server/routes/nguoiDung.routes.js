@@ -11,8 +11,7 @@ const {
   registerFaceDescriptor,
   deleteFaceDescriptor,
 } = require('../controllers/nguoiDung.controller');
-const { verifyToken, verifyRole, requirePermission, requireAnyPermission } = require('../middlewares/xacThuc.middleware');
-const { PERMISSIONS } = require('../config/permissions');
+const { verifyToken, verifyRole } = require('../middlewares/xacThuc.middleware');
 const { uploadFaceImages } = require('../middlewares/taiAnhKhuonMat.middleware');
 const { UNIT_LEADER_ROLES } = require('../utils/vaiTro.utils');
 

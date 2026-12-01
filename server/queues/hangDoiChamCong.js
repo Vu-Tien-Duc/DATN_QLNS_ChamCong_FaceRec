@@ -1,7 +1,7 @@
 // Hàng đợi xử lý điểm danh giờ cao điểm (BullMQ + Redis), tự động fallback xử lý đồng bộ khi Redis offline
 
 const { Queue, Worker, UnrecoverableError } = require('bullmq');
-const { getRedisClient, isRedisReady } = require('../config/redis');
+const { isRedisReady } = require('../config/redis');
 
 const QUEUE_NAME = 'attendance-punch-queue';
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
@@ -25,7 +25,7 @@ const getQueueConnectionOptions = () => {
         enableOfflineQueue: false,
         connectTimeout: 1000,
       };
-    } catch (_) {}
+    } catch {}
   }
 
   const parsedEnvDb = process.env.REDIS_DB !== undefined && /^\d+$/.test(String(process.env.REDIS_DB))
@@ -46,14 +46,12 @@ const getQueueConnectionOptions = () => {
 
 let punchQueue = null;
 let punchWorker = null;
-let isQueueOnline = false;
 
 // Khởi tạo hàng đợi BullMQ (trả về null khi tắt hoặc Redis offline để dùng fallback đồng bộ)
 const getPunchQueue = () => {
   if (punchQueue) return punchQueue;
 
   if (process.env.DISABLE_BULLMQ === 'true' || !isRedisReady()) {
-    isQueueOnline = false;
     return null;
   }
 
@@ -73,15 +71,11 @@ const getPunchQueue = () => {
     });
 
     punchQueue.on('error', (err) => {
-      isQueueOnline = false;
       if (process.env.NODE_ENV !== 'test') {
         console.warn(`[BullMQ Queue Error]: ${err.message}. Kích hoạt chế độ Fallback Đồng bộ.`);
       }
     });
-
-    isQueueOnline = true;
-  } catch (error) {
-    isQueueOnline = false;
+  } catch {
     punchQueue = null;
   }
 
@@ -168,7 +162,7 @@ const addPunchJob = async (jobData) => {
       try {
         const { emitQueueStats } = require('../config/socket');
         getPunchQueueStats().then((stats) => emitQueueStats(stats)).catch(() => {});
-      } catch (_) {}
+      } catch {}
       return {
         success: true,
         queued: true,
@@ -243,7 +237,7 @@ const startPunchWorker = (concurrency = 5) => {
     });
 
     return punchWorker;
-  } catch (error) {
+  } catch {
     punchWorker = null;
     return null;
   }
@@ -294,16 +288,15 @@ const closePunchQueue = async () => {
   if (punchWorker) {
     try {
       await punchWorker.close();
-    } catch (_) {}
+    } catch {}
     punchWorker = null;
   }
   if (punchQueue) {
     try {
       await punchQueue.close();
-    } catch (_) {}
+    } catch {}
     punchQueue = null;
   }
-  isQueueOnline = false;
 };
 
 module.exports = {

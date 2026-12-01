@@ -55,7 +55,7 @@ class CauHinhHeThong extends Model {
       if (doc && doc.gia_tri !== undefined && doc.gia_tri !== null) {
         return doc.gia_tri;
       }
-    } catch (_) {
+    } catch {
       // Fallback khi bảng chưa đồng bộ hoặc lỗi truy vấn
     }
     if (fallback !== null && fallback !== undefined) {
@@ -95,7 +95,7 @@ CauHinhHeThong.init(
         if (!raw) return raw;
         try {
           return JSON.parse(raw);
-        } catch (_) {
+        } catch {
           return raw;
         }
       },

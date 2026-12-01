@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import toast from 'react-hot-toast';
 import { UserProfile, UserRoleLegacy } from '../types';
-import { clearApiClientAuthHeader, FORCE_LOGOUT_MESSAGE_KEY } from '../api/apiClient';
-import { authApi, LoginPayload } from '../api/xacThuc.api';
-import { disconnectSocket, updateSocketAuthToken } from '../api/socket';
+import { clearApiClientAuthHeader, FORCE_LOGOUT_MESSAGE_KEY } from '../services/ketNoiApi';
+import { authApi, LoginPayload } from '../services/xacThuc.api';
+import { disconnectSocket, updateSocketAuthToken } from '../services/ketNoiSocket';
 
 export const SESSION_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const LAST_ACTIVITY_KEY = 'ntu_last_activity';

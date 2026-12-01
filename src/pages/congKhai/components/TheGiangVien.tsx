@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, BookOpen, ArrowRight } from 'lucide-react';
-import { PublicFacultyItem } from '../../../api/public_giangvien/giangVien.api';
+import { PublicFacultyItem } from '../../../services/giangVienCongKhai.api';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
 
 interface FacultyCardProps {

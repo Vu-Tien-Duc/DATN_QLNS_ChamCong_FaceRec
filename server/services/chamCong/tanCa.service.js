@@ -11,7 +11,6 @@ const {
   ServiceError,
   normalizeAttendanceMethod,
   calculateActualTeachingPeriods,
-  getVietnamTime,
   getVietnamDayRange,
   calculateCheckOutStatus,
 } = require('../../utils/thoiGianChamCong.utils');
@@ -160,11 +159,9 @@ const performCheckOut = async ({
   );
 
   let workingMinutes = openLog.thoi_luong_lam_viec_phut || 0;
-  let soGioCong = 0;
   if (openLog.thoi_gian_vao) {
     const diffMs = now.getTime() - new Date(openLog.thoi_gian_vao).getTime();
     workingMinutes = Math.max(0, Math.round(diffMs / 60000));
-    soGioCong = parseFloat((workingMinutes / 60).toFixed(2));
   }
 
   const soTietThucDay = await calculateActualTeachingPeriods(
@@ -238,7 +235,7 @@ const performCheckOut = async ({
         details: { userId: nguoi_dung_id, attendanceId: openLog.id },
       });
     }
-  } catch (_) {}
+  } catch {}
 
   NhatKyKiemToan?.create?.({
     nguoi_thuc_hien_id: nguoi_dung_id,

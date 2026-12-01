@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { CreateDepartmentPayload, DepartmentItem, DepartmentType, UserProfile } from '../../../../types';
-import { attendanceApi } from '../../../../api/chamCong.api';
+import { attendanceApi } from '../../../../services/chamCong.api';
 import { Button } from '../../../../components/chung/NutBam';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
 import {

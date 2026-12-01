@@ -5,18 +5,18 @@ import {
   CalendarCheck,
   FileText,
 } from 'lucide-react';
-import { BackendLeaveType } from '../../../api/donNghiPhep.api';
+import { BackendLeaveType } from '../../../services/donNghiPhep.api';
 
 export interface CreateLeaveFormState {
-  type: BackendLeaveType;
-  startDate: string;
-  endDate: string;
-  isHalfDay: boolean;
-  leavePeriods: string;
-  scheduleId: string;
-  substituteShiftId: string;
-  substituteTeacherId: string;
-  makeupDate: string;
+  loai_don: BackendLeaveType;
+  ngay_bat_dau: string;
+  ngay_ket_thuc: string;
+  nua_ngay: boolean;
+  so_tiet_nghi: string;
+  lich_trinh_id: string;
+  ca_thay_the_id: string;
+  giang_vien_day_thay_id: string;
+  ngay_day_bu: string;
   file: File | null;
 }
 

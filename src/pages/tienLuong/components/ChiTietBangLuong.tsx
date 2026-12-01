@@ -1,5 +1,5 @@
 import React from 'react';
-import { PayrollRecord } from '../../../api/phieuLuong.api';
+import { PayrollRecord } from '../../../services/phieuLuong.api';
 import { formatVND } from '../../../utils/dinhDang';
 import {
   getAllowanceRows,

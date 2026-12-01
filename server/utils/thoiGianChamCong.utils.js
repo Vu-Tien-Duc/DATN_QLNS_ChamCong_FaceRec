@@ -203,7 +203,7 @@ const calculateActualTeachingPeriods = async (
     if (rule && typeof rule === 'object' && typeof rule.lam_tron_tiet === 'string') {
       roundingMode = rule.lam_tron_tiet.trim().toUpperCase();
     }
-  } catch (_) {}
+  } catch {}
 
   const roundPeriods = (val) => (roundingMode === 'FLOOR' ? Math.floor(val) : Math.round(val));
 

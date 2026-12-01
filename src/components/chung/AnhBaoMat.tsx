@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { apiClient } from '../../api/apiClient';
+import { apiClient } from '../../services/ketNoiApi';
 
 interface AnhBaoMatProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> {
   src?: string | null;

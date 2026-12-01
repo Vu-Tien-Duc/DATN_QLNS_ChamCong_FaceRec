@@ -12,7 +12,9 @@ const {
   NgayNghiLe,
 } = require('../../models');
 const { resolveSingleOccurrenceTimestamp } = require('../../utils/ngayLichTrinh.utils');
+const { isUserInDeanScope } = require('../../utils/phamViTruongKhoa');
 const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
+const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { PERMISSIONS, hasPermission } = require('../../config/permissions');
 const { isValidCalendarDate } = require('./ngayNghiLe.service');
 const ServiceError = require('../../utils/loiNghiepVu');
@@ -284,9 +286,10 @@ const detectScheduleConflicts = async ({
   const startStr = ngay_bat_dau ? String(ngay_bat_dau).slice(0, 10) : null;
   const endStr = ngay_ket_thuc ? String(ngay_ket_thuc).slice(0, 10) : startStr;
 
-  const where = {
-    ...(excludeScheduleId ? { id: { [Op.ne]: excludeScheduleId } } : {}),
-  };
+  const where = {};
+  if (excludeScheduleId) {
+    where.id = { [Op.ne]: excludeScheduleId };
+  }
   if (startStr && endStr) {
     where.ngay_bat_dau = { [Op.lte]: endStr };
     where.ngay_ket_thuc = { [Op.gte]: startStr };
@@ -520,7 +523,40 @@ const validateScheduleTimeAndDates = ({
   }
 };
 
+const fetchScheduleById = async (scheduleId, currentUser) => {
+  if (!isValidUuid(scheduleId)) {
+    throw new ServiceError('ID lịch trình không hợp lệ.', 400);
+  }
+  const schedule = await LichTrinh.findByPk(scheduleId, { include: INCLUDE_SCHEDULE });
+  if (!schedule) {
+    throw new ServiceError('Không tìm thấy thông tin lịch giảng dạy/công tác.', 404);
+  }
+
+  const isGlobalViewer = hasAnyActiveRole(currentUser, [...GLOBAL_ADMIN_ROLES, 'dao_tao']);
+  const isUnitLeader = !isGlobalViewer && hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES);
+  const substituteIds = Array.isArray(schedule.ngoai_le)
+    ? schedule.ngoai_le
+        .filter((e) => e?.trang_thai === 'doi_ca' && e?.giang_vien_day_thay_id)
+        .map((e) => String(e.giang_vien_day_thay_id))
+    : [];
+  const isAssignedSubstitute = substituteIds.includes(String(currentUser.id));
+
+  if (!isGlobalViewer && !isUnitLeader) {
+    if (String(schedule.nguoi_dung_id) !== String(currentUser.id) && !isAssignedSubstitute) {
+      throw new ServiceError('Bạn không có quyền xem lịch trình của người khác.', 403);
+    }
+  } else if (isUnitLeader) {
+    const inScope = await isUserInDeanScope(currentUser, schedule.nguoi_dung_id);
+    if (!inScope && String(schedule.nguoi_dung_id) !== String(currentUser.id) && !isAssignedSubstitute) {
+      throw new ServiceError('Bạn không có quyền xem lịch trình của nhân sự ngoài khoa.', 403);
+    }
+  }
+
+  return formatScheduleOutput(schedule);
+};
+
 module.exports = {
+  fetchScheduleById,
   INCLUDE_SCHEDULE,
   INCLUDE_USER_SCHEDULE_CHECK,
   isGlobalScheduleManager,

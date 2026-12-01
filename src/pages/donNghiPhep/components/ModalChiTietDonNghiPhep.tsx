@@ -21,7 +21,7 @@ import { AnhBaoMat } from '../../../components/chung/AnhBaoMat';
 import {
   LeaveRequestData,
   LeaveBalanceData,
-} from '../../../api/donNghiPhep.api';
+} from '../../../services/donNghiPhep.api';
 import { formatDateVN, formatDateTimeVN } from '../../../utils/dinhDang';
 import { getLeaveTypeMeta, getLeaveStatusMeta } from './donNghiPhep.helpers';
 

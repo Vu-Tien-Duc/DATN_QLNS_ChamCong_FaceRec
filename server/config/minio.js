@@ -4,7 +4,6 @@ const Minio = require('minio');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
-const stream = require('stream');
 
 const MINIO_ENDPOINT = process.env.MINIO_ENDPOINT || 'localhost';
 const MINIO_PORT = parseInt(process.env.MINIO_PORT, 10) || 9000;
@@ -27,7 +26,7 @@ for (const dir of [LOCAL_STORAGE_ROOT, getLocalEvidenceDir(), path.join(LOCAL_ST
   if (!fs.existsSync(dir)) {
     try {
       fs.mkdirSync(dir, { recursive: true });
-    } catch (_) {}
+    } catch {}
   }
 }
 
@@ -170,7 +169,7 @@ const putObject = async (objectKey, buffer, contentType = 'application/octet-str
         const mirrorPath = resolveLocalPath(cleanKey);
         await fsp.mkdir(path.dirname(mirrorPath), { recursive: true });
         await fsp.writeFile(mirrorPath, buffer);
-      } catch (_) {}
+      } catch {}
       return {
         objectKey: cleanKey,
         bucket: MINIO_BUCKET_NAME,
@@ -217,7 +216,7 @@ const getObject = async (objectKey) => {
         if (stat?.metaData?.['content-type']) {
           contentType = stat.metaData['content-type'];
         }
-      } catch (_) {}
+      } catch {}
 
       return {
         buffer,
@@ -225,7 +224,7 @@ const getObject = async (objectKey) => {
         size: buffer.length,
         storage: 'minio',
       };
-    } catch (error) {
+    } catch {
     }
   }
 
@@ -271,7 +270,7 @@ const getObjectStream = async (objectKey) => {
         const stat = await minioClient.statObject(MINIO_BUCKET_NAME, cleanKey);
         contentType = stat?.metaData?.['content-type'] || contentType;
         size = stat?.size || 0;
-      } catch (_) {}
+      } catch {}
 
       return {
         stream: dataStream,
@@ -279,7 +278,7 @@ const getObjectStream = async (objectKey) => {
         size,
         storage: 'minio',
       };
-    } catch (error) {}
+    } catch {}
   }
 
   const localPath = resolveLocalPath(cleanKey);
@@ -398,7 +397,7 @@ const deleteUserFaceFiles = async (userId, staffCode = null, photoPath = null) =
             await fsp.unlink(path.join(dir, file)).catch(() => {});
           }
         }
-      } catch (_) {}
+      } catch {}
     }
   }
 };

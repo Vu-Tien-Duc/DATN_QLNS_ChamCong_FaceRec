@@ -160,7 +160,7 @@ const streamMinioFile = async (res, objectKey, isPublic) => {
     });
 
     return stream.pipe(res);
-  } catch (storageError) {
+  } catch {
     return sendError(res, 'Không tìm thấy tệp trên hệ thống lưu trữ Object Storage.', null, 404);
   }
 };

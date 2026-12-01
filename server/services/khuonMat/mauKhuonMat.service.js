@@ -274,7 +274,7 @@ const registerFaceDescriptorForUser = async ({
     });
   } catch (err) {
     console.warn('[FAISS Sync Warning]:', err.message);
-    await invalidateFaceCache().catch(() => {});
+    invalidateFaceCache();
   }
 
   NhatKyKiemToan.create({
@@ -410,9 +410,7 @@ const removeFaceDescriptorForUser = async ({ id, currentUser, ip }) => {
     where: { nguoi_dung_id: targetUser.id },
     attributes: ['id', 'anh_dai_dien'],
   });
-  const storedFaceUrls = [
-    ...(existingTemplates || []).map((t) => t.anh_dai_dien).filter(Boolean),
-  ];
+  const storedFaceUrls = (existingTemplates || []).map((t) => t.anh_dai_dien).filter(Boolean);
   const currentAvatar = targetUser.anh_dai_dien || '';
   if (currentAvatar.includes('/khuon_mat/face-') || currentAvatar.includes('face-')) {
     storedFaceUrls.push(currentAvatar);
@@ -446,7 +444,7 @@ const removeFaceDescriptorForUser = async ({ id, currentUser, ip }) => {
     await removeFaissTemplate(String(targetUser.id));
   } catch (err) {
     console.warn('[FAISS Remove Warning]:', err.message);
-    await invalidateFaceCache().catch(() => {});
+    invalidateFaceCache();
   }
 
   NhatKyKiemToan.create({

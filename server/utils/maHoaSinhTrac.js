@@ -65,7 +65,7 @@ const decryptBiometricJson = (raw, fallback = null) => {
   if (typeof raw === 'string') {
     try {
       parsed = JSON.parse(raw);
-    } catch (_) {
+    } catch {
       return fallback;
     }
   }

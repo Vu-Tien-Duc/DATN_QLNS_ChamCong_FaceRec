@@ -410,7 +410,7 @@ const executePunchPersistence = async ({
         .then(emitWithUser)
         .catch(() => {});
     }
-  } catch (_) {}
+  } catch {}
 
   return { actionType, attendanceRecord, geoCheck };
 };

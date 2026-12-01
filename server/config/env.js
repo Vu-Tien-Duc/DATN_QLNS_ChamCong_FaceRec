@@ -76,7 +76,7 @@ const validateEnvironment = () => {
       if (!['http:', 'https:'].includes(url.protocol)) {
         errors.push('FACE_SERVICE_URL phải có giao thức http:// hoặc https://.');
       }
-    } catch (error) {
+    } catch {
       errors.push('FACE_SERVICE_URL không hợp lệ. Ví dụ: http://127.0.0.1:8001');
     }
   }
@@ -87,7 +87,7 @@ const validateEnvironment = () => {
       if (!['redis:', 'rediss:'].includes(url.protocol)) {
         errors.push('REDIS_URL phải có giao thức redis:// hoặc rediss://.');
       }
-    } catch (error) {
+    } catch {
       errors.push('REDIS_URL không hợp lệ. Ví dụ: redis://localhost:6379');
     }
   }

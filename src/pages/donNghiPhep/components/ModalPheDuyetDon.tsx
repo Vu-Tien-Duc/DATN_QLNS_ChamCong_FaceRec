@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { CheckCircle2, Paperclip, X, XCircle } from 'lucide-react';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 import { Button } from '../../../components/chung/NutBam';
-import { LeaveRequestData } from '../../../api/donNghiPhep.api';
+import { LeaveRequestData } from '../../../services/donNghiPhep.api';
 
 export interface ApprovalModalSubmitPayload {
   approvalNote: string;

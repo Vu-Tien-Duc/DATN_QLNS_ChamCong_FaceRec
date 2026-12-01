@@ -2,7 +2,7 @@ import React from 'react';
 import { Edit3, X } from 'lucide-react';
 import { Button } from '../../../../components/chung/NutBam';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
-import { AttendanceHistoryItem } from '../../../../api/chamCong.api';
+import { AttendanceHistoryItem } from '../../../../services/chamCong.api';
 
 // =============================================================================
 // PROPS

@@ -275,7 +275,7 @@ const performCheckIn = async ({
         details: { userId: nguoi_dung_id, attendanceId: attendance.id },
       });
     }
-  } catch (_) {}
+  } catch {}
 
   NhatKyKiemToan?.create?.({
     nguoi_thuc_hien_id: nguoi_dung_id,

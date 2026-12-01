@@ -66,27 +66,36 @@ export function getShiftCardStyle(shiftName: string) {
 }
 
 export interface ScheduleFormData {
-  userId: string;
-  shiftId: string;
-  subjectId: string;
-  roomId: string;
+  nguoi_dung_id: string;
+  ca_id: string;
+  mon_hoc_id: string;
+  phong_hoc: string;
   co_so: string;
-  weekday: number | '';
-  startPeriod: number | '';
-  periodCount: number | '';
-  startTime: string;
-  endTime: string;
-  startDate: string;
-  endDate: string;
-  isRecurring: boolean;
-  scheduleType: ScheduleType;
-  makeupDate: string;
-  academicYear: string;
-  semester: number | '';
-  latitude: number;
-  longitude: number;
-  radiusMeters: number;
+  thu_trong_tuan: number | '';
+  tiet_bat_dau: number | '';
+  so_tiet: number | '';
+  gio_bat_dau: string;
+  gio_ket_thuc: string;
+  ngay_bat_dau: string;
+  ngay_ket_thuc: string;
+  lap_lai_hang_tuan: boolean;
+  loai_lich: ScheduleType;
+  ngay_day_bu: string;
+  nam_hoc: string;
+  hoc_ky: number | '';
+  vi_do: number;
+  kinh_do: number;
+  ban_kinh_met: number;
   la_truc_tuyen: boolean;
+}
+
+export interface ScheduleExceptionFormData {
+  ngay: string;
+  trang_thai: ScheduleExceptionStatus | string;
+  ly_do: string;
+  ngay_day_bu: string;
+  giang_vien_day_thay_id: string;
+  ca_thay_the_id: string;
 }
 
 // 7 Days of week in chronological order Monday -> Sunday

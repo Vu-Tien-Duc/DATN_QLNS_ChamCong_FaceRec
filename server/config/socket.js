@@ -213,7 +213,7 @@ const initSocketServer = (httpServer, customOptions = {}) => {
       }
     });
 
-    socket.on('disconnect', (reason) => {});
+    socket.on('disconnect', () => {});
   });
 
   return io;
@@ -334,7 +334,7 @@ const emitFraudAlert = (alertData) => {
     }
 
     return true;
-  } catch (err) {
+  } catch {
     return false;
   }
 };
@@ -368,7 +368,7 @@ const emitLeaveRequestUpdate = (leaveData) => {
     }
 
     return true;
-  } catch (err) {
+  } catch {
     return false;
   }
 };
@@ -384,7 +384,7 @@ const emitQueueStats = (queueStats) => {
       timestamp: Date.now(),
     });
     return true;
-  } catch (err) {
+  } catch {
     return false;
   }
 };
@@ -401,11 +401,11 @@ const disconnectUserSockets = (userId, reason = null) => {
     const timer = setTimeout(() => {
       try {
         io?.in(roomName).disconnectSockets(true);
-      } catch (_) {}
+      } catch {}
     }, 150);
     if (typeof timer.unref === 'function') timer.unref();
     return 1;
-  } catch (_) {
+  } catch {
     return 0;
   }
 };
@@ -417,7 +417,7 @@ const closeSocketServer = async () => {
       await new Promise((resolve) => {
         io.close(() => resolve());
       });
-    } catch (_) {}
+    } catch {}
     io = null;
   }
 };

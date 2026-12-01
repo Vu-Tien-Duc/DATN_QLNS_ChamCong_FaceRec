@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { DepartmentItem } from '../../../components/chung/ChonDonVi';
-import { attendanceApi } from '../../../api/chamCong.api';
+import { attendanceApi } from '../../../services/chamCong.api';
 import { formatTimeVN } from '../../../utils/dinhDang';
 
 // =============================================================================

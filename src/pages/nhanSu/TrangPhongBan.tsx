@@ -2,15 +2,15 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { FolderTree, Plus, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../stores/useXacThucStore';
-import { departmentApi } from '../../api/phongBan.api';
-import { userApi, UserListResponse } from '../../api/nguoiDung.api';
+import { departmentApi } from '../../services/phongBan.api';
+import { userApi, UserListResponse } from '../../services/nguoiDung.api';
 import { CreateDepartmentPayload, DepartmentItem, DepartmentType, UserProfile } from '../../types';
 import { PageHeader } from '../../components/chung/TieuDeTrang';
 import { CompactStatsBar } from '../../components/chung/ThanhThongKeGon';
 import { Button } from '../../components/chung/NutBam';
 import { hasRole } from '../../utils/phanQuyen';
 import { CayCoCauToChuc } from './components/phongBan/CayCoCauToChuc';
-import { ChiTietDonViPanel } from './components/phongBan/ChiTietDonViPanel';
+import { ChiTietDonViPanel } from './components/phongBan/KhungChiTietDonVi';
 import { ModalFormDonVi } from './components/phongBan/ModalFormDonVi';
 import { ModalXoaDonVi } from './components/phongBan/ModalXoaDonVi';
 import { ModalHoSoThanhVien } from './components/phongBan/ModalHoSoThanhVien';

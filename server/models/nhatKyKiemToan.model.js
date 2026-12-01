@@ -63,7 +63,7 @@ const runWithAuditChainLock = async (task) =>
     let redisHelpers = null;
     try {
       redisHelpers = require('../config/redis');
-    } catch (_) {
+    } catch {
       return task();
     }
 

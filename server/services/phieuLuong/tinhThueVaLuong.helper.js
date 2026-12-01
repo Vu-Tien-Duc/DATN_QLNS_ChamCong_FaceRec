@@ -341,7 +341,7 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
     }
 
     // Bản ghi còn gắn cờ gian lận (chưa được gỡ cờ hợp lệ) → không cộng công / giờ dạy
-    if (Boolean(log.co_gian_lan)) {
+    if (log.co_gian_lan) {
       fraudShiftCount += 1;
       continue;
     }
@@ -367,7 +367,7 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
     let unpaidOrAbsentShifts = 0;
     for (const log of dayLogs) {
       // Bản ghi đang gắn cờ gian lận → tính như ca không hợp lệ (không cộng công)
-      if (Boolean(log.co_gian_lan)) {
+      if (log.co_gian_lan) {
         unpaidOrAbsentShifts += 1;
         continue;
       }

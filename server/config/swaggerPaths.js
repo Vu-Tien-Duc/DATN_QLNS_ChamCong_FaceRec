@@ -1,15 +1,23 @@
 // Đặc tả các endpoint và schema cho OpenAPI 3.0 (Swagger UI) — tổng hợp từ các module theo nhóm chức năng
 const { swaggerComponents, swaggerTags } = require('./swagger/componentsAndTags');
 const authAndOrgPaths = require('./swagger/authAndOrgPaths');
-const scheduleAndLeavePaths = require('./swagger/scheduleAndLeavePaths');
+const phongBanVaCongKhaiPaths = require('./swagger/phongBanVaCongKhaiPaths');
+const caLamViecVaLichTrinhPaths = require('./swagger/caLamViecVaLichTrinhPaths');
+const donNghiPhepVaMonHocPaths = require('./swagger/donNghiPhepVaMonHocPaths');
 const attendanceAndFacePaths = require('./swagger/attendanceAndFacePaths');
-const payrollReportAiPaths = require('./swagger/payrollReportAiPaths');
+const khuonMatVaTaiTepPaths = require('./swagger/khuonMatVaTaiTepPaths');
+const baoCaoThongBaoKiemToanPaths = require('./swagger/baoCaoThongBaoKiemToanPaths');
+const phieuLuongVaAiPaths = require('./swagger/phieuLuongVaAiPaths');
 
 const swaggerPaths = {
   ...authAndOrgPaths,
-  ...scheduleAndLeavePaths,
+  ...phongBanVaCongKhaiPaths,
+  ...caLamViecVaLichTrinhPaths,
+  ...donNghiPhepVaMonHocPaths,
   ...attendanceAndFacePaths,
-  ...payrollReportAiPaths,
+  ...khuonMatVaTaiTepPaths,
+  ...baoCaoThongBaoKiemToanPaths,
+  ...phieuLuongVaAiPaths,
 };
 
 module.exports = {

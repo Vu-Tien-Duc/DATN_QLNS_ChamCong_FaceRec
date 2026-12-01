@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Cpu, RefreshCw, Layers } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { attendanceApi } from '../../../api/chamCong.api';
+import { attendanceApi } from '../../../services/chamCong.api';
 import { Card, CardContent } from '../../../components/chung/TheThongTin';
 import { Button } from '../../../components/chung/NutBam';
 

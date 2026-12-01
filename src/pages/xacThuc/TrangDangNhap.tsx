@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { FORCE_LOGOUT_MESSAGE_KEY } from '../../api/apiClient';
+import { FORCE_LOGOUT_MESSAGE_KEY } from '../../services/ketNoiApi';
 import {
   GraduationCap,
   Mail,

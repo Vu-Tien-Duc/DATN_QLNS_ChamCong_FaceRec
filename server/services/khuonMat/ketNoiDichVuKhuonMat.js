@@ -3,7 +3,6 @@ const { Op } = require('sequelize');
 const FACE_SERVICE_URL = process.env.FACE_SERVICE_URL || 'http://127.0.0.1:8001';
 const {
   cacheFaceVectors,
-  getCachedFaceVectors,
   invalidateFaceCache,
 } = require('../../config/redis');
 const { getConfigSync } = require('../heThong/cauHinhHeThong.service');
@@ -59,12 +58,15 @@ const callFaceService = async ({ path, method = 'GET', body = null, headers = {}
   };
   let response;
   try {
-    response = await fetch(`${FACE_SERVICE_URL}${path}`, {
+    const fetchOptions = {
       method,
       headers: mergedHeaders,
-      body,
       signal: AbortSignal.timeout(timeoutMs),
-    });
+    };
+    if (method !== 'GET' && method !== 'HEAD' && body !== null && body !== undefined) {
+      fetchOptions.body = body;
+    }
+    response = await fetch(`${FACE_SERVICE_URL}${path}`, fetchOptions);
   } catch (cause) {
     const error = new Error(
       cause.name === 'TimeoutError'

@@ -9,7 +9,6 @@ const { redisGet, redisSet } = require('../../config/redis');
 const {
   ServiceError,
   calculateActualTeachingPeriods,
-  getVietnamTime,
   getVietnamDayRange,
   calculateCheckOutStatus,
 } = require('../../utils/thoiGianChamCong.utils');
@@ -315,7 +314,7 @@ const processScanQRCode = async ({
           details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
         });
       }
-    } catch (_) {}
+    } catch {}
 
     NhatKyKiemToan?.create?.({
       nguoi_thuc_hien_id: nguoi_dung_id,
@@ -428,7 +427,7 @@ const processScanQRCode = async ({
         details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
       });
     }
-  } catch (_) {}
+  } catch {}
 
   NhatKyKiemToan?.create?.({
     nguoi_thuc_hien_id: nguoi_dung_id,

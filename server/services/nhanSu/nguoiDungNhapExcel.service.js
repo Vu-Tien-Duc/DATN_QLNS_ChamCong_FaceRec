@@ -10,7 +10,7 @@ const {
   formatUserDetail,
   prepareNewUserRecords,
   persistPreparedUser,
-} = require('./nguoiDungValidation.helper');
+} = require('./nguoiDungTaoVaDinhDang.helper');
 
 const MAX_EXCEL_IMPORT_ROWS = 200;
 

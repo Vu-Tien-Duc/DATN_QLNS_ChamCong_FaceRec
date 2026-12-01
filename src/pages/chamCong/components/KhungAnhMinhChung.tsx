@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Camera } from 'lucide-react';
-import { attendanceApi } from '../../../api/chamCong.api';
+import { attendanceApi } from '../../../services/chamCong.api';
 import { AnhBaoMat } from '../../../components/chung/AnhBaoMat';
 
 interface KhungAnhMinhChungProps {

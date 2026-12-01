@@ -7,7 +7,7 @@ const { DonNghiPhep, NguoiDung, HoSoCanBo, LichTrinh, VaiTroNguoiDung, NhatKyKie
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { getDeanScopedUserIds, isUserInDeanScope } = require('../../utils/phamViTruongKhoa');
-const { normalizeRole, UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
+const { UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const {
   ServiceError,
@@ -70,7 +70,7 @@ const createLeaveRequestDomain = async ({
     }
 
     const start = new Date(ngay_bat_dau);
-    const end = Boolean(isHalfDay) ? new Date(ngay_bat_dau) : new Date(ngay_ket_thuc);
+    const end = isHalfDay ? new Date(ngay_bat_dau) : new Date(ngay_ket_thuc);
 
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
       throw new ServiceError('Ngày bắt đầu hoặc ngày kết thúc không hợp lệ.', 400);
@@ -411,7 +411,7 @@ const createLeaveRequestDomain = async ({
         don_vi_chinh_id: applicantInfo?.don_vi_chinh_id || null,
         ho_ten_nguoi_tao: applicantInfo?.ho_ten || null,
       });
-    } catch (_) {}
+    } catch {}
 
     return createdDoc;
       },

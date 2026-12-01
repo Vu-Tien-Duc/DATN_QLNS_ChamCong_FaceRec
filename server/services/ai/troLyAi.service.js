@@ -5,7 +5,7 @@ const {
   getGeminiChatModelChain,
   sanitizeModelName,
 } = require('./nhaCungCapAi.service');
-const { buildAIContext, detectAutoAiMode, classifyRagIntent, SUPPORTED_MODES } = require('./nguCanhAi.service');
+const { buildAIContext, classifyRagIntent, SUPPORTED_MODES } = require('./nguCanhAi.service');
 const { extractTextFromBuffer, inspectImageBufferSafety } = require('./docTaiLieuAi.service');
 const {
   ingestDocument,

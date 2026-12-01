@@ -14,7 +14,6 @@ const { PERMISSIONS, hasPermission } = require('../../config/permissions');
 const { UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const ServiceError = require('../../utils/loiNghiepVu');
 const {
-  calculateCalendarDays,
   toDateKey,
   isSystemAdminUser,
   resolveDepartmentIdsTree,

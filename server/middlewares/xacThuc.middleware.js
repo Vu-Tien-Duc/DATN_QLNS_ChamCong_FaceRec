@@ -171,7 +171,7 @@ const attachOptionalUser = (req, res, next) => {
       }
       req.token = token;
     }
-  } catch (_) {
+  } catch {
     // Bỏ qua lỗi giải mã để thao tác đăng xuất vẫn xóa được cookie/refreshToken
   }
   return next();

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
-import { PayrollRecord } from '../../../api/phieuLuong.api';
+import { PayrollRecord } from '../../../services/phieuLuong.api';
 import { STATUS_CONFIG } from './phieuLuong.helpers';
 import { ChiTietBangLuong } from './ChiTietBangLuong';
 

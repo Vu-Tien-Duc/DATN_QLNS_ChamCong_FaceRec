@@ -107,7 +107,7 @@ const redisGet = async (key) => {
   if (isRedisReady()) {
     try {
       return await redisClient.get(key);
-    } catch (_) {}
+    } catch {}
   }
   const item = memoryStore.get(key);
   if (!item) return null;
@@ -130,7 +130,7 @@ const redisSet = async (key, value, ttlSeconds = null) => {
         await redisClient.set(key, strVal);
       }
       return true;
-    } catch (_) {}
+    } catch {}
   }
 
   const expiresAt = ttlSeconds && ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null;
@@ -143,7 +143,7 @@ const redisDel = async (key) => {
   if (isRedisReady()) {
     try {
       await redisClient.del(key);
-    } catch (_) {}
+    } catch {}
   }
   memoryStore.delete(key);
   return true;
@@ -182,7 +182,7 @@ const checkAndSetCooldown = async (userId, cooldownSeconds = 60) => {
       const ttl = await redisClient.ttl(key);
       const remainingSeconds = ttl > 0 ? ttl : cooldownSeconds;
       return { allowed: false, remainingSeconds };
-    } catch (_) {}
+    } catch {}
   }
 
   const item = memoryStore.get(key);
@@ -205,7 +205,7 @@ const getCooldownRemaining = async (userId) => {
     try {
       const ttl = await redisClient.ttl(key);
       return ttl > 0 ? ttl : 0;
-    } catch (_) {}
+    } catch {}
   }
   const item = memoryStore.get(key);
   if (!item || item.expiresAt <= Date.now()) return 0;
@@ -300,7 +300,7 @@ const closeRedis = async () => {
   if (redisClient) {
     try {
       await redisClient.quit();
-    } catch (_) {
+    } catch {
       redisClient.disconnect();
     }
     redisClient = null;

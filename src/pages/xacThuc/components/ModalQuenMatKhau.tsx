@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Mail, KeyRound, Lock, CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { authApi } from '../../../api/xacThuc.api';
+import { authApi } from '../../../services/xacThuc.api';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 
 interface ModalQuenMatKhauProps {

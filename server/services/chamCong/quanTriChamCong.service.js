@@ -162,7 +162,7 @@ const updateAttendanceByAdmin = async ({
       don_vi_chinh_id: logOwner?.don_vi_chinh_id || null,
       chinh_sua_thu_cong: true,
     });
-  } catch (_) {}
+  } catch {}
 
   NhatKyKiemToan.create({
     nguoi_thuc_hien_id,

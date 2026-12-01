@@ -29,7 +29,7 @@ const healthCheckHandler = async (req, res) => {
   try {
     await sequelize.authenticate();
     dbStatus = 'CONNECTED';
-  } catch (_) {
+  } catch {
     dbStatus = 'DISCONNECTED';
   }
   return res.status(dbStatus === 'CONNECTED' ? 200 : 503).json({

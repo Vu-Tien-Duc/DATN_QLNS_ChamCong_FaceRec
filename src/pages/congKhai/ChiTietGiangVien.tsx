@@ -7,18 +7,15 @@ import {
   GraduationCap,
   BookOpen,
   ArrowLeft,
-  Calendar,
   Award,
   CheckCircle2,
   Sparkles,
-  ExternalLink,
-  Layers,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   publicFacultyApi,
   PublicFacultyDetail as FacultyDetailType,
-} from '../../api/public_giangvien/giangVien.api';
+} from '../../services/giangVienCongKhai.api';
 import { UserAvatar } from '../../components/chung/AnhDaiDienNguoiDung';
 
 export const FacultyDetail: React.FC = () => {

@@ -11,7 +11,7 @@ import { Portal } from '../../../components/chung/CongDichChuyen';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
 import { AnhBaoMat } from '../../../components/chung/AnhBaoMat';
 import { DepartmentItem } from '../../../components/chung/ChonDonVi';
-import { RegistrationStatusResponse } from '../../../api/khuonMat.api';
+import { RegistrationStatusResponse } from '../../../services/khuonMat.api';
 import { formatNameAndTitle, getEmpDepartmentName } from './dangKyKhuonMat.helpers';
 
 // =============================================================================

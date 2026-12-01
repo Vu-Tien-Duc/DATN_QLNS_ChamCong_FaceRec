@@ -297,7 +297,19 @@ const validateLeaveScheduleConflict = async ({
   });
 };
 
+// Chặn chỉnh sửa nếu bản ghi chấm công của ngày đó đã khóa sổ lương
+const assertAttendanceLogUnlocked = (existingLog, dateLabel) => {
+  if (existingLog && existingLog.da_chot) {
+    throw new ServiceError(
+      `Không thể cập nhật dữ liệu chấm công ngày ${dateLabel || existingLog.ngay_cong} vì kỳ công đã bị khóa sổ.`,
+      409,
+      'ATTENDANCE_LOCKED'
+    );
+  }
+};
+
 module.exports = {
+  assertAttendanceLogUnlocked,
   ServiceError,
   PENDING_LEAVE_STATUSES,
   getVietnamDateKey,

@@ -121,7 +121,7 @@ const readAttendanceEvidence = async (reference) => {
     const objectKey = `minh_chung/${reference}`;
     const file = await minioStorage.getObject(objectKey);
     return { buffer: file.buffer, contentType: file.contentType };
-  } catch (error) {
+  } catch {
     const notFoundError = new Error(`Không tìm thấy ảnh minh chứng: ${reference}`);
     notFoundError.code = 'ENOENT';
     notFoundError.statusCode = 404;

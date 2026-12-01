@@ -10,7 +10,7 @@ import { Button } from '../../../components/chung/NutBam';
 import {
   LeaveBalanceData,
   BackendLeaveType,
-} from '../../../api/donNghiPhep.api';
+} from '../../../services/donNghiPhep.api';
 import { ShiftItem } from '../../../types/index';
 import { formatDateVN } from '../../../utils/dinhDang';
 import { CreateLeaveFormState } from './donNghiPhep.helpers';
@@ -105,7 +105,7 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                       <strong className="text-amber-600 dark:text-amber-400 font-mono text-xs">{leaveBalance.so_ngay_cho_duyet} ngày</strong>
                     </div>
                   </div>
-                  {createFormData.type === 'nghi_phep' && calculatedFormDays > leaveBalance.so_ngay_kha_dung && (
+                  {createFormData.loai_don === 'nghi_phep' && calculatedFormDays > leaveBalance.so_ngay_kha_dung && (
                     <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1 pt-1 border-t border-rose-200/60 dark:border-rose-900/40">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       Số ngày xin nghỉ ({calculatedFormDays} ngày) vượt quá số ngày phép khả dụng ({leaveBalance.so_ngay_kha_dung} ngày)!
@@ -120,8 +120,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   Hình thức nghỉ phép:
                 </label>
                 <select
-                  value={createFormData.type}
-                  onChange={(e) => setCreateFormData({ ...createFormData, type: e.target.value as BackendLeaveType })}
+                  value={createFormData.loai_don}
+                  onChange={(e) => setCreateFormData({ ...createFormData, loai_don: e.target.value as BackendLeaveType })}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-medium"
                 >
                   <option value="nghi_phep">Nghỉ phép thường niên (Trừ vào phép năm)</option>
@@ -141,13 +141,13 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   </label>
                   <input
                     type="date"
-                    value={createFormData.startDate}
+                    value={createFormData.ngay_bat_dau}
                     onChange={(e) => {
                       const newStart = e.target.value;
                       setCreateFormData((prev) => ({
                         ...prev,
-                        startDate: newStart,
-                        endDate: prev.isHalfDay ? newStart : prev.endDate,
+                        ngay_bat_dau: newStart,
+                        ngay_ket_thuc: prev.nua_ngay ? newStart : prev.ngay_ket_thuc,
                       }));
                     }}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
@@ -157,17 +157,17 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
                     <span>Đến ngày:</span>
-                    {createFormData.isHalfDay && (
+                    {createFormData.nua_ngay && (
                       <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">(Khóa trong ngày)</span>
                     )}
                   </label>
                   <input
                     type="date"
-                    value={createFormData.isHalfDay ? createFormData.startDate : createFormData.endDate}
-                    onChange={(e) => setCreateFormData({ ...createFormData, endDate: e.target.value })}
-                    disabled={createFormData.isHalfDay}
+                    value={createFormData.nua_ngay ? createFormData.ngay_bat_dau : createFormData.ngay_ket_thuc}
+                    onChange={(e) => setCreateFormData({ ...createFormData, ngay_ket_thuc: e.target.value })}
+                    disabled={createFormData.nua_ngay}
                     className={`w-full px-3 py-2 rounded-lg border font-mono transition-colors ${
-                      createFormData.isHalfDay
+                      createFormData.nua_ngay
                         ? 'bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed select-none'
                         : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
                     }`}
@@ -181,13 +181,13 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={createFormData.isHalfDay}
+                    checked={createFormData.nua_ngay}
                     onChange={(e) => {
                       const isChecked = e.target.checked;
                       setCreateFormData((prev) => ({
                         ...prev,
-                        isHalfDay: isChecked,
-                        endDate: isChecked ? prev.startDate : prev.endDate,
+                        nua_ngay: isChecked,
+                        ngay_ket_thuc: isChecked ? prev.ngay_bat_dau : prev.ngay_ket_thuc,
                       }));
                     }}
                     className="rounded text-brand-600 focus:ring-0 cursor-pointer"
@@ -210,15 +210,15 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   type="number"
                   min={0}
                   max={20}
-                  value={createFormData.leavePeriods}
-                  onChange={(e) => setCreateFormData({ ...createFormData, leavePeriods: e.target.value })}
+                  value={createFormData.so_tiet_nghi}
+                  onChange={(e) => setCreateFormData({ ...createFormData, so_tiet_nghi: e.target.value })}
                   placeholder="Nhập số tiết nếu xin nghỉ/đổi theo tiết (VD: 2 hoặc 4)"
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
                 />
               </div>
 
               {/* Lịch học & Ngày dạy bù (nếu là day_bu) */}
-              {createFormData.type === 'day_bu' && (
+              {createFormData.loai_don === 'day_bu' && (
                 <div className="space-y-2 p-3 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
                   <div className="font-bold text-blue-700 dark:text-blue-300">
                     Thông tin lớp học cần dạy bù:
@@ -226,8 +226,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Chọn lớp học:</label>
                     <select
-                      value={createFormData.scheduleId}
-                      onChange={(e) => setCreateFormData({ ...createFormData, scheduleId: e.target.value })}
+                      value={createFormData.lich_trinh_id}
+                      onChange={(e) => setCreateFormData({ ...createFormData, lich_trinh_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn buổi giảng dạy cần bù --</option>
@@ -251,8 +251,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ngày dạy bù dự kiến:</label>
                     <input
                       type="date"
-                      value={createFormData.makeupDate}
-                      onChange={(e) => setCreateFormData({ ...createFormData, makeupDate: e.target.value })}
+                      value={createFormData.ngay_day_bu}
+                      onChange={(e) => setCreateFormData({ ...createFormData, ngay_day_bu: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-slate-900 dark:text-slate-100"
                     />
                   </div>
@@ -260,7 +260,7 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
               )}
 
               {/* Thông tin Đổi ca / Giảng viên dạy thay (nếu là doi_ca) */}
-              {createFormData.type === 'doi_ca' && (
+              {createFormData.loai_don === 'doi_ca' && (
                 <div className="space-y-2.5 p-3 rounded-xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
                   <div className="font-bold text-amber-800 dark:text-amber-300">
                     Thông tin đổi ca / phân công dạy thay:
@@ -268,8 +268,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Buổi giảng dạy liên quan:</label>
                     <select
-                      value={createFormData.scheduleId}
-                      onChange={(e) => setCreateFormData({ ...createFormData, scheduleId: e.target.value })}
+                      value={createFormData.lich_trinh_id}
+                      onChange={(e) => setCreateFormData({ ...createFormData, lich_trinh_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn buổi học cần đổi --</option>
@@ -292,8 +292,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ca làm việc thay thế:</label>
                     <select
-                      value={createFormData.substituteShiftId}
-                      onChange={(e) => setCreateFormData({ ...createFormData, substituteShiftId: e.target.value })}
+                      value={createFormData.ca_thay_the_id}
+                      onChange={(e) => setCreateFormData({ ...createFormData, ca_thay_the_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn ca thay thế --</option>
@@ -310,8 +310,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Giảng viên dạy thay:</label>
                     <select
-                      value={createFormData.substituteTeacherId}
-                      onChange={(e) => setCreateFormData({ ...createFormData, substituteTeacherId: e.target.value })}
+                      value={createFormData.giang_vien_day_thay_id}
+                      onChange={(e) => setCreateFormData({ ...createFormData, giang_vien_day_thay_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn giảng viên dạy thay --</option>
@@ -331,8 +331,8 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ngày dạy bù / đổi sang (tùy chọn):</label>
                     <input
                       type="date"
-                      value={createFormData.makeupDate}
-                      onChange={(e) => setCreateFormData({ ...createFormData, makeupDate: e.target.value })}
+                      value={createFormData.ngay_day_bu}
+                      onChange={(e) => setCreateFormData({ ...createFormData, ngay_day_bu: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     />
                   </div>

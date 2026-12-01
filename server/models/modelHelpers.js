@@ -24,7 +24,7 @@ const jsonText = (name, fallback = null) => ({
     if (raw === null || raw === undefined || raw === '') return fallback;
     try {
       return JSON.parse(raw);
-    } catch (_) {
+    } catch {
       return fallback;
     }
   },

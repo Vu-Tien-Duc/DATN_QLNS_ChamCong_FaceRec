@@ -1,4 +1,4 @@
-import { PayrollRecord } from '../../../api/phieuLuong.api';
+import { PayrollRecord } from '../../../services/phieuLuong.api';
 import { formatVND } from '../../../utils/dinhDang';
 
 const escapeHtml = (value: unknown): string =>

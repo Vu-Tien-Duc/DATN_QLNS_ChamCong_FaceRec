@@ -7,7 +7,7 @@ import {
   Receipt,
   RotateCcw,
 } from 'lucide-react';
-import { PayrollRecord } from '../../../api/phieuLuong.api';
+import { PayrollRecord } from '../../../services/phieuLuong.api';
 import { STATUS_CONFIG } from './phieuLuong.helpers';
 import { ChiTietBangLuong } from './ChiTietBangLuong';
 
