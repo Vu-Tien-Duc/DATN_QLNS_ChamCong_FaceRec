@@ -28,8 +28,8 @@ const getAuditLogs = async (params = {}) => {
     tim_kiem,
     tu_ngay,
     den_ngay,
-    trang,
-    gioi_han,
+    page,
+    limit,
   } = params;
 
   const where = {};
@@ -85,10 +85,10 @@ const getAuditLogs = async (params = {}) => {
     where.thoi_diem = { [Op.lte]: parsedEndDate };
   }
 
-  const isPaginated = trang !== undefined || gioi_han !== undefined;
+  const isPaginated = page !== undefined || limit !== undefined;
   const { page: pageNum, limit: limitNum, offset } = normalizePagination(
-    trang,
-    isPaginated ? (gioi_han ?? 20) : 500,
+    page,
+    isPaginated ? (limit ?? 20) : 500,
     1000
   );
 

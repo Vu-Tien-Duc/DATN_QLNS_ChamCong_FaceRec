@@ -134,8 +134,17 @@ const fetchPayrollById = async (id, currentUser) => {
 
 // Chuẩn bị cấu trúc cột và các dòng dữ liệu phục vụ xuất bảng lương Excel
 const exportPayrollExcelData = async ({ thang, nam, don_vi_id, currentUser }) => {
-  const { month, year, departmentId } = validatePayrollScopeParams({ thang, nam, don_vi_id });
-  const payrolls = await fetchPayrolls({ thang: month, nam: year, don_vi_id: departmentId, currentUser });
+  const { thang: validMonth, nam: validYear, don_vi_id: scopedDeptId } = validatePayrollScopeParams({
+    thang,
+    nam,
+    don_vi_id,
+  });
+  const payrolls = await fetchPayrolls({
+    thang: validMonth,
+    nam: validYear,
+    don_vi_id: scopedDeptId,
+    currentUser,
+  });
 
   const headers = [
     { key: 'stt', label: 'STT' },
@@ -186,9 +195,9 @@ const exportPayrollExcelData = async ({ thang, nam, don_vi_id, currentUser }) =>
   );
 
   return {
-    tieu_de: `BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${month}/${year}`,
-    thang: month,
-    nam: year,
+    tieu_de: `BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG ${validMonth}/${validYear}`,
+    thang: validMonth,
+    nam: validYear,
     tong_nhan_su: rows.length,
     headers,
     rows,

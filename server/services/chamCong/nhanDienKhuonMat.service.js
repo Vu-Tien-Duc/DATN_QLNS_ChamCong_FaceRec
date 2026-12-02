@@ -44,12 +44,12 @@ const mapAiMismatchResponse = (aiResult) => {
 const processFaceAttendance = async ({
   imageBuffer,
   location = null,
-  deviceId = 'MAY_CHAM_CONG_CAMERA',
-  reqIp = '127.0.0.1',
+  ma_thiet_bi = 'MAY_CHAM_CONG_CAMERA',
+  dia_chi_ip = '127.0.0.1',
   verifyOnly = false,
   useQueue = false,
   requestedAction = null,
-  expectedUserId = null,
+  nguoi_dung_id: expectedUserId = null,
 }) => {
   if (!imageBuffer) {
     throw new ServiceError('Vui lòng cung cấp hình ảnh khuôn mặt từ camera.', 400);
@@ -137,12 +137,12 @@ const processFaceAttendance = async ({
 
     const now = new Date();
     const context = await preparePunchContext({
-      userId,
-      user,
+      nguoi_dung_id: userId,
+      currentUser: user,
       requestedAction,
       punchTime: now,
       location,
-      reqIp,
+      dia_chi_ip,
     });
 
     const rollbackCooldownAndEvidence = async (evidencePath) => {
@@ -158,12 +158,12 @@ const processFaceAttendance = async ({
       await checkAndSetCooldown(userKey, 60).catch(() => {});
       const queueResponse = await addPunchJob({
         type: 'face_ai',
-        userId,
+        nguoi_dung_id: userId,
         requestedAction: context.actionType,
         punchTime: now,
         location,
-        reqIp,
-        deviceId,
+        dia_chi_ip,
+        ma_thiet_bi,
         aiResult: {
           similarity: aiResult.similarity,
           liveness_score: aiResult.liveness_score,
@@ -200,15 +200,15 @@ const processFaceAttendance = async ({
     let persisted;
     try {
       persisted = await executePunchPersistence({
-        userId,
-        user,
+        nguoi_dung_id: userId,
+        currentUser: user,
         context,
         method: 'face_ai',
         aiResult,
         evidenceRef: storedEvidencePath,
         location,
-        deviceId,
-        reqIp,
+        ma_thiet_bi,
+        dia_chi_ip,
         auditActionPrefix: 'ATTENDANCE_FACE',
         auditExtra: { diem_mat_that: aiResult.liveness_score },
       });

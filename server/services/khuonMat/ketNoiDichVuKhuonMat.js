@@ -121,11 +121,11 @@ const detectFacePose = async ({ imageBuffer, mimeType = 'image/jpeg', fileName =
 };
 
 // Gửi 5 ảnh góc mặt để đăng ký đa góc sang Face Service
-const enrollMultiAngle = async ({ files, employeeId, fullName, department }) => {
+const enrollMultiAngle = async ({ files, nguoi_dung_id, ho_ten, ten_phong_ban = null }) => {
   const formData = new FormData();
-  if (employeeId) formData.append('employee_id', employeeId);
-  if (fullName) formData.append('full_name', fullName);
-  if (department) formData.append('department', department);
+  if (nguoi_dung_id) formData.append('employee_id', nguoi_dung_id);
+  if (ho_ten) formData.append('full_name', ho_ten);
+  if (ten_phong_ban) formData.append('department', ten_phong_ban);
 
   const angleFields = [
     'image_straight',
@@ -188,12 +188,18 @@ const syncFaissTemplates = async (templates) => {
 };
 
 // Thêm hoặc cập nhật vector khuôn mặt của một nhân sự vào FAISS RAM
-const addFaissTemplate = async ({ userId, embedding, embeddings, fullName, employeeId }) => {
+const addFaissTemplate = async ({ nguoi_dung_id, embedding, embeddings, ho_ten, ma_can_bo }) => {
   const result = await callFaceService({
     path: '/v1/faiss/add',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId, embedding, embeddings, fullName, employeeId }),
+    body: JSON.stringify({
+      userId: nguoi_dung_id,
+      embedding,
+      embeddings,
+      fullName: ho_ten,
+      employeeId: ma_can_bo,
+    }),
     timeoutMs: 8000,
   });
   await invalidateFaceCache().catch(() => {});
@@ -201,12 +207,12 @@ const addFaissTemplate = async ({ userId, embedding, embeddings, fullName, emplo
 };
 
 // Xóa vector khuôn mặt của một nhân sự khỏi FAISS RAM
-const removeFaissTemplate = async (userId) => {
+const removeFaissTemplate = async (nguoi_dung_id) => {
   const result = await callFaceService({
     path: '/v1/faiss/remove',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId }),
+    body: JSON.stringify({ userId: nguoi_dung_id }),
     timeoutMs: 8000,
   });
   await invalidateFaceCache().catch(() => {});

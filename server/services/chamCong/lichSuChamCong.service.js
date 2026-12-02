@@ -25,10 +25,9 @@ const { normalizeRole, UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, hasAnyActiveRole }
 // Tra cứu lịch sử chấm công có lọc theo đơn vị, ngày, trạng thái và phân trang
 const getAttendanceHistory = async (params = {}) => {
   const {
-    vai_tro,
     nguoi_dung_id,
-    currentUserId,
-    don_vi_chinh_id,
+    don_vi_id,
+    selfOnly = false,
     trang_thai,
     phuong_thuc,
     co_gian_lan,
@@ -39,16 +38,18 @@ const getAttendanceHistory = async (params = {}) => {
   const { page, limit, offset } = normalizePagination(params.page || 1, params.limit || 20, 100);
 
   const where = {};
-  const userRole = normalizeRole(vai_tro || currentUser?.vai_tro_chinh);
-  const isGlobalViewer = currentUser ? hasAnyActiveRole(currentUser, GLOBAL_ADMIN_ROLES) : GLOBAL_ADMIN_ROLES.includes(userRole);
-  const isUnitLeaderViewer = currentUser ? hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES) : UNIT_LEADER_ROLES.includes(userRole);
+  const userRole = normalizeRole(currentUser?.vai_tro_chinh);
+  const isGlobalViewer = !selfOnly && (currentUser ? hasAnyActiveRole(currentUser, GLOBAL_ADMIN_ROLES) : GLOBAL_ADMIN_ROLES.includes(userRole));
+  const isUnitLeaderViewer = !selfOnly && (currentUser ? hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES) : UNIT_LEADER_ROLES.includes(userRole));
 
   // 1. Phân quyền truy cập (Fail-closed: chỉ GLOBAL_ADMIN_ROLES được xem toàn trường)
-  if (isGlobalViewer) {
+  if (selfOnly) {
+    where.nguoi_dung_id = currentUser?.id || nguoi_dung_id;
+  } else if (isGlobalViewer) {
     if (nguoi_dung_id) where.nguoi_dung_id = nguoi_dung_id;
-    if (don_vi_chinh_id) {
+    if (don_vi_id) {
       const usersInDept = await NguoiDung.findAll({
-        where: { don_vi_chinh_id },
+        where: { don_vi_chinh_id: don_vi_id },
         attributes: ['id'],
         raw: true,
       });
@@ -77,7 +78,7 @@ const getAttendanceHistory = async (params = {}) => {
       where.nguoi_dung_id = { [Op.in]: facultyUserIds };
     }
   } else {
-    where.nguoi_dung_id = currentUserId || currentUser?.id;
+    where.nguoi_dung_id = currentUser?.id;
   }
 
   // 2. Bộ lọc trạng thái & điều kiện

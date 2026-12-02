@@ -25,8 +25,8 @@ const ADMIN_SHIFT_NAME_REGEX = /hành\s*chính|hanh\s*chinh|văn\s*phòng|van\s*
 const TEACHING_OR_TEST_SHIFT_REGEX = /tiết\s*\d|tiet\s*\d|\btest\b|ca\s*tối|ca\s*toi/i;
 
 /** Lọc danh sách ca áp dụng cho khối hành chính, loại trừ ca tiết học/ca tối/ca test */
-const selectAdminShifts = (shifts = [], specificShiftId = null) => {
-  if (specificShiftId && isValidUuid(String(specificShiftId))) {
+const selectAdminShifts = (shifts = [], ca_id = null) => {
+  if (ca_id && isValidUuid(String(ca_id))) {
     return shifts;
   }
   const explicitAdmin = shifts.filter((s) => ADMIN_SHIFT_NAME_REGEX.test(String(s?.ten_ca || '')));
@@ -38,27 +38,27 @@ const selectAdminShifts = (shifts = [], specificShiftId = null) => {
 
 /** Đánh giá ca hành chính dự phòng dùng chung cho cán bộ hành chính và quản lý kiêm nhiệm */
 const evaluateAdminShiftFallback = async ({
-  userId,
-  specificShiftId,
-  currentWeekday,
+  nguoi_dung_id,
+  ca_id,
+  thu_trong_tuan,
   dateStr,
   startOfDay,
   endOfDay,
   currentMinutes,
   configuredCheckInWindow,
   prefix,
-  userName,
+  ho_ten,
   cancelledSchedules = [],
   sourceType = null,
 }) => {
-  const hasSpecificShift = Boolean(specificShiftId && isValidUuid(String(specificShiftId)));
-  if (!hasSpecificShift && (currentWeekday < 1 || currentWeekday > 5)) {
+  const hasSpecificShift = Boolean(ca_id && isValidUuid(String(ca_id)));
+  if (!hasSpecificShift && (thu_trong_tuan < 1 || thu_trong_tuan > 5)) {
     return {
       isNonWorkday: true,
       result: {
         canCheckIn: false,
         status: 'NO_SCHEDULE',
-        message: `${prefix} ${userName} hôm nay (cuối tuần) không có lịch làm việc hành chính.`,
+        message: `${prefix} ${ho_ten} hôm nay (cuối tuần) không có lịch làm việc hành chính.`,
       },
     };
   }
@@ -85,17 +85,17 @@ const evaluateAdminShiftFallback = async ({
 
   const shiftWhere = { kich_hoat: true };
   if (hasSpecificShift) {
-    shiftWhere.id = specificShiftId;
+    shiftWhere.id = ca_id;
   }
   const rawShifts = await CaLamViec.findAll({ where: shiftWhere, order: [['gio_bat_dau', 'ASC']] });
-  const adminShifts = selectAdminShifts(rawShifts, specificShiftId);
+  const adminShifts = selectAdminShifts(rawShifts, ca_id);
   if (!adminShifts || adminShifts.length === 0) {
     return {
       isNonWorkday: false,
       result: {
         canCheckIn: false,
         status: 'NO_SCHEDULE',
-        message: `${prefix} ${userName} hôm nay không có ca làm việc hành chính nào được kích hoạt trên hệ thống.`,
+        message: `${prefix} ${ho_ten} hôm nay không có ca làm việc hành chính nào được kích hoạt trên hệ thống.`,
       },
     };
   }
@@ -116,7 +116,7 @@ const evaluateAdminShiftFallback = async ({
 
     const existingAdminLog = await NhatKyChamCong.findOne({
       where: {
-        nguoi_dung_id: userId,
+        nguoi_dung_id,
         ca_id: shift.id,
         lich_trinh_id: null,
         [Op.or]: [
@@ -184,7 +184,7 @@ const evaluateAdminShiftFallback = async ({
       result: {
         canCheckIn: false,
         status: 'ALREADY_CHECKED_IN',
-        message: `${prefix} ${userName} đã check-in vào ca hành chính rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
+        message: `${prefix} ${ho_ten} đã check-in vào ca hành chính rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
         existingLog: alreadyCheckedInLog,
       },
     };
@@ -205,9 +205,9 @@ const evaluateAdminShiftFallback = async ({
 
 // Đánh giá lịch giảng dạy/công tác và chọn ca phù hợp để thực hiện điểm danh vào ca
 const evaluateUserScheduleForCheckIn = async (
-  userId,
-  specificShiftId = null,
-  userObj = null,
+  nguoi_dung_id,
+  ca_id = null,
+  currentUser = null,
   referenceDate = new Date(),
   { readOnly = false } = {}
 ) => {
@@ -215,20 +215,20 @@ const evaluateUserScheduleForCheckIn = async (
   const attendanceRules = getConfigSync('QUY_TAC_DIEM_DANH', {});
   const configuredCheckInWindow = Math.max(5, Number(attendanceRules?.cua_so_checkin_truoc_phut) || 30);
   const configuredDefaultLate = Math.max(1, Number(getConfigSync('DEFAULT_LATE_THRESHOLD_MINUTES', 15)) || 15);
-  const currentWeekday = nowVN.getDay();
+  const thu_trong_tuan = nowVN.getDay();
   const currentMinutes = nowVN.getHours() * 60 + nowVN.getMinutes();
   const dayRange = getVietnamDayRange(nowVN);
   const { startOfDay, endOfDay, dateStr } = dayRange;
 
-  let user = userObj && userObj.ho_ten ? userObj : null;
-  if (!user && userId && isValidUuid(userId)) {
-    user = await NguoiDung.findByPk(userId, {
+  let user = currentUser && currentUser.ho_ten ? currentUser : null;
+  if (!user && nguoi_dung_id && isValidUuid(nguoi_dung_id)) {
+    user = await NguoiDung.findByPk(nguoi_dung_id, {
       attributes: ['id', 'ho_ten', 'vai_tro_chinh'],
       include: [{ model: HoSoCanBo, as: 'ho_so', attributes: ['loai_nhan_su'] }],
     });
   }
 
-  const userName = user?.ho_ten || 'Cán bộ';
+  const ho_ten = user?.ho_ten || 'Cán bộ';
   const userRole = (user?.vai_tro_chinh || '').toLowerCase();
   const loaiNhanSu = (user?.ho_so?.loai_nhan_su || user?.loai_nhan_su || '').toLowerCase();
   const isPureLecturer = userRole === 'giang_vien' || (loaiNhanSu === 'giang_vien' && !['truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon', 'admin', 'bgh', 'tccb', 'dao_tao'].includes(userRole));
@@ -238,14 +238,14 @@ const evaluateUserScheduleForCheckIn = async (
   const prefix = isFaculty ? 'Giảng viên' : 'Cán bộ';
 
   const where = {
-    nguoi_dung_id: userId,
-    thu_trong_tuan: currentWeekday,
+    nguoi_dung_id,
+    thu_trong_tuan,
     ngay_bat_dau: { [Op.lte]: dateStr },
     ngay_ket_thuc: { [Op.gte]: dateStr },
   };
 
-  if (specificShiftId && isValidUuid(String(specificShiftId))) {
-    where.ca_id = specificShiftId;
+  if (ca_id && isValidUuid(String(ca_id))) {
+    where.ca_id = ca_id;
   }
 
   const scheduleIncludes = [
@@ -318,9 +318,9 @@ const evaluateUserScheduleForCheckIn = async (
   for (const ex of makeupExceptions) {
     if (!ex.lich_trinh) continue;
     const isForUser =
-      String(ex.giang_vien_day_thay_id || ex.lich_trinh.nguoi_dung_id) === String(userId);
+      String(ex.giang_vien_day_thay_id || ex.lich_trinh.nguoi_dung_id) === String(nguoi_dung_id);
     if (!isForUser) continue;
-    if (specificShiftId && isValidUuid(String(specificShiftId)) && String(ex.ca_thay_the_id || ex.lich_trinh.ca_id) !== String(specificShiftId)) {
+    if (ca_id && isValidUuid(String(ca_id)) && String(ex.ca_thay_the_id || ex.lich_trinh.ca_id) !== String(ca_id)) {
       continue;
     }
     if (!seenScheduleIds.has(String(ex.lich_trinh.id))) {
@@ -330,15 +330,15 @@ const evaluateUserScheduleForCheckIn = async (
   }
   for (const ex of swapExceptions) {
     if (!ex.lich_trinh) continue;
-    const isSub = ex.giang_vien_day_thay_id && String(ex.giang_vien_day_thay_id) === String(userId);
+    const isSub = ex.giang_vien_day_thay_id && String(ex.giang_vien_day_thay_id) === String(nguoi_dung_id);
     const isSelfShiftSwap =
       !ex.giang_vien_day_thay_id &&
       ex.ca_thay_the &&
-      String(ex.lich_trinh.nguoi_dung_id) === String(userId) &&
+      String(ex.lich_trinh.nguoi_dung_id) === String(nguoi_dung_id) &&
       String(ex.ngay_day_bu || ex.ngay).slice(0, 10) === dateStr;
     if (!isSub && !isSelfShiftSwap) continue;
     const effectiveShiftId = ex.ca_thay_the_id || ex.lich_trinh.ca_id;
-    if (specificShiftId && isValidUuid(String(specificShiftId)) && String(effectiveShiftId) !== String(specificShiftId)) {
+    if (ca_id && isValidUuid(String(ca_id)) && String(effectiveShiftId) !== String(ca_id)) {
       continue;
     }
     const existingIdx = schedules.findIndex((item) => String(item.id) === String(ex.lich_trinh.id));
@@ -356,21 +356,21 @@ const evaluateUserScheduleForCheckIn = async (
       return {
         canCheckIn: false,
         status: 'NO_SCHEDULE',
-        message: `Giảng viên ${userName} hôm nay không có lịch phân công giảng dạy nào trên hệ thống.`,
+        message: `Giảng viên ${ho_ten} hôm nay không có lịch phân công giảng dạy nào trên hệ thống.`,
       };
     }
 
     const adminFallback = await evaluateAdminShiftFallback({
-      userId,
-      specificShiftId,
-      currentWeekday,
+      nguoi_dung_id,
+      ca_id,
+      thu_trong_tuan,
       dateStr,
       startOfDay,
       endOfDay,
       currentMinutes,
       configuredCheckInWindow,
       prefix,
-      userName,
+      ho_ten,
       cancelledSchedules: [],
     });
     if (adminFallback.result) {
@@ -380,7 +380,7 @@ const evaluateUserScheduleForCheckIn = async (
     return {
       canCheckIn: false,
       status: 'OUTSIDE_SHIFT_WINDOW',
-      message: `${prefix} ${userName} không có ca làm việc hành chính nào đang mở vào thời điểm hiện tại.`,
+      message: `${prefix} ${ho_ten} không có ca làm việc hành chính nào đang mở vào thời điểm hiện tại.`,
     };
   }
 
@@ -424,7 +424,7 @@ const evaluateUserScheduleForCheckIn = async (
 
     const existingLog = await NhatKyChamCong.findOne({
       where: {
-        nguoi_dung_id: userId,
+        nguoi_dung_id,
         lich_trinh_id: { [Op.in]: khoi.ds_lich_trinh_id },
         [Op.or]: [
           { ngay_cong: dateStr },
@@ -486,7 +486,7 @@ const evaluateUserScheduleForCheckIn = async (
 
       if (!readOnly) {
         NhatKyKiemToan.create({
-          nguoi_thuc_hien_id: userId,
+          nguoi_thuc_hien_id: nguoi_dung_id,
           loai_chu_the: 'system',
           hanh_dong: 'SCHEDULE_AUTO_CANCELLED_LATE',
           doi_tuong_id: String(sch.id),
@@ -556,7 +556,7 @@ const evaluateUserScheduleForCheckIn = async (
     return {
       canCheckIn: false,
       status: 'ALREADY_CHECKED_IN',
-      message: `${prefix} ${userName} đã check-in vào ca làm việc này rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
+      message: `${prefix} ${ho_ten} đã check-in vào ca làm việc này rồi. Vui lòng sử dụng chức năng Check-out khi kết thúc ca.`,
       existingLog: alreadyCheckedInLog,
     };
   }
@@ -565,16 +565,16 @@ const evaluateUserScheduleForCheckIn = async (
   // → Nếu không có khối giảng dạy nào đang mở, thử tìm ca hành chính phù hợp trong ngày
   if (isFaculty && !isPureLecturer) {
     const adminFallback2 = await evaluateAdminShiftFallback({
-      userId,
-      specificShiftId,
-      currentWeekday,
+      nguoi_dung_id,
+      ca_id,
+      thu_trong_tuan,
       dateStr,
       startOfDay,
       endOfDay,
       currentMinutes,
       configuredCheckInWindow,
       prefix,
-      userName,
+      ho_ten,
       cancelledSchedules,
       sourceType: 'admin_shift_fallback',
     });
@@ -588,7 +588,7 @@ const evaluateUserScheduleForCheckIn = async (
     return {
       canCheckIn: false,
       status: 'SCHEDULE_CANCELLED_LATE',
-      message: `${prefix} ${userName} đã quá hạn điểm danh cho ${firstCancelled.shiftName} (giờ bắt đầu ${firstCancelled.startTime}, tối đa muộn ${firstCancelled.lateThreshold} phút). Hệ thống đã tự động hủy lịch và ghi nhận vắng mặt.`,
+      message: `${prefix} ${ho_ten} đã quá hạn điểm danh cho ${firstCancelled.shiftName} (giờ bắt đầu ${firstCancelled.startTime}, tối đa muộn ${firstCancelled.lateThreshold} phút). Hệ thống đã tự động hủy lịch và ghi nhận vắng mặt.`,
       cancelledSchedules,
     };
   }
@@ -618,7 +618,7 @@ const evaluateUserScheduleForCheckIn = async (
   return {
     canCheckIn: false,
     status: 'ALL_SHIFTS_COMPLETED',
-    message: `${prefix} ${userName} đã hoàn thành tất cả các ca làm việc trong ngày hôm nay.`,
+    message: `${prefix} ${ho_ten} đã hoàn thành tất cả các ca làm việc trong ngày hôm nay.`,
   };
 };
 

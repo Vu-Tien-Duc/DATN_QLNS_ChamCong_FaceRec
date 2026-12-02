@@ -10,11 +10,11 @@ const {
   LOAI_GIANG_DAY,
 } = require('../../utils/gomKhoiCaDay.utils');
 
-// Lấy khối ca dạy chứa lịch trình lichTrinhId vào ngày ngayCong (YYYY-MM-DD); trả về null nếu không xác định được
-const layKhoiTheoLichTrinh = async (nguoiDungId, lichTrinhId, ngayCong) => {
-  if (!nguoiDungId || !lichTrinhId || !ngayCong) return null;
+// Lấy khối ca dạy chứa lịch trình lich_trinh_id vào ngày ngay_cong (YYYY-MM-DD); trả về null nếu không xác định được
+const layKhoiTheoLichTrinh = async (nguoi_dung_id, lich_trinh_id, ngay_cong) => {
+  if (!nguoi_dung_id || !lich_trinh_id || !ngay_cong) return null;
 
-  const dateStr = String(ngayCong).slice(0, 10);
+  const dateStr = String(ngay_cong).slice(0, 10);
   const refDate = new Date(`${dateStr}T12:00:00+07:00`);
   const weekday = getVietnamTime(refDate).getDay();
 
@@ -25,7 +25,7 @@ const layKhoiTheoLichTrinh = async (nguoiDungId, lichTrinhId, ngayCong) => {
   const [rows, exceptionRows] = await Promise.all([
     LichTrinh.findAll({
       where: {
-        nguoi_dung_id: nguoiDungId,
+        nguoi_dung_id,
         thu_trong_tuan: weekday,
         ngay_bat_dau: { [Op.lte]: dateStr },
         ngay_ket_thuc: { [Op.gte]: dateStr },
@@ -55,9 +55,9 @@ const layKhoiTheoLichTrinh = async (nguoiDungId, lichTrinhId, ngayCong) => {
     if (!ex.lich_trinh) continue;
     const isForUser =
       ex.trang_thai === 'day_bu'
-        ? String(ex.giang_vien_day_thay_id || ex.lich_trinh.nguoi_dung_id) === String(nguoiDungId)
-        : (ex.giang_vien_day_thay_id && String(ex.giang_vien_day_thay_id) === String(nguoiDungId)) ||
-          (!ex.giang_vien_day_thay_id && ex.ca_thay_the && String(ex.lich_trinh.nguoi_dung_id) === String(nguoiDungId) &&
+        ? String(ex.giang_vien_day_thay_id || ex.lich_trinh.nguoi_dung_id) === String(nguoi_dung_id)
+        : (ex.giang_vien_day_thay_id && String(ex.giang_vien_day_thay_id) === String(nguoi_dung_id)) ||
+          (!ex.giang_vien_day_thay_id && ex.ca_thay_the && String(ex.lich_trinh.nguoi_dung_id) === String(nguoi_dung_id) &&
             String(ex.ngay_day_bu || ex.ngay).slice(0, 10) === dateStr);
     if (!isForUser) continue;
 
@@ -88,13 +88,13 @@ const layKhoiTheoLichTrinh = async (nguoiDungId, lichTrinhId, ngayCong) => {
   const nguong = Number(rules?.nguong_gop_khoi_phut);
   const khoiList = gomKhoiCaDay(donViList, Number.isFinite(nguong) ? nguong : NGUONG_GOP_KHOI_MAC_DINH_PHUT);
 
-  return khoiList.find((khoi) => khoi.ds_lich_trinh_id.includes(String(lichTrinhId))) || null;
+  return khoiList.find((khoi) => khoi.ds_lich_trinh_id.includes(String(lich_trinh_id))) || null;
 };
 
 // Kiểm tra bản ghi đang mở có được check-out lúc này không. Trả về khối ca và giờ chuẩn dùng để tính về sớm.
 // Chỉ cho check-out sau khi ca cuối của khối kết thúc (không có mốc trên) và trước khi check-in khối giảng dạy sau.
-const kiemTraChoPhepCheckOut = async ({ nguoiDungId, openLog, now = new Date(), allowManual = false }) => {
-  const khoi = await layKhoiTheoLichTrinh(nguoiDungId, openLog.lich_trinh_id, openLog.ngay_cong);
+const kiemTraChoPhepCheckOut = async ({ nguoi_dung_id, openLog, now = new Date(), allowManual = false }) => {
+  const khoi = await layKhoiTheoLichTrinh(nguoi_dung_id, openLog.lich_trinh_id, openLog.ngay_cong);
   const khoiConfig = {
     gio_bat_dau: khoi?.gio_bat_dau || openLog.ca?.gio_bat_dau,
     gio_ket_thuc: khoi?.gio_ket_thuc || openLog.ca?.gio_ket_thuc,
@@ -106,7 +106,7 @@ const kiemTraChoPhepCheckOut = async ({ nguoiDungId, openLog, now = new Date(), 
   const laterLog = openLog.lich_trinh_id
     ? await NhatKyChamCong.findOne({
         where: {
-          nguoi_dung_id: nguoiDungId,
+          nguoi_dung_id,
           ngay_cong: openLog.ngay_cong,
           id: { [Op.ne]: openLog.id },
           lich_trinh_id: { [Op.ne]: null },

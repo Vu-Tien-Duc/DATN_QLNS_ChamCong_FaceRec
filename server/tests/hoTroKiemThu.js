@@ -2,6 +2,22 @@
 process.env.NODE_ENV = 'test';
 require('dotenv').config({ quiet: true });
 
+const {
+  resolveSafeTestDbConfig,
+  verifyLiveTestConnection,
+} = require('../config/testDbSafety');
+const {
+  createTestAuditOwnershipMatcher,
+  evaluateSafeAuditTailCleanup,
+  buildTeardownDeletionPlan,
+} = require('./auditTeardown.helper');
+const { waitForPendingAuditWrites } = require('../utils/nguCanhKiemToan');
+
+const {
+  testDbName: configuredTestDbName,
+  forbiddenNames: forbiddenTestDbNames,
+} = resolveSafeTestDbConfig(process.env, '[Test Safety Guard]');
+
 const http = require('node:http');
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
@@ -44,6 +60,13 @@ const uniqueTag = () => crypto.randomUUID().slice(0, 8);
 
 const createRealTestContext = async () => {
   await connectDB();
+  await verifyLiveTestConnection(sequelize, configuredTestDbName, forbiddenTestDbNames, '[Test Safety Guard]');
+
+  const testSessionId = `test-session-${crypto.randomUUID()}`;
+  const auditBaseline = await NhatKyKiemToan.findOne({
+    order: [['thoi_diem', 'DESC'], ['id', 'DESC']],
+    attributes: ['id', 'thoi_diem', 'ma_bam_hien_tai'],
+  });
 
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -72,6 +95,9 @@ const createRealTestContext = async () => {
     const mergedHeaders = { ...headers };
     if (token) mergedHeaders.Authorization = `Bearer ${token}`;
     if (cookie) mergedHeaders.Cookie = cookie;
+    if (!Object.keys(mergedHeaders).some((k) => k.toLowerCase() === 'user-agent')) {
+      mergedHeaders['User-Agent'] = `NTU-IntegrationTest/${testSessionId}`;
+    }
 
     const options = { method, headers: mergedHeaders };
     if (body !== null && body !== undefined && method !== 'GET' && method !== 'HEAD') {
@@ -212,8 +238,28 @@ const createRealTestContext = async () => {
     return { user: fullUser, token, passwordPlain };
   };
 
+  let serverClosed = false;
+  const closeHttpServer = async () => {
+    if (serverClosed) return;
+    serverClosed = true;
+    await new Promise((resolve) => server.close(() => resolve()));
+  };
+
   const teardown = async () => {
     try {
+      const currentDbConfigName = String(sequelize.config?.database || '').trim();
+      if (
+        !currentDbConfigName ||
+        currentDbConfigName.toLowerCase() !== configuredTestDbName.toLowerCase() ||
+        forbiddenTestDbNames.has(currentDbConfigName.toLowerCase())
+      ) {
+        throw new Error(`[Test Safety Guard] Từ chối dọn dữ liệu trên DB "${currentDbConfigName}".`);
+      }
+
+      // Ngừng nhận request mới và đợi toàn bộ thao tác ghi NhatKyKiemToan bất đồng bộ hoàn tất trước khi chốt tailLogs
+      await closeHttpServer();
+      await waitForPendingAuditWrites();
+
       const {
         deptIds,
         userIds,
@@ -238,14 +284,71 @@ const createRealTestContext = async () => {
         ...payrollIds,
       ];
 
-      if (userIds.length > 0 || allTargetIds.length > 0) {
-        const auditConditions = [];
-        if (userIds.length > 0) auditConditions.push({ nguoi_thuc_hien_id: { [Op.in]: userIds } });
-        if (allTargetIds.length > 0) auditConditions.push({ doi_tuong_id: { [Op.in]: allTargetIds } });
-        if (auditConditions.length > 0) {
-          await NhatKyKiemToan.destroy({ where: { [Op.or]: auditConditions }, hooks: false });
+      // Thẩm định tính toàn vẹn chuỗi SHA-256 và chỉ xóa hậu tố liên tục thuộc phiên test hiện tại (không xóa log trước baseline hoặc xen giữa)
+      const tailWhere = auditBaseline?.thoi_diem
+        ? { thoi_diem: { [Op.gt]: auditBaseline.thoi_diem } }
+        : {};
+      const tailLogs = await NhatKyKiemToan.findAll({
+        where: tailWhere,
+        order: [['thoi_diem', 'ASC'], ['id', 'ASC']],
+        attributes: ['id', 'nguoi_thuc_hien_id', 'doi_tuong_id', 'user_agent', 'ma_bam_truoc', 'ma_bam_hien_tai', 'thoi_diem'],
+      });
+      const verifyLimit = Math.max(1000, tailLogs.length + 50);
+      const chainIntegrityBefore = await NhatKyKiemToan.xacMinhChuoi({ limit: verifyLimit });
+      const isOwnedByTestSession = createTestAuditOwnershipMatcher({
+        testSessionId,
+        userIds,
+        targetIds: allTargetIds,
+      });
+      const auditCleanupPlan = evaluateSafeAuditTailCleanup({
+        baseline: auditBaseline,
+        tailLogs,
+        isOwnedByTestSession,
+        chainIntegrityBefore,
+      });
+
+      if (auditCleanupPlan.deleteIds.length > 0) {
+        await NhatKyKiemToan.destroy({
+          where: { id: { [Op.in]: auditCleanupPlan.deleteIds } },
+          hooks: false,
+        });
+        const chainIntegrityAfter = await NhatKyKiemToan.xacMinhChuoi({ limit: verifyLimit });
+        if (!chainIntegrityAfter.isValid) {
+          throw new Error(
+            `[Audit Teardown Guard] Chuỗi SHA-256 mất toàn vẹn sau teardown (${chainIntegrityAfter.tamperedCount} bản ghi lỗi).`
+          );
         }
+      } else if (auditCleanupPlan.keptLogs.length > 0) {
+        console.warn(`[Audit Teardown Guard] ${auditCleanupPlan.reason}`);
       }
+
+      const trackedUsersMeta = userIds.length > 0
+        ? await NguoiDung.findAll({
+            where: { id: { [Op.in]: userIds } },
+            attributes: ['id', 'don_vi_chinh_id'],
+            include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['don_vi_id'] }],
+          })
+        : [];
+      const trackedDeptsMeta = deptIds.length > 0
+        ? await PhongBan.findAll({
+            where: { id: { [Op.in]: deptIds } },
+            attributes: ['id', 'don_vi_cha_id', 'truong_don_vi_id'],
+          })
+        : [];
+
+      const {
+        retainedUserIds,
+        deletableUserIds,
+        retainedDeptIds,
+        deletableDeptIds,
+        orderedDeletableDeptIds,
+      } = buildTeardownDeletionPlan({
+        keptLogs: auditCleanupPlan.keptLogs,
+        userIds,
+        deptIds,
+        trackedUsersMeta,
+        trackedDeptsMeta,
+      });
 
       const payrollWhere = [];
       if (payrollIds.length > 0) payrollWhere.push({ id: { [Op.in]: payrollIds } });
@@ -344,52 +447,54 @@ const createRealTestContext = async () => {
       if (holidayIds.length > 0) {
         await NgayNghiLe.destroy({ where: { id: { [Op.in]: holidayIds } } });
       }
-      if (subjectIds.length > 0 || deptIds.length > 0) {
+      if (subjectIds.length > 0 || deletableDeptIds.length > 0) {
         const subjWhere = [];
         if (subjectIds.length > 0) subjWhere.push({ id: { [Op.in]: subjectIds } });
-        if (deptIds.length > 0) subjWhere.push({ phong_ban_id: { [Op.in]: deptIds } });
+        if (deletableDeptIds.length > 0) subjWhere.push({ phong_ban_id: { [Op.in]: deletableDeptIds } });
         await MonHoc.destroy({ where: { [Op.or]: subjWhere } });
       }
       if (shiftIds.length > 0) {
         await CaLamViec.destroy({ where: { id: { [Op.in]: shiftIds } } });
       }
 
-      if (userIds.length > 0) {
-        const userDocs = await TaiLieuRag.findAll({ where: { nguoi_tai_id: { [Op.in]: userIds } }, attributes: ['id'] });
+      if (deletableUserIds.length > 0) {
+        const userDocs = await TaiLieuRag.findAll({ where: { nguoi_tai_id: { [Op.in]: deletableUserIds } }, attributes: ['id'] });
         const docIds = userDocs.map((d) => d.id);
         if (docIds.length > 0) {
           await PhanDoanTaiLieu.destroy({ where: { tai_lieu_id: { [Op.in]: docIds } } });
           await TaiLieuRag.destroy({ where: { id: { [Op.in]: docIds } } });
         }
-        await MauKhuonMat.destroy({ where: { nguoi_dung_id: { [Op.in]: userIds } } });
-        await MaLamMoi.destroy({ where: { nguoi_dung_id: { [Op.in]: userIds } } });
-        await XacThucOtp.destroy({ where: { nguoi_dung_id: { [Op.in]: userIds } } });
-        await VaiTroNguoiDung.destroy({ where: { nguoi_dung_id: { [Op.in]: userIds } } });
-        await HoSoCanBo.destroy({ where: { nguoi_dung_id: { [Op.in]: userIds } } });
+        await MauKhuonMat.destroy({ where: { nguoi_dung_id: { [Op.in]: deletableUserIds } } });
+        await MaLamMoi.destroy({ where: { nguoi_dung_id: { [Op.in]: deletableUserIds } } });
+        await XacThucOtp.destroy({ where: { nguoi_dung_id: { [Op.in]: deletableUserIds } } });
+        await VaiTroNguoiDung.destroy({ where: { nguoi_dung_id: { [Op.in]: deletableUserIds } } });
+        await HoSoCanBo.destroy({ where: { nguoi_dung_id: { [Op.in]: deletableUserIds } } });
       }
 
-      if (deptIds.length > 0 || userIds.length > 0) {
+      if (deletableDeptIds.length > 0 || deletableUserIds.length > 0) {
         const deptClearWhere = [];
-        if (deptIds.length > 0) deptClearWhere.push({ id: { [Op.in]: deptIds } });
-        if (userIds.length > 0) deptClearWhere.push({ truong_don_vi_id: { [Op.in]: userIds } });
+        if (deletableDeptIds.length > 0) deptClearWhere.push({ id: { [Op.in]: deletableDeptIds } });
+        if (deletableUserIds.length > 0) deptClearWhere.push({ truong_don_vi_id: { [Op.in]: deletableUserIds } });
         await PhongBan.update({ truong_don_vi_id: null }, { where: { [Op.or]: deptClearWhere } });
       }
 
-      if (userIds.length > 0) {
-        await NguoiDung.destroy({ where: { id: { [Op.in]: userIds } } });
-        for (const uid of userIds) invalidateAuthUserCache(uid);
+      if (deletableUserIds.length > 0) {
+        await NguoiDung.destroy({ where: { id: { [Op.in]: deletableUserIds } } });
       }
+      if (retainedUserIds.length > 0 || retainedDeptIds.length > 0) {
+        console.warn(
+          `[Audit Teardown Guard] Bảo toàn ${retainedUserIds.length} user và ${retainedDeptIds.length} đơn vị liên quan để giữ toàn vẹn nhật ký kiểm toán & khóa ngoại.`
+        );
+      }
+      for (const uid of userIds) invalidateAuthUserCache(uid);
 
-      if (deptIds.length > 0) {
-        await PhongBan.destroy({
-          where: { id: { [Op.in]: deptIds }, don_vi_cha_id: { [Op.ne]: null } },
-        });
-        await PhongBan.destroy({ where: { id: { [Op.in]: deptIds } } });
+      for (const deptId of orderedDeletableDeptIds) {
+        await PhongBan.destroy({ where: { id: deptId } });
       }
 
       invalidateFaceCache();
     } finally {
-      await new Promise((resolve) => server.close(resolve));
+      await closeHttpServer();
       await sequelize.close().catch(() => {});
     }
   };

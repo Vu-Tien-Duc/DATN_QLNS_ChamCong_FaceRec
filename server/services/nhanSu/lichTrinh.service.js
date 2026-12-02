@@ -46,7 +46,7 @@ const fetchSchedules = async (params = {}) => {
     hoc_ky,
     currentUser,
   } = params;
-  const nguoi_dung_id = params.nguoi_dung_id || params.giang_vien_id;
+  const nguoi_dung_id = params.nguoi_dung_id;
 
   if (nguoi_dung_id && !isValidUuid(nguoi_dung_id)) {
     throw new ServiceError('Định dạng ID giảng viên không hợp lệ.', 400);
@@ -57,8 +57,8 @@ const fetchSchedules = async (params = {}) => {
 
   const where = {};
   const { page: pageNum, limit: limitNum, offset } = normalizePagination(
-    params.page ?? params.trang,
-    params.limit ?? params.gioi_han,
+    params.page,
+    params.limit,
     500
   );
   const isGlobalViewer = hasAnyActiveRole(currentUser, [...GLOBAL_ADMIN_ROLES, 'dao_tao']);
@@ -227,7 +227,7 @@ const createNewSchedule = async (data, currentUser) => {
   assertSubjectRequiredIfLecturer({
     userDoc: lecturerDoc,
     shiftDoc,
-    monHocId: mon_hoc_id,
+    mon_hoc_id,
   });
 
   const resolvedStartPeriod = Number(tiet_bat_dau) || 1;
@@ -309,20 +309,20 @@ const createNewSchedule = async (data, currentUser) => {
 };
 
 // Cập nhật lịch trình và kiểm tra lại xung đột lịch (có kiểm tra IDOR & khóa phân tán)
-const updateExistingSchedule = async (scheduleId, data, currentUser) => {
+const updateExistingSchedule = async (id, data, currentUser) => {
   if (!canManageSchedules(currentUser)) {
     throw new ServiceError('Tài khoản Giảng viên / Nhân viên không có quyền chỉnh sửa phân công lịch trình.', 403);
   }
-  if (!isValidUuid(scheduleId)) {
+  if (!isValidUuid(id)) {
     throw new ServiceError('ID lịch trình không hợp lệ.', 400);
   }
 
-  const schedule = await LichTrinh.findByPk(scheduleId);
+  const schedule = await LichTrinh.findByPk(id);
   if (!schedule) {
     throw new ServiceError('Không tìm thấy lịch cần cập nhật.', 404);
   }
 
-  const nextUserId = data.nguoi_dung_id || data.giang_vien_id || schedule.nguoi_dung_id;
+  const nextUserId = data.nguoi_dung_id || schedule.nguoi_dung_id;
   if (!isValidUuid(nextUserId)) {
     throw new ServiceError('Mã giảng viên / nhân sự mới không hợp lệ.', 400);
   }
@@ -340,7 +340,7 @@ const updateExistingSchedule = async (scheduleId, data, currentUser) => {
   }
 
   let targetLecturerDoc = null;
-  if (data.nguoi_dung_id || data.giang_vien_id) {
+  if (data.nguoi_dung_id) {
     targetLecturerDoc = await NguoiDung.findByPk(nextUserId, {
       attributes: ['id', 'vai_tro_chinh'],
       include: INCLUDE_USER_SCHEDULE_CHECK,
@@ -396,7 +396,7 @@ const updateExistingSchedule = async (scheduleId, data, currentUser) => {
     assertSubjectRequiredIfLecturer({
       userDoc: targetLecturerDoc,
       shiftDoc: effectiveShiftDoc,
-      monHocId: nextSubjectId,
+      mon_hoc_id: nextSubjectId,
     });
   }
 
@@ -502,15 +502,15 @@ const updateExistingSchedule = async (scheduleId, data, currentUser) => {
 };
 
 // Xóa lịch trình nếu chưa phát sinh dữ liệu chấm công (kể cả khối ca liên tục) hay đơn nghỉ liên quan
-const removeSchedule = async (scheduleId, currentUser) => {
+const removeSchedule = async (id, currentUser) => {
   if (!canManageSchedules(currentUser)) {
     throw new ServiceError('Tài khoản Giảng viên / Nhân viên không có quyền xóa phân công lịch trình.', 403);
   }
-  if (!isValidUuid(scheduleId)) {
+  if (!isValidUuid(id)) {
     throw new ServiceError('ID lịch trình không hợp lệ.', 400);
   }
 
-  const schedule = await LichTrinh.findByPk(scheduleId);
+  const schedule = await LichTrinh.findByPk(id);
   if (!schedule) {
     throw new ServiceError('Không tìm thấy lịch để xóa.', 404);
   }
@@ -546,7 +546,7 @@ const removeSchedule = async (scheduleId, currentUser) => {
     nguoi_thuc_hien_id: currentUser.id,
     loai_chu_the: 'user',
     hanh_dong: 'DELETE_SCHEDULE',
-    doi_tuong_id: String(scheduleId),
+    doi_tuong_id: String(id),
     loai_doi_tuong: 'lich_trinh',
     chi_tiet: { phong_hoc: schedule.phong_hoc, thu_trong_tuan: schedule.thu_trong_tuan },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));

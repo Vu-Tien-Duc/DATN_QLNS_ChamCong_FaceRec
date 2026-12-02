@@ -3,7 +3,12 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createRealTestContext } = require('./hoTroKiemThu');
-const { calculateLeaveDays, getLeaveOccurrenceDates } = require('../services/donNghiPhep/tinhPhepNam.helper');
+const {
+  calculateLeaveDays,
+  getLeaveOccurrenceDates,
+  formatLeaveRequestDoc,
+} = require('../services/donNghiPhep/tinhPhepNam.helper');
+const { assertExpectedVersion } = require('../services/donNghiPhep/dongBoChamCongDonTu.helper');
 
 let ctx;
 
@@ -28,6 +33,30 @@ describe('1. Tính ngày nghỉ phép & Liệt kê ngày giảng dạy', () => {
   it('liệt kê chính xác ngày diễn ra theo thứ trong tuần', () => {
     const dates = getLeaveOccurrenceDates('2026-11-30', '2026-12-14', 1);
     assert.deepEqual(dates, ['2026-11-30', '2026-12-07', '2026-12-14']);
+  });
+
+  it('xuất phien_ban từ cap_nhat_luc và kiểm tra Optimistic Locking chuẩn UTC ms', () => {
+    const sampleDate = new Date('2026-12-02T08:00:00.123Z');
+    const vnIso = '2026-12-02T15:00:00.123+07:00';
+    const formatted = formatLeaveRequestDoc({ id: '1', cap_nhat_luc: sampleDate, so_ngay: 1, trang_thai: 'pending' });
+    assert.equal(formatted.phien_ban, sampleDate.getTime());
+
+    assert.doesNotThrow(() => assertExpectedVersion({ cap_nhat_luc: sampleDate }, sampleDate.getTime()));
+    assert.doesNotThrow(() => assertExpectedVersion({ cap_nhat_luc: sampleDate }, vnIso));
+    assert.doesNotThrow(() => assertExpectedVersion({ cap_nhat_luc: sampleDate }, undefined));
+
+    assert.throws(
+      () => assertExpectedVersion({ cap_nhat_luc: sampleDate }, null),
+      (err) => err.statusCode === 409 && err.errorCode === 'OPTIMISTIC_LOCK_CONFLICT'
+    );
+    assert.throws(
+      () => assertExpectedVersion({ cap_nhat_luc: sampleDate }, ''),
+      (err) => err.statusCode === 409 && err.errorCode === 'OPTIMISTIC_LOCK_CONFLICT'
+    );
+    assert.throws(
+      () => assertExpectedVersion({ cap_nhat_luc: sampleDate }, sampleDate.getTime() - 1),
+      (err) => err.statusCode === 409 && err.errorCode === 'OPTIMISTIC_LOCK_CONFLICT'
+    );
   });
 });
 
@@ -87,60 +116,78 @@ describe('2. Luồng HTTP thật Tạo đơn -> Phê duyệt 2 cấp Khoa -> BGH
     });
     assert.equal(createRes.status, 201);
     const leaveId = createRes.body.data.id;
+    const initialVersion = createRes.body.data.phien_ban;
+    assert.equal(typeof initialVersion, 'number');
+    assert.equal(initialVersion, new Date(createRes.body.data.cap_nhat_luc).getTime());
     ctx.trackId('leaveIds', leaveId);
     assert.equal(createRes.body.data.trang_thai, 'pending');
+
+    // Gửi phien_ban: null hoặc rỗng -> bị chặn 409 (không cho bỏ qua optimistic locking)
+    const nullVersionApprove = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
+      token: deanAToken,
+      body: { phien_ban: null },
+    });
+    assert.equal(nullVersionApprove.status, 409);
 
     // Giảng viên tự duyệt đơn chính mình -> 403
     const selfApprove = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
       token: gvAToken,
-      body: { phien_ban: createRes.body.data.phien_ban },
+      body: { phien_ban: initialVersion },
     });
     assert.equal(selfApprove.status, 403);
 
     // Trưởng khoa B (khác khoa) duyệt đơn Khoa A -> 403
     const wrongDean = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
       token: deanBToken,
-      body: { phien_ban: createRes.body.data.phien_ban },
+      body: { phien_ban: initialVersion },
     });
     assert.equal(wrongDean.status, 403);
 
-    // Trưởng khoa A duyệt cấp 1 -> chuyển sang pending_bgh, tăng phien_ban
+    // Trưởng khoa A duyệt cấp 1 với đúng phien_ban -> chuyển sang pending_bgh, cập nhật phien_ban mới
     const step1 = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
       token: deanAToken,
       body: {
         ghi_chu_duyet: 'Trưởng khoa đồng ý cấp 1',
-        phien_ban: createRes.body.data.phien_ban,
+        phien_ban: initialVersion,
       },
     });
     assert.equal(step1.status, 200, JSON.stringify(step1.body));
     assert.equal(step1.body.data.trang_thai, 'pending_bgh');
+    const step1Version = step1.body.data.phien_ban;
+    assert.equal(typeof step1Version, 'number');
+    assert.equal(step1Version, new Date(step1.body.data.cap_nhat_luc).getTime());
 
     // Trưởng khoa A cố duyệt tiếp cấp 2 -> 403
     const deanTryStep2 = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
       token: deanAToken,
-      body: { phien_ban: step1.body.data.phien_ban },
+      body: { phien_ban: step1Version },
     });
     assert.equal(deanTryStep2.status, 403);
 
-    // BGH duyệt cấp 2 bằng phien_ban cũ -> 409 Optimistic Locking Conflict
+    // BGH duyệt cấp 2 bằng phien_ban cũ (initialVersion) -> 409 Optimistic Locking Conflict
     const staleBgh = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
       token: bghToken,
-      body: { phien_ban: 0 },
+      body: { phien_ban: initialVersion },
     });
     assert.equal(staleBgh.status, 409);
 
-    // BGH duyệt cấp 2 đúng phien_ban -> approved
-    const step2 = await ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
-      token: bghToken,
-      body: {
-        ghi_chu_duyet: 'BGH phê duyệt cuối',
-        phien_ban: step1.body.data.phien_ban,
-      },
-    });
-    assert.equal(step2.status, 200);
-    assert.equal(step2.body.data.trang_thai, 'approved');
+    // Hai yêu cầu duyệt cấp 2 đồng thời với cùng phien_ban -> chỉ 1 request thành công (200), request còn lại 409
+    const [concurrentA, concurrentB] = await Promise.all([
+      ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
+        token: bghToken,
+        body: { ghi_chu_duyet: 'BGH phê duyệt cuối A', phien_ban: step1Version },
+      }),
+      ctx.requestJson('PUT', `/api/don-nghi-phep/${leaveId}/phe-duyet`, {
+        token: bghToken,
+        body: { ghi_chu_duyet: 'BGH phê duyệt cuối B', phien_ban: step1Version },
+      }),
+    ]);
+    const concurrentStatuses = [concurrentA.status, concurrentB.status].sort((a, b) => a - b);
+    assert.deepEqual(concurrentStatuses, [200, 409]);
+    const winnerStep2 = concurrentA.status === 200 ? concurrentA : concurrentB;
+    assert.equal(winnerStep2.body.data.trang_thai, 'approved');
 
-    // Tạo thêm đơn thứ 2 rồi hủy (PUT /:id/huy) -> cancelled
+    // Tạo thêm đơn thứ 2 rồi hủy (PUT /:id/huy) với đúng phien_ban -> cancelled
     const create2 = await ctx.requestJson('POST', '/api/don-nghi-phep', {
       token: gvAToken,
       body: {
@@ -151,6 +198,7 @@ describe('2. Luồng HTTP thật Tạo đơn -> Phê duyệt 2 cấp Khoa -> BGH
       },
     });
     assert.equal(create2.status, 201);
+    assert.equal(typeof create2.body.data.phien_ban, 'number');
     ctx.trackId('leaveIds', create2.body.data.id);
 
     const cancelRes = await ctx.requestJson('PUT', `/api/don-nghi-phep/${create2.body.data.id}/huy`, {

@@ -17,7 +17,7 @@ const {
 } = require('./phongBanHoTro.helper');
 
 // Lấy danh sách đơn vị dạng cây phân cấp, phân trang hoặc danh sách phẳng
-const getAllDepartments = async ({ loai_don_vi, don_vi_cha_id, cay = 'false', trang, gioi_han } = {}) => {
+const getAllDepartments = async ({ loai_don_vi, don_vi_cha_id, cay = 'false', page, limit } = {}) => {
   const where = {};
 
   if (loai_don_vi) {
@@ -56,8 +56,8 @@ const getAllDepartments = async ({ loai_don_vi, don_vi_cha_id, cay = 'false', tr
     return { isTree: true, data: buildDepartmentTree(formattedDepts, rootParentForTree) };
   }
 
-  if (trang !== undefined || gioi_han !== undefined) {
-    const { page: pageNum, limit: limitNum, offset } = normalizePagination(trang || 1, gioi_han || 20, 200);
+  if (page !== undefined || limit !== undefined) {
+    const { page: pageNum, limit: limitNum, offset } = normalizePagination(page || 1, limit || 20, 200);
     const { count: total, rows: departments } = await PhongBan.findAndCountAll({
       where,
       include: INCLUDE_RELATIONS,
@@ -163,7 +163,7 @@ const parseCoordinatesAndRadius = (body = {}, current = null) => {
 
 // Tạo mới Khoa, Bộ môn hoặc Phòng ban và đồng bộ vai trò người phụ trách
 const createDepartment = async (payload) => {
-  const { ten_phong_ban, loai_don_vi, don_vi_cha_id, truong_don_vi_id, actorId, ipAddress } = payload || {};
+  const { ten_phong_ban, loai_don_vi, don_vi_cha_id, truong_don_vi_id, nguoi_thuc_hien_id, dia_chi_ip } = payload || {};
 
   if (!ten_phong_ban || !loai_don_vi) {
     throw new ServiceError('Tên và loại đơn vị (khoa, bo_mon, phong_ban) là bắt buộc.', 400);
@@ -226,12 +226,12 @@ const createDepartment = async (payload) => {
   });
 
   NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: actorId || null,
+    nguoi_thuc_hien_id: nguoi_thuc_hien_id || null,
     loai_chu_the: 'user',
     hanh_dong: 'CREATE_DEPARTMENT',
     doi_tuong_id: String(newDept.id),
     loai_doi_tuong: 'phong_ban',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: dia_chi_ip || null,
     chi_tiet: {
       ten_phong_ban: newDept.ten_phong_ban,
       loai_don_vi: newDept.loai_don_vi,
@@ -244,7 +244,7 @@ const createDepartment = async (payload) => {
 };
 
 // Cập nhật thông tin đơn vị, tọa độ geofence và người phụ trách
-const updateDepartment = async ({ id, body = {}, actorId, ipAddress }) => {
+const updateDepartment = async ({ id, body = {}, nguoi_thuc_hien_id, dia_chi_ip }) => {
   if (!isValidUuid(id)) throw new ServiceError('ID đơn vị không hợp lệ.', 400);
   const existingDept = await PhongBan.findByPk(id);
   if (!existingDept) throw new ServiceError('Không tìm thấy Khoa / Phòng ban.', 404);
@@ -356,12 +356,12 @@ const updateDepartment = async ({ id, body = {}, actorId, ipAddress }) => {
   });
 
   NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: actorId || null,
+    nguoi_thuc_hien_id: nguoi_thuc_hien_id || null,
     loai_chu_the: 'user',
     hanh_dong: 'UPDATE_DEPARTMENT',
     doi_tuong_id: String(id),
     loai_doi_tuong: 'phong_ban',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: dia_chi_ip || null,
     chi_tiet: {
       ten_phong_ban: nextName,
       loai_don_vi: nextType,
@@ -374,7 +374,7 @@ const updateDepartment = async ({ id, body = {}, actorId, ipAddress }) => {
 };
 
 // Xóa đơn vị nếu chưa có nhân sự, môn học hay đơn vị con trực thuộc
-const deleteDepartment = async ({ id, actorId, ipAddress }) => {
+const deleteDepartment = async ({ id, nguoi_thuc_hien_id, dia_chi_ip }) => {
   if (!isValidUuid(id)) throw new ServiceError('ID đơn vị không hợp lệ.', 400);
   let deletedDept = null;
 
@@ -426,12 +426,12 @@ const deleteDepartment = async ({ id, actorId, ipAddress }) => {
   });
 
   NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: actorId || null,
+    nguoi_thuc_hien_id: nguoi_thuc_hien_id || null,
     loai_chu_the: 'user',
     hanh_dong: 'DELETE_DEPARTMENT',
     doi_tuong_id: String(id),
     loai_doi_tuong: 'phong_ban',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: dia_chi_ip || null,
     chi_tiet: {
       ten_phong_ban: deletedDept.ten_phong_ban,
       loai_don_vi: deletedDept.loai_don_vi,

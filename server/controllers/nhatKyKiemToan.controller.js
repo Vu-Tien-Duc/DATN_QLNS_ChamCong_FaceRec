@@ -27,8 +27,8 @@ const getAuditLogs = async (req, res) => {
     tim_kiem,
     tu_ngay,
     den_ngay,
-    trang,
-    gioi_han,
+    page: trang,
+    limit: gioi_han,
   });
   return sendSuccess(res, 'Lấy danh sách nhật ký kiểm toán (Audit Logs) thành công.', result);
 };

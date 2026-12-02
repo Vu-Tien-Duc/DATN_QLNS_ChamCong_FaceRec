@@ -243,9 +243,9 @@ const generateMonthlyReport = async (month, year, departmentId = null, options =
     deptMap[String(d.id)] = d.ten_phong_ban || '';
   });
 
-  const { page, limit, userId } = options;
-  if (userId) {
-    userWhere.id = userId;
+  const { page, limit, nguoi_dung_id } = options;
+  if (nguoi_dung_id) {
+    userWhere.id = nguoi_dung_id;
   }
   const candidateUsers = await NguoiDung.findAll({
     where: userWhere,
@@ -332,8 +332,8 @@ const getMonthlyReportData = async (payload = {}) => {
   const monthInput = payload.thang;
   const yearInput = payload.nam;
   const departmentId = payload.don_vi_id;
-  const page = payload.page ?? payload.trang;
-  const limit = payload.limit ?? payload.gioi_han;
+  const page = payload.page;
+  const limit = payload.limit;
   const currentUser = payload.currentUser;
 
   if (departmentId && !isValidUuid(String(departmentId))) {
@@ -378,7 +378,7 @@ const getMonthlyReportData = async (payload = {}) => {
       throw new ServiceError('Bạn chỉ có thể xem báo cáo chấm công của bản thân.', 403);
     }
     departmentFilter = null;
-    options.userId = currentUser.id;
+    options.nguoi_dung_id = currentUser.id;
   }
 
   if (page !== undefined || limit !== undefined) {

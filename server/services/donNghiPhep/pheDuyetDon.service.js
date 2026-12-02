@@ -31,8 +31,24 @@ const {
   cleanupScheduleExceptionsOnCancel,
 } = require('./dongBoChamCongDonTu.helper');
 
+const lockLeaveRequestForTransition = async (id, currentStatus, expectedVersion, transaction) => {
+  const lockedRequest = await DonNghiPhep.findByPk(id, {
+    lock: transaction.LOCK.UPDATE,
+    transaction,
+  });
+  if (!lockedRequest || lockedRequest.trang_thai !== currentStatus) {
+    throw new ServiceError(
+      'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.',
+      409,
+      'OPTIMISTIC_LOCK_CONFLICT'
+    );
+  }
+  assertExpectedVersion(lockedRequest, expectedVersion);
+  return lockedRequest;
+};
+
 // Phê duyệt đơn theo phân cấp Khoa -> BGH và đồng bộ công / lịch khi duyệt cuối
-const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong, so_tiet_xac_nhan, currentUser, dia_chi_ip }) => {
+const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, so_tiet_xac_nhan, currentUser, dia_chi_ip }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
   }
@@ -42,7 +58,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong,
     throw new ServiceError('Không tìm thấy đơn xin.', 404);
   }
 
-  assertExpectedVersion(request, phien_ban_ky_vong);
+  assertExpectedVersion(request, expectedVersion);
 
   const currentStatus = request.trang_thai;
   if (!PENDING_LEAVE_STATUSES.includes(currentStatus)) {
@@ -69,16 +85,17 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong,
     if (targetSchedule) {
       await validateLeaveScheduleConflict({
         targetSchedule,
-        substituteShiftId: request.ca_thay_the_id,
-        substituteLecturerId: request.giang_vien_day_thay_id,
+        ca_thay_the_id: request.ca_thay_the_id,
+        giang_vien_day_thay_id: request.giang_vien_day_thay_id,
         conflictDateStr: request.ngay_day_bu || getVietnamDateKey(request.ngay_bat_dau),
-        applicantId: request.nguoi_dung_id,
+        nguoi_dung_id: request.nguoi_dung_id,
       });
     }
   }
 
   const updatedRequest = await runInTransaction(async (transaction) => {
-    await assertSufficientAnnualLeaveQuota(request, transaction);
+    const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
+    await assertSufficientAnnualLeaveQuota(lockedRequest, transaction);
 
     const [affectedCount] = await DonNghiPhep.update(
       {
@@ -87,7 +104,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong,
         thoi_gian_duyet: new Date(),
         ly_do_tu_choi: null,
       },
-      { where: { id: request.id, trang_thai: currentStatus }, transaction }
+      { where: { id: lockedRequest.id, trang_thai: currentStatus }, transaction }
     );
 
     if (affectedCount !== 1) {
@@ -111,7 +128,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong,
     );
 
     if (isFinalApproval) {
-      await applyMissingCheckOutApproval(request, { currentUserId, so_tiet_xac_nhan, transaction });
+      await applyMissingCheckOutApproval(request, { nguoi_thuc_hien_id: currentUserId, so_tiet_xac_nhan, transaction });
       await syncScheduleExceptionsOnApproval(request, transaction);
       await retroactiveSyncAttendanceOnApproval(request, currentUserId, transaction);
     }
@@ -168,7 +185,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, phien_ban_ky_vong,
 };
 
 // Từ chối đơn xin phép và lưu lý do vào lịch sử duyệt
-const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, phien_ban_ky_vong, currentUser, dia_chi_ip }) => {
+const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, currentUser, dia_chi_ip }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
   }
@@ -181,7 +198,7 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, phien_ban_ky_vong, 
     throw new ServiceError('Không tìm thấy đơn xin.', 404);
   }
 
-  assertExpectedVersion(request, phien_ban_ky_vong);
+  assertExpectedVersion(request, expectedVersion);
 
   const currentStatus = request.trang_thai;
   if (!PENDING_LEAVE_STATUSES.includes(currentStatus)) {
@@ -200,6 +217,7 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, phien_ban_ky_vong, 
   const cleanRejectReason = ly_do_tu_choi.trim();
 
   const updatedRequest = await runInTransaction(async (transaction) => {
+    const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
     const [affectedCount] = await DonNghiPhep.update(
       {
         trang_thai: 'rejected',
@@ -207,7 +225,7 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, phien_ban_ky_vong, 
         thoi_gian_duyet: new Date(),
         ly_do_tu_choi: cleanRejectReason,
       },
-      { where: { id: request.id, trang_thai: currentStatus }, transaction }
+      { where: { id: lockedRequest.id, trang_thai: currentStatus }, transaction }
     );
 
     if (affectedCount !== 1) {
@@ -264,7 +282,7 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, phien_ban_ky_vong, 
 
 // Hoàn tác 1 bản ghi chấm công khi hủy đơn đã duyệt
 
-const cancelLeaveRequestDomain = async ({ id, phien_ban_ky_vong, currentUser, dia_chi_ip }) => {
+const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_chi_ip }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
   }
@@ -274,7 +292,7 @@ const cancelLeaveRequestDomain = async ({ id, phien_ban_ky_vong, currentUser, di
     throw new ServiceError('Không tìm thấy đơn xin.', 404);
   }
 
-  assertExpectedVersion(request, phien_ban_ky_vong);
+  assertExpectedVersion(request, expectedVersion);
 
   const currentUserId = String(currentUser.id);
   const isApplicant = String(request.nguoi_dung_id) === currentUserId;
@@ -295,12 +313,13 @@ const cancelLeaveRequestDomain = async ({ id, phien_ban_ky_vong, currentUser, di
   }
 
   const updatedRequest = await runInTransaction(async (transaction) => {
+    const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
     const [affectedCount] = await DonNghiPhep.update(
       {
         trang_thai: 'cancelled',
-        ...(request.loai_don === 'giai_trinh_thieu_check_out' ? { so_tiet_xac_nhan: null } : {}),
+        ...(lockedRequest.loai_don === 'giai_trinh_thieu_check_out' ? { so_tiet_xac_nhan: null } : {}),
       },
-      { where: { id: request.id, trang_thai: currentStatus }, transaction }
+      { where: { id: lockedRequest.id, trang_thai: currentStatus }, transaction }
     );
     if (affectedCount !== 1) {
       throw new ServiceError('Xung đột phiên bản: Đơn từ đã được xử lý bởi phiên khác.', 409, 'OPTIMISTIC_LOCK_CONFLICT');

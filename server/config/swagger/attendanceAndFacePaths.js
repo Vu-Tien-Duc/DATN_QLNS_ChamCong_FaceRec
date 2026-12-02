@@ -319,10 +319,10 @@ module.exports = {
               example: {
                 success: true,
                 data: {
-                  name: 'Trường Đại học Nguyễn Trãi (NTU)',
-                  lat: 20.9752,
-                  lng: 105.7628,
-                  radiusMeters: 500,
+                  ten_co_so: 'Trường Đại học Nguyễn Trãi (NTU)',
+                  vi_do: 20.9752,
+                  kinh_do: 105.7628,
+                  ban_kinh_met: 500,
                 },
               },
             },

@@ -2,6 +2,10 @@
 
 const { Queue, Worker, UnrecoverableError } = require('bullmq');
 const { isRedisReady } = require('../config/redis');
+const {
+  getAuditRequestContext,
+  runWithAuditRequestContext,
+} = require('../utils/nguCanhKiemToan');
 
 const QUEUE_NAME = 'attendance-punch-queue';
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
@@ -84,75 +88,99 @@ const getPunchQueue = () => {
 
 // Xử lý 1 lượt điểm danh: ủy quyền cho lõi thucThiQuetChamCong dùng chung, lỗi nghiệp vụ ném UnrecoverableError
 const processPunchJobData = async (jobData) => {
-  const {
-    type,
-    userId,
-    nguoi_dung_id,
-    punchType,
-    requestedAction,
-    punchTime,
-    location,
-    reqIp,
-    deviceId,
-    aiResult,
-    evidenceRef,
-  } = jobData;
+  const workerContext = jobData?.auditMeta
+    ? {
+        userAgent: jobData.auditMeta.userAgent || null,
+        ip: jobData.auditMeta.ip || jobData?.dia_chi_ip || null,
+        auditSource: jobData.auditMeta.auditSource || 'bullmq_worker',
+      }
+    : {
+        userAgent: null,
+        ip: jobData?.dia_chi_ip || null,
+        auditSource: 'background_worker',
+      };
 
-  const { preparePunchContext, executePunchPersistence } = require('../services/chamCong/thucThiQuetChamCong.service');
-  const { normalizeAttendanceMethod } = require('../utils/thoiGianChamCong.utils');
-  const effectiveUserId = nguoi_dung_id || userId;
-  const canonicalMethod = normalizeAttendanceMethod(type || 'face_ai');
-  const makeUnrecoverable = (msg) => new UnrecoverableError(msg);
+  return runWithAuditRequestContext(workerContext, async () => {
+    const {
+      type,
+      nguoi_dung_id,
+      punchType,
+      requestedAction,
+      punchTime,
+      location,
+      dia_chi_ip,
+      ma_thiet_bi,
+      aiResult,
+      evidenceRef,
+    } = jobData;
 
-  const context = await preparePunchContext({
-    userId: effectiveUserId,
-    user: null,
-    requestedAction: requestedAction || punchType || null,
-    punchTime: punchTime ? new Date(punchTime) : new Date(),
-    location,
-    reqIp,
-    makeError: makeUnrecoverable,
+    const { preparePunchContext, executePunchPersistence } = require('../services/chamCong/thucThiQuetChamCong.service');
+    const { normalizeAttendanceMethod } = require('../utils/thoiGianChamCong.utils');
+    const canonicalMethod = normalizeAttendanceMethod(type || 'face_ai');
+    const makeUnrecoverable = (msg) => new UnrecoverableError(msg);
+
+    const context = await preparePunchContext({
+      nguoi_dung_id,
+      currentUser: null,
+      requestedAction: requestedAction || punchType || null,
+      punchTime: punchTime ? new Date(punchTime) : new Date(),
+      location,
+      dia_chi_ip,
+      makeError: makeUnrecoverable,
+    });
+
+    const { actionType, attendanceRecord, geoCheck } = await executePunchPersistence({
+      nguoi_dung_id,
+      currentUser: null,
+      context,
+      method: canonicalMethod,
+      aiResult,
+      evidenceRef,
+      location,
+      ma_thiet_bi,
+      dia_chi_ip,
+      auditActionPrefix: 'ATTENDANCE_QUEUE',
+      auditExtra: {
+        phuong_thuc: canonicalMethod,
+        xu_ly_qua: 'BULLMQ_ASYNC_PIPELINE',
+      },
+      makeError: makeUnrecoverable,
+    });
+
+    return {
+      success: true,
+      action: actionType,
+      recordId: attendanceRecord.id,
+      nguoi_dung_id,
+      isFraud: geoCheck.isFraud,
+      processedAt: new Date(),
+    };
   });
-
-  const { actionType, attendanceRecord, geoCheck } = await executePunchPersistence({
-    userId: effectiveUserId,
-    user: null,
-    context,
-    method: canonicalMethod,
-    aiResult,
-    evidenceRef,
-    location,
-    deviceId,
-    reqIp,
-    auditActionPrefix: 'ATTENDANCE_QUEUE',
-    auditExtra: {
-      phuong_thuc: canonicalMethod,
-      xu_ly_qua: 'BULLMQ_ASYNC_PIPELINE',
-    },
-    makeError: makeUnrecoverable,
-  });
-
-  return {
-    success: true,
-    action: actionType,
-    recordId: attendanceRecord.id,
-    userId: effectiveUserId,
-    isFraud: geoCheck.isFraud,
-    processedAt: new Date(),
-  };
 };
 
 // Đưa lượt điểm danh vào hàng đợi BullMQ; nếu Redis offline thì xử lý đồng bộ ngay
 const addPunchJob = async (jobData) => {
+  const reqCtx = getAuditRequestContext();
+  const payloadWithAudit = jobData?.auditMeta || !reqCtx
+    ? jobData
+    : {
+        ...jobData,
+        auditMeta: {
+          userAgent: reqCtx.userAgent || null,
+          ip: reqCtx.ip || jobData?.dia_chi_ip || null,
+          auditSource: 'bullmq_job',
+        },
+      };
+
   const queue = getPunchQueue();
 
   if (queue) {
     let timeoutId = null;
-    const jobUserId = jobData?.nguoi_dung_id || jobData?.userId || 'unknown';
+    const jobUserId = payloadWithAudit?.nguoi_dung_id || 'unknown';
     const jobPromise = queue.add(
       `punch-${jobUserId}-${Date.now()}`,
-      jobData,
-      jobData?.idempotencyKey ? { jobId: String(jobData.idempotencyKey) } : undefined
+      payloadWithAudit,
+      payloadWithAudit?.idempotencyKey ? { jobId: String(payloadWithAudit.idempotencyKey) } : undefined
     );
     try {
       const timeoutPromise = new Promise((_, reject) => {
@@ -182,7 +210,7 @@ const addPunchJob = async (jobData) => {
 
   // Xử lý đồng bộ trực tiếp khi BullMQ không khả dụng
   try {
-    const syncResult = await processPunchJobData(jobData);
+    const syncResult = await processPunchJobData(payloadWithAudit);
     return {
       success: true,
       queued: false,

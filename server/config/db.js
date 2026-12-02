@@ -1,7 +1,15 @@
 // Kết nối SQL Server qua Sequelize (mặc định dùng cột snake_case và giữ nguyên tên bảng tiếng Việt).
 const { Sequelize } = require('sequelize');
+const {
+  DEFAULT_MAIN_DB_NAME,
+  resolveSafeTestDbConfig,
+  verifyLiveTestConnection,
+} = require('./testDbSafety');
 
-const dbName = process.env.DB_NAME || 'DATN_QLNS_ChamCong_FaceRec';
+const isTestEnv = process.env.NODE_ENV === 'test';
+const rawMainDbName = String(process.env.DB_NAME || DEFAULT_MAIN_DB_NAME).trim();
+const testConfig = isTestEnv ? resolveSafeTestDbConfig(process.env, '[Database Safety]') : null;
+const dbName = isTestEnv ? testConfig.testDbName : rawMainDbName;
 const dbUser = process.env.DB_USER || 'sa';
 const dbPassword = process.env.DB_PASSWORD || '';
 const dbHost = process.env.DB_HOST || 'localhost';
@@ -49,6 +57,9 @@ const sequelize = new Sequelize(dbName, dbUser, dbPassword, {
 const connectDB = async () => {
   try {
     await sequelize.authenticate();
+    if (isTestEnv) {
+      await verifyLiveTestConnection(sequelize, dbName, testConfig.forbiddenNames, '[Database Safety]');
+    }
     console.log(
       `[Database] Kết nối Microsoft SQL Server thành công: ${dbHost}${dbInstance ? '\\' + dbInstance : ':' + dbPort}/${dbName}`
     );
@@ -63,3 +74,4 @@ module.exports = connectDB;
 module.exports.sequelize = sequelize;
 module.exports.Sequelize = Sequelize;
 module.exports.connectDB = connectDB;
+module.exports.dbName = dbName;

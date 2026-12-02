@@ -41,7 +41,7 @@ const {
 const { forgotPassword, resetPassword } = require('./khoiPhucMatKhau.helper');
 
 // Đăng nhập hệ thống
-const login = async ({ email, password, ipAddress, userAgent }) => {
+const login = async ({ email, password, ip, userAgent }) => {
   if (!email || !password) {
     throw new ServiceError('Vui lòng nhập đầy đủ email và mật khẩu.', 400);
   }
@@ -123,7 +123,7 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
         chuoi_token: hashToken(refreshTokenString),
         ma_nhom_token: tokenFamily,
         nguoi_dung_id: user.id,
-        dia_chi_ip: ipAddress || null,
+        dia_chi_ip: ip || null,
         thiet_bi: userAgent || null,
         het_han_luc: expiresAt,
       },
@@ -152,7 +152,7 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
     hanh_dong: 'LOGIN',
     doi_tuong_id: String(user.id),
     loai_doi_tuong: 'nguoi_dung',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: ip || null,
     chi_tiet: { email: user.email, role: user.vai_tro_chinh },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
@@ -164,8 +164,8 @@ const login = async ({ email, password, ipAddress, userAgent }) => {
 };
 
 // Làm mới Access Token và xoay vòng Refresh Token (có grace period 15 giây)
-const refreshToken = async ({ token, refreshTokenString, ipAddress, userAgent }) => {
-  const incomingToken = token || refreshTokenString;
+const refreshToken = async ({ ma_lam_moi, ip, userAgent }) => {
+  const incomingToken = ma_lam_moi;
   if (!incomingToken) {
     throw new ServiceError('Vui lòng cung cấp refreshToken qua Cookie hoặc Request Body.', 400);
   }
@@ -253,7 +253,7 @@ const refreshToken = async ({ token, refreshTokenString, ipAddress, userAgent })
           chuoi_token: hashToken(newRefreshTokenString),
           ma_nhom_token: tokenFamily,
           nguoi_dung_id: user.id,
-          dia_chi_ip: ipAddress || null,
+          dia_chi_ip: ip || null,
           thiet_bi: userAgent || null,
           het_han_luc: expiresAt,
         },
@@ -308,7 +308,7 @@ const refreshToken = async ({ token, refreshTokenString, ipAddress, userAgent })
       hanh_dong: 'REPLAY_ATTACK_DETECTED',
       doi_tuong_id: String(userId),
       loai_doi_tuong: 'nguoi_dung',
-      dia_chi_ip: ipAddress || null,
+      dia_chi_ip: ip || null,
       chi_tiet: { tokenFamily, warning: 'Phát hiện tái sử dụng Refresh Token! Toàn bộ phiên liên quan đã bị thu hồi.' },
     }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
@@ -326,17 +326,17 @@ const refreshToken = async ({ token, refreshTokenString, ipAddress, userAgent })
 };
 
 // Đăng xuất và thu hồi token hiện tại
-const logout = async ({ refreshTokenString, accessTokenString, userId }) => {
-  let effectiveUserId = userId || null;
+const logout = async ({ ma_lam_moi, accessToken, nguoi_dung_id }) => {
+  let effectiveUserId = nguoi_dung_id || null;
 
-  if (accessTokenString) {
-    const decoded = jwt.decode(accessTokenString);
+  if (accessToken) {
+    const decoded = jwt.decode(accessToken);
     const expiresAtMs = decoded && typeof decoded.exp === 'number' ? decoded.exp * 1000 : undefined;
-    revokeToken(accessTokenString, expiresAtMs);
+    revokeToken(accessToken, expiresAtMs);
 
     if (!effectiveUserId) {
       try {
-        const verified = jwt.verify(accessTokenString, getJwtSecret(), { ignoreExpiration: true });
+        const verified = jwt.verify(accessToken, getJwtSecret(), { ignoreExpiration: true });
         if (verified?.id) {
           effectiveUserId = verified.id;
         }
@@ -344,8 +344,8 @@ const logout = async ({ refreshTokenString, accessTokenString, userId }) => {
     }
   }
 
-  if (refreshTokenString) {
-    const tokenHash = hashToken(refreshTokenString);
+  if (ma_lam_moi) {
+    const tokenHash = hashToken(ma_lam_moi);
     const tokenDoc = await MaLamMoi.findOne({
       where: { chuoi_token: tokenHash },
       attributes: ['id', 'nguoi_dung_id', 'ma_nhom_token'],
@@ -361,7 +361,7 @@ const logout = async ({ refreshTokenString, accessTokenString, userId }) => {
     }
   }
 
-  await revokeUserGraceTokens(effectiveUserId, refreshTokenString);
+  await revokeUserGraceTokens(effectiveUserId, ma_lam_moi);
   if (effectiveUserId) {
     disconnectUserSockets(effectiveUserId);
   }
@@ -381,8 +381,8 @@ const logout = async ({ refreshTokenString, accessTokenString, userId }) => {
 };
 
 // Lấy thông tin tài khoản hiện tại
-const getMe = async (userId) => {
-  const user = await NguoiDung.findByPk(userId, {
+const getMe = async (nguoi_dung_id) => {
+  const user = await NguoiDung.findByPk(nguoi_dung_id, {
     include: [
       {
         model: PhongBan,
@@ -415,7 +415,7 @@ const getMe = async (userId) => {
 };
 
 // Đổi mật khẩu tài khoản
-const changePassword = async ({ userId, currentPassword, newPassword, ipAddress }) => {
+const changePassword = async ({ nguoi_dung_id, currentPassword, newPassword, ip }) => {
   if (!currentPassword || !newPassword) {
     throw new ServiceError('Vui lòng cung cấp mật khẩu cũ và mật khẩu mới.', 400);
   }
@@ -423,7 +423,7 @@ const changePassword = async ({ userId, currentPassword, newPassword, ipAddress 
     throw new ServiceError('Mật khẩu mới phải có ít nhất 6 ký tự.', 400);
   }
 
-  const user = await NguoiDung.scope('withPassword').findByPk(userId);
+  const user = await NguoiDung.scope('withPassword').findByPk(nguoi_dung_id);
   if (!user) {
     throw new ServiceError('Không tìm thấy người dùng.', 404);
   }
@@ -463,7 +463,7 @@ const changePassword = async ({ userId, currentPassword, newPassword, ipAddress 
     hanh_dong: 'CHANGE_PASSWORD',
     doi_tuong_id: String(user.id),
     loai_doi_tuong: 'nguoi_dung',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: ip || null,
     chi_tiet: { message: 'Đổi mật khẩu thành công. Đã thu hồi toàn bộ phiên đăng nhập cũ.' },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
@@ -471,8 +471,8 @@ const changePassword = async ({ userId, currentPassword, newPassword, ipAddress 
 };
 
 // Cập nhật ảnh đại diện người dùng
-const updateAvatar = async ({ userId, avatarUrl, imageBuffer, file, ipAddress }) => {
-  const user = await NguoiDung.findByPk(userId);
+const updateAvatar = async ({ nguoi_dung_id, anh_dai_dien, imageBuffer, file, ip }) => {
+  const user = await NguoiDung.findByPk(nguoi_dung_id);
   if (!user) {
     throw new ServiceError('Không tìm thấy người dùng.', 404);
   }
@@ -488,18 +488,18 @@ const updateAvatar = async ({ userId, avatarUrl, imageBuffer, file, ipAddress })
     if (!signature) {
       throw new ServiceError('Định dạng ảnh đại diện không hợp lệ. Chỉ chấp nhận tệp JPG, PNG hoặc WEBP.', 400);
     }
-    const fileName = `avatar-${userId}-${Date.now()}.${signature.ext}`;
+    const fileName = `avatar-${nguoi_dung_id}-${Date.now()}.${signature.ext}`;
 
     await minioStorage.putObject(`avatars/${fileName}`, bufferToSave, signature.mimeType, {
-      userId: String(userId),
+      nguoi_dung_id: String(nguoi_dung_id),
       category: 'avatar',
     });
 
     finalAvatarPath = `/api/tai-tep/tep/${fileName}`;
   } else if (file && file.filename) {
     finalAvatarPath = normalizeSafeAvatarUrl(`/api/tai-tep/tep/${path.basename(String(file.filename))}`);
-  } else if (avatarUrl !== undefined) {
-    finalAvatarPath = normalizeSafeAvatarUrl(avatarUrl);
+  } else if (anh_dai_dien !== undefined) {
+    finalAvatarPath = normalizeSafeAvatarUrl(anh_dai_dien);
   }
 
   user.anh_dai_dien = finalAvatarPath;
@@ -511,7 +511,7 @@ const updateAvatar = async ({ userId, avatarUrl, imageBuffer, file, ipAddress })
     hanh_dong: 'UPDATE_AVATAR',
     doi_tuong_id: String(user.id),
     loai_doi_tuong: 'nguoi_dung',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: ip || null,
     chi_tiet: { anh_dai_dien: finalAvatarPath },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 

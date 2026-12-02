@@ -404,14 +404,14 @@ const normalizeRoomCodeForGps = (val = '') =>
     .replace(/[^a-z0-9]/g, '');
 
 // Lấy danh sách tọa độ geofence bổ sung theo lịch giảng dạy, danh mục phòng học (DANH_SACH_PHONG_HOC) và khoa/phòng ban
-const resolveUserGeofenceTargets = async (userId, scheduleId = null) => {
-  if (!userId && !scheduleId) return [];
+const resolveUserGeofenceTargets = async (nguoi_dung_id, lich_trinh_id = null) => {
+  if (!nguoi_dung_id && !lich_trinh_id) return [];
   try {
     const { PhongBan, LichTrinh } = require('../models');
     const targets = [];
 
-    if (scheduleId) {
-      const schedule = await LichTrinh.findByPk(String(scheduleId), {
+    if (lich_trinh_id) {
+      const schedule = await LichTrinh.findByPk(String(lich_trinh_id), {
         attributes: ['id', 'phong_hoc', 'vi_do', 'kinh_do', 'ban_kinh_met'],
       });
       if (schedule && schedule.vi_do != null && schedule.kinh_do != null) {
@@ -450,9 +450,9 @@ const resolveUserGeofenceTargets = async (userId, scheduleId = null) => {
       }
     }
 
-    if (!userId) return targets;
+    if (!nguoi_dung_id) return targets;
 
-    const user = await User.findByPk(String(userId), {
+    const user = await User.findByPk(String(nguoi_dung_id), {
       attributes: ['id', 'don_vi_chinh_id'],
       include: [
         {

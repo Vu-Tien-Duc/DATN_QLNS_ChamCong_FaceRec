@@ -41,8 +41,8 @@ const getAllUsers = async (req, res) => {
     don_vi_id,
     kich_hoat,
     tim_kiem,
-    trang,
-    gioi_han,
+    page: trang,
+    limit: gioi_han,
     currentUser: req.user,
   });
   return sendSuccess(res, 'Lấy danh sách người dùng thành công.', result);
@@ -93,10 +93,10 @@ const deleteUser = async (req, res) => {
 const registerFaceDescriptor = async (req, res) => {
   const { id } = req.params;
   const {
-    khuon_mat_vector: faceDescriptor,
-    ghi_de: force,
-    cac_goc_mau: sampleAngles,
-    mo_hinh_ai: aiModel,
+    khuon_mat_vector,
+    ghi_de,
+    cac_goc_mau,
+    mo_hinh_ai,
     dong_y_thu_thap,
   } = req.body || {};
 
@@ -115,20 +115,20 @@ const registerFaceDescriptor = async (req, res) => {
   const result =
     files.length > 0
       ? await registerFaceImagesForUser({
-          id,
+          nguoi_dung_id: id,
           files,
-          sampleAngles,
-          force: force === 'true' || force === true,
-          aiModel,
+          cac_goc_chup: cac_goc_mau,
+          force: ghi_de === 'true' || ghi_de === true,
+          mo_hinh_ai,
           currentUser: req.user,
           ip: req.ip,
         })
       : await registerFaceDescriptorForUser({
-          id,
-          faceDescriptor,
-          force,
-          sampleAngles,
-          aiModel,
+          nguoi_dung_id: id,
+          vector_dac_trung: khuon_mat_vector,
+          force: ghi_de,
+          cac_goc_chup: cac_goc_mau,
+          mo_hinh_ai,
           currentUser: req.user,
           ip: req.ip,
         });
@@ -139,7 +139,7 @@ const registerFaceDescriptor = async (req, res) => {
 // DELETE /api/nguoi-dung/:id/khuon-mat - Xóa dữ liệu Face ID của người dùng
 const deleteFaceDescriptor = async (req, res) => {
   const result = await removeFaceDescriptorForUser({
-    id: req.params.id,
+    nguoi_dung_id: req.params.id,
     currentUser: req.user,
     ip: req.ip,
   });

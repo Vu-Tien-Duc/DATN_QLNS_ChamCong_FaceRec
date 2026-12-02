@@ -20,8 +20,8 @@ const getAllDepartments = async (req, res) => {
     loai_don_vi,
     don_vi_cha_id,
     cay,
-    trang,
-    gioi_han,
+    page: trang,
+    limit: gioi_han,
   });
 
   if (result.isTree) {
@@ -60,7 +60,7 @@ const createDepartment = async (req, res) => {
     ban_kinh_met,
   } = req.body || {};
 
-  const ipAddress = req.ip || req.connection?.remoteAddress || null;
+  const dia_chi_ip = req.ip || req.connection?.remoteAddress || null;
   const department = await departmentService.createDepartment({
     ten_phong_ban,
     loai_don_vi,
@@ -70,8 +70,8 @@ const createDepartment = async (req, res) => {
     vi_do,
     kinh_do,
     ban_kinh_met,
-    actorId: req.user.id,
-    ipAddress,
+    nguoi_thuc_hien_id: req.user.id,
+    dia_chi_ip,
   });
 
   return sendSuccess(res, 'Tạo mới Khoa / Phòng ban thành công.', department, 201);
@@ -79,23 +79,23 @@ const createDepartment = async (req, res) => {
 
 // PUT /api/phong-ban/:id - Cập nhật Khoa / Phòng ban
 const updateDepartment = async (req, res) => {
-  const ipAddress = req.ip || req.connection?.remoteAddress || null;
+  const dia_chi_ip = req.ip || req.connection?.remoteAddress || null;
   const department = await departmentService.updateDepartment({
     id: req.params.id,
     body: req.body,
-    actorId: req.user.id,
-    ipAddress,
+    nguoi_thuc_hien_id: req.user.id,
+    dia_chi_ip,
   });
   return sendSuccess(res, 'Cập nhật Khoa / Phòng ban thành công.', department);
 };
 
 // DELETE /api/phong-ban/:id - Xóa Khoa / Phòng ban
 const deleteDepartment = async (req, res) => {
-  const ipAddress = req.ip || req.connection?.remoteAddress || null;
+  const dia_chi_ip = req.ip || req.connection?.remoteAddress || null;
   const result = await departmentService.deleteDepartment({
     id: req.params.id,
-    actorId: req.user.id,
-    ipAddress,
+    nguoi_thuc_hien_id: req.user.id,
+    dia_chi_ip,
   });
   return sendSuccess(res, result.message);
 };

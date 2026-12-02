@@ -209,10 +209,10 @@ const createLeaveRequestDomain = async ({
 
       await validateLeaveScheduleConflict({
         targetSchedule,
-        substituteShiftId: validSubstituteShiftId,
-        substituteLecturerId: validSubstituteLecturerId,
+        ca_thay_the_id: validSubstituteShiftId,
+        giang_vien_day_thay_id: validSubstituteLecturerId,
         conflictDateStr: makeupDateStr || startKey,
-        applicantId: userId,
+        nguoi_dung_id: userId,
       });
     } else if (validSubstituteLecturerId) {
       if (String(validSubstituteLecturerId) === String(userId)) {
@@ -387,7 +387,8 @@ const createLeaveRequestDomain = async ({
       );
     });
 
-    const createdDoc = formatLeaveRequestDoc(leaveRequest);
+    const persistedRequest = await DonNghiPhep.findByPk(leaveRequest.id, { include: leaveInclude });
+    const createdDoc = formatLeaveRequestDoc(persistedRequest || leaveRequest);
     NhatKyKiemToan?.create?.({
       nguoi_thuc_hien_id: userId,
       loai_chu_the: 'user',

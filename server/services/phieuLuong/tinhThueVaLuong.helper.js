@@ -39,9 +39,9 @@ const validatePayrollScopeParams = ({ thang, nam, don_vi_id } = {}) => {
     }
   }
   return {
-    month: m,
-    year: y,
-    departmentId: don_vi_id && String(don_vi_id).trim() ? String(don_vi_id).trim() : null,
+    thang: m,
+    nam: y,
+    don_vi_id: don_vi_id && String(don_vi_id).trim() ? String(don_vi_id).trim() : null,
   };
 };
 
@@ -255,7 +255,7 @@ const countPaidWeekdayHolidaysInMonth = (holidayRows, startDateStr, endDateStr, 
 };
 
 // Tính toán chi tiết lương, phụ cấp, khấu trừ, bảo hiểm và thuế cho một nhân sự trong tháng
-const calculateUserPayroll = async ({ user, month, year, configParams, createdBy }) => {
+const calculateUserPayroll = async ({ user, thang, nam, configParams, nguoi_lap_id }) => {
   const userId = user.id;
   const userRole = normalizeRole(user.vai_tro_chinh);
   const profile = user.ho_so || {};
@@ -284,7 +284,7 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
   let seniorityYears = Number(profile.tham_nien_nam || 0);
   if (profile.ngay_bat_dau_giang_day) {
     const startDate = new Date(profile.ngay_bat_dau_giang_day);
-    const targetDate = new Date(Number(year), Number(month) - 1, 1);
+    const targetDate = new Date(Number(nam), Number(thang) - 1, 1);
     if (!Number.isNaN(startDate.getTime())) {
       seniorityYears = targetDate > startDate
         ? Math.max(0, Math.floor((targetDate - startDate) / (365.25 * 24 * 3600 * 1000)))
@@ -302,10 +302,10 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
       ? Number(configParams.ty_le_uu_dai_map?.giang_vien ?? 0.3)
       : Number(configParams.ty_le_uu_dai_map?.hanh_chinh ?? 0);
 
-  const monthStr = String(month).padStart(2, '0');
-  const startDateStr = `${year}-${monthStr}-01`;
-  const lastDay = new Date(Number(year), Number(month), 0).getDate();
-  const endDateStr = `${year}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+  const monthStr = String(thang).padStart(2, '0');
+  const startDateStr = `${nam}-${monthStr}-01`;
+  const lastDay = new Date(Number(nam), Number(thang), 0).getDate();
+  const endDateStr = `${nam}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
 
   const attendanceLogs = await NhatKyChamCong.findAll({
     where: {
@@ -488,9 +488,9 @@ const calculateUserPayroll = async ({ user, month, year, configParams, createdBy
   return {
     payrollFields: {
       nguoi_dung_id: userId,
-      thang: Number(month),
-      nam: Number(year),
-      nguoi_lap_id: createdBy,
+      thang: Number(thang),
+      nam: Number(nam),
+      nguoi_lap_id,
       luong_co_ban: luongCoSo,
       he_so_luong: heSoLuong,
       so_cong_chuan: standardWorkingDays,

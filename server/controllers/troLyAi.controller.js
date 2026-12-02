@@ -40,7 +40,7 @@ const formatChatControllerError = (error, user) => {
 // POST /api/tro-ly-ai/tro-chuyen - Trò chuyện AI (hỗ trợ JSON và ảnh / PDF / Word đính kèm)
 const chat = async (req, res) => {
   try {
-    const responseData = await processAiChat({ body: req.body, file: req.file || null, user: req.user });
+    const responseData = await processAiChat({ body: req.body, file: req.file || null, currentUser: req.user });
     return res.status(200).json({ success: true, data: responseData });
   } catch (error) {
     console.error('[AI Controller] Lỗi khi xử lý chat:', error);
@@ -94,7 +94,7 @@ const chatStream = async (req, res) => {
     const responseData = await processAiChatStream({
       body: req.body,
       file: req.file || null,
-      user: req.user,
+      currentUser: req.user,
       signal: abortController.signal,
       onStatus: (statusPayload) => {
         if (res.writableEnded || abortController.signal.aborted) return;
@@ -160,13 +160,13 @@ const getDocuments = async (req, res) => {
 // POST /api/tro-ly-ai/tai-lieu - Tải lên và nạp tài liệu vào Kho tri thức RAG
 const uploadDocument = async (req, res) => {
   try {
-    const { tieu_de: title, pham_vi: scope = 'toan_truong' } = req.body || {};
+    const { tieu_de, pham_vi = 'toan_truong' } = req.body || {};
     const { document, isDuplicate } = await uploadRagDocument({
       file: req.file,
-      title,
-      scope,
-      user: req.user,
-      ipAddress: req.ip || req.connection?.remoteAddress || '127.0.0.1',
+      tieu_de,
+      pham_vi,
+      currentUser: req.user,
+      ip: req.ip || req.connection?.remoteAddress || '127.0.0.1',
     });
     return res.status(isDuplicate ? 200 : 201).json({
       success: true,
@@ -252,8 +252,8 @@ const removeDocument = async (req, res) => {
   try {
     const deleted = await removeRagDocument({
       id: req.params.id,
-      user: req.user,
-      ipAddress: req.ip || req.connection?.remoteAddress || '127.0.0.1',
+      currentUser: req.user,
+      ip: req.ip || req.connection?.remoteAddress || '127.0.0.1',
     });
     return res.status(200).json({
       success: true,

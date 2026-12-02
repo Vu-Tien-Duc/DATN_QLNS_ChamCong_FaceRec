@@ -21,8 +21,8 @@ const processScanQRCode = async ({
   qrToken,
   vi_do,
   kinh_do,
-  do_chinh_xac = null,
-  thiet_bi_id = 'MOBILE_APP_QR',
+  do_chinh_xac_gps = null,
+  ma_thiet_bi = 'MOBILE_APP_QR',
   dia_chi_ip = null,
 }) => {
   if (!nguoi_dung_id || !isValidUuid(String(nguoi_dung_id))) {
@@ -55,7 +55,7 @@ const processScanQRCode = async ({
 
   const lat = vi_do !== undefined && vi_do !== null && vi_do !== '' ? Number(vi_do) : null;
   const lng = kinh_do !== undefined && kinh_do !== null && kinh_do !== '' ? Number(kinh_do) : null;
-  const acc = do_chinh_xac !== undefined && do_chinh_xac !== null && do_chinh_xac !== '' ? Number(do_chinh_xac) : null;
+  const acc = do_chinh_xac_gps !== undefined && do_chinh_xac_gps !== null && do_chinh_xac_gps !== '' ? Number(do_chinh_xac_gps) : null;
   const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
 
   return withDistributedLock(`attendance_punch:${nguoi_dung_id}`, 15, async () => {
@@ -290,7 +290,7 @@ const processScanQRCode = async ({
           khoang_cach_met: Number.isFinite(geofenceResult?.distance) ? Math.max(0, Math.round(geofenceResult.distance)) : null,
           hop_le: !isFraud,
           ly_do_khong_hop_le: fraudReason || geofenceResult?.suspiciousReason || null,
-          ma_thiet_bi: thiet_bi_id,
+          ma_thiet_bi,
         },
         { transaction }
       );
@@ -354,7 +354,7 @@ const processScanQRCode = async ({
   }
 
   const { khoiConfig } = await kiemTraChoPhepCheckOut({
-    nguoiDungId: nguoi_dung_id,
+    nguoi_dung_id,
     openLog: attendance,
     now,
   });
@@ -369,8 +369,8 @@ const processScanQRCode = async ({
   const durationMinutes = Math.max(0, Math.round(diffMs / 60000));
   const soTietThucDay = await calculateActualTeachingPeriods(
     {
-      lichTrinhId: attendance.lich_trinh_id,
-      lichTrinhIds: attendance.ds_lich_trinh_id,
+      lich_trinh_id: attendance.lich_trinh_id,
+      ds_lich_trinh_id: attendance.ds_lich_trinh_id,
       workingMinutes: durationMinutes,
       earlyMinutes: earlyMinutes || 0,
     },
@@ -403,7 +403,7 @@ const processScanQRCode = async ({
         khoang_cach_met: Number.isFinite(geofenceResult?.distance) ? Math.max(0, Math.round(geofenceResult.distance)) : null,
         hop_le: !isFraud,
         ly_do_khong_hop_le: fraudReason || geofenceResult?.suspiciousReason || null,
-        ma_thiet_bi: thiet_bi_id,
+        ma_thiet_bi,
       },
       { transaction }
     );

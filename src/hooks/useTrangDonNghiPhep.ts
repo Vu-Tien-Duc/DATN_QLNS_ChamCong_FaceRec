@@ -562,6 +562,9 @@ export function useTrangDonNghiPhep() {
   };
 
   const getExpectedVersion = useCallback((req?: LeaveRequestData | null): number | undefined => {
+    if (typeof req?.phien_ban === 'number' && Number.isFinite(req.phien_ban)) {
+      return req.phien_ban;
+    }
     const updated = req?.cap_nhat_luc;
     if (!updated) return undefined;
     const ts = new Date(updated).getTime();

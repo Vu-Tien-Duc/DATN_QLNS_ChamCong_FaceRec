@@ -30,7 +30,7 @@ const {
 
 // Ghi nhận ngoại lệ cho một buổi học (nghỉ, hủy, dạy bù hoặc đổi ca/dạy thay)
 const addScheduleException = async ({
-  scheduleId,
+  lich_trinh_id,
   ngay,
   ly_do,
   trang_thai = 'nghi',
@@ -39,7 +39,7 @@ const addScheduleException = async ({
   ca_thay_the_id = null,
   currentUser,
 }) => {
-  if (!isValidUuid(scheduleId)) {
+  if (!isValidUuid(lich_trinh_id)) {
     throw new ServiceError('ID lịch trình không hợp lệ.', 400);
   }
   const cleanDate = String(ngay || '').slice(0, 10);
@@ -51,7 +51,7 @@ const addScheduleException = async ({
     throw new ServiceError('Trạng thái ngoại lệ không hợp lệ (chỉ hỗ trợ: nghi, huy, day_bu, doi_ca).', 400);
   }
 
-  const schedule = await LichTrinh.findByPk(scheduleId);
+  const schedule = await LichTrinh.findByPk(lich_trinh_id);
   if (!schedule) {
     throw new ServiceError('Không tìm thấy lịch giảng dạy.', 404);
   }

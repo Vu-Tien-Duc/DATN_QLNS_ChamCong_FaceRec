@@ -14,7 +14,7 @@ const login = async (req, res) => {
   const result = await authService.login({
     email: req.body?.email,
     password: req.body?.mat_khau,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ip: req.ip || req.connection?.remoteAddress || null,
     userAgent: req.headers['user-agent'] || null,
   });
 
@@ -29,8 +29,8 @@ const login = async (req, res) => {
 // POST /api/xac-thuc/lam-moi-token - Cấp lại Access Token (Refresh Token Rotation)
 const refreshToken = async (req, res) => {
   const result = await authService.refreshToken({
-    refreshTokenString: req.body?.ma_lam_moi || req.cookies?.refreshToken,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ma_lam_moi: req.body?.ma_lam_moi || req.cookies?.refreshToken,
+    ip: req.ip || req.connection?.remoteAddress || null,
     userAgent: req.headers['user-agent'] || null,
   });
 
@@ -43,18 +43,18 @@ const refreshToken = async (req, res) => {
 
 // POST /api/xac-thuc/dang-xuat - Thu hồi token và kết thúc phiên đăng nhập
 const logout = async (req, res) => {
-  let accessTokenString = req.token || null;
-  if (!accessTokenString) {
+  let accessToken = req.token || null;
+  if (!accessToken) {
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
-      accessTokenString = authHeader.slice(7).trim();
+      accessToken = authHeader.slice(7).trim();
     }
   }
 
   await authService.logout({
-    refreshTokenString: req.cookies?.refreshToken || req.body?.ma_lam_moi || null,
-    accessTokenString,
-    userId: req.user?.id || null,
+    ma_lam_moi: req.cookies?.refreshToken || req.body?.ma_lam_moi || null,
+    accessToken,
+    nguoi_dung_id: req.user?.id || null,
   });
 
   res.clearCookie('refreshToken', COOKIE_OPTIONS);
@@ -70,10 +70,10 @@ const getMe = async (req, res) => {
 // PUT /api/xac-thuc/doi-mat-khau - Đổi mật khẩu tài khoản
 const changePassword = async (req, res) => {
   const result = await authService.changePassword({
-    userId: req.user?.id,
+    nguoi_dung_id: req.user?.id,
     currentPassword: req.body?.mat_khau_hien_tai,
     newPassword: req.body?.mat_khau_moi,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ip: req.ip || req.connection?.remoteAddress || null,
   });
 
   res.clearCookie('refreshToken', COOKIE_OPTIONS);
@@ -84,7 +84,7 @@ const changePassword = async (req, res) => {
 const updateAvatar = async (req, res) => {
   let imageBuffer = null;
   let file = null;
-  const avatarUrl = req.body?.anh_dai_dien !== undefined ? req.body.anh_dai_dien : undefined;
+  const anh_dai_dien = req.body?.anh_dai_dien !== undefined ? req.body.anh_dai_dien : undefined;
 
   if (req.file) {
     file = req.file;
@@ -99,11 +99,11 @@ const updateAvatar = async (req, res) => {
   }
 
   const result = await authService.updateAvatar({
-    userId: req.user?.id,
-    avatarUrl,
+    nguoi_dung_id: req.user?.id,
+    anh_dai_dien,
     imageBuffer,
     file,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ip: req.ip || req.connection?.remoteAddress || null,
   });
 
   return sendSuccess(res, result.message, { anh_dai_dien: result.anh_dai_dien });
@@ -113,7 +113,7 @@ const updateAvatar = async (req, res) => {
 const forgotPassword = async (req, res) => {
   const result = await authService.forgotPassword({
     email: req.body?.email,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ip: req.ip || req.connection?.remoteAddress || null,
   });
   return sendSuccess(res, result.message);
 };
@@ -122,9 +122,9 @@ const forgotPassword = async (req, res) => {
 const resetPassword = async (req, res) => {
   const result = await authService.resetPassword({
     email: req.body?.email,
-    otp: req.body?.ma_otp,
+    ma_otp: req.body?.ma_otp,
     newPassword: req.body?.mat_khau_moi,
-    ipAddress: req.ip || req.connection?.remoteAddress || null,
+    ip: req.ip || req.connection?.remoteAddress || null,
   });
 
   res.clearCookie('refreshToken', COOKIE_OPTIONS);

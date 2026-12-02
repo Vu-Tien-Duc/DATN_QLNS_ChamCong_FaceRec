@@ -95,8 +95,8 @@ const restoreAttendanceLogOnCancel = async (log, request, transaction) => {
     if (log.lich_trinh_id || (Array.isArray(log.ds_lich_trinh_id) && log.ds_lich_trinh_id.length > 0)) {
       log.so_tiet_thuc_day = await calculateActualTeachingPeriods(
         {
-          lichTrinhId: log.lich_trinh_id,
-          lichTrinhIds: log.ds_lich_trinh_id,
+          lich_trinh_id: log.lich_trinh_id,
+          ds_lich_trinh_id: log.ds_lich_trinh_id,
           workingMinutes: workingMins,
           earlyMinutes: log.ve_som_phut,
           lateMinutes: recalculatedLateMins,

@@ -160,7 +160,7 @@ const getLeaveStatsByYear = async (userId, year, { transaction } = {}) => {
   };
 };
 
-// Định dạng bản ghi đơn nghỉ phép kèm thông tin cấp duyệt và lịch sử duyệt theo thời gian
+// Định dạng bản ghi đơn nghỉ phép kèm thông tin cấp duyệt, phien_ban và lịch sử duyệt theo thời gian
 const formatLeaveRequestDoc = (doc) => {
   if (!doc) return null;
   const raw = typeof doc.toJSON === 'function' ? doc.toJSON() : { ...doc };
@@ -172,8 +172,10 @@ const formatLeaveRequestDoc = (doc) => {
   const hasBghStep = Array.isArray(raw.lich_su_duyet) && raw.lich_su_duyet.some((h) => h?.cap_duyet === 'bgh');
   const capDuyetHienTai = raw.trang_thai === 'pending_bgh' ? 2 : 1;
   const soCapDuyet = Number(raw.so_ngay || 1) > 3 || capDuyetHienTai === 2 || hasBghStep ? 2 : 1;
+  const capNhatLucMs = raw.cap_nhat_luc ? new Date(raw.cap_nhat_luc).getTime() : null;
   return {
     ...raw,
+    phien_ban: Number.isFinite(capNhatLucMs) ? capNhatLucMs : null,
     cap_duyet_hien_tai: capDuyetHienTai,
     so_cap_duyet: soCapDuyet,
   };
@@ -247,18 +249,18 @@ const isValidAttachmentUrl = (rawUrl) => {
 // Kiểm tra xung đột lịch giảng viên dạy thay / phòng học cho đơn dạy bù hoặc đổi ca
 const validateLeaveScheduleConflict = async ({
   targetSchedule,
-  substituteShiftId = null,
-  substituteLecturerId = null,
+  ca_thay_the_id = null,
+  giang_vien_day_thay_id = null,
   conflictDateStr,
-  applicantId,
+  nguoi_dung_id,
 }) => {
   if (!targetSchedule || !conflictDateStr) return;
 
-  if (substituteLecturerId) {
-    if (String(substituteLecturerId) === String(applicantId)) {
+  if (giang_vien_day_thay_id) {
+    if (String(giang_vien_day_thay_id) === String(nguoi_dung_id)) {
       throw new ServiceError('Không thể tự chỉ định chính mình làm giảng viên dạy thay.', 400);
     }
-    const subUser = await NguoiDung.findByPk(substituteLecturerId, {
+    const subUser = await NguoiDung.findByPk(giang_vien_day_thay_id, {
       attributes: ['id', 'ho_ten', 'kich_hoat'],
     });
     if (!subUser || subUser.kich_hoat === false) {
@@ -269,8 +271,8 @@ const validateLeaveScheduleConflict = async ({
   let targetStartTime = targetSchedule.gio_bat_dau;
   let targetEndTime = targetSchedule.gio_ket_thuc;
   let usingNewShift = false;
-  if (substituteShiftId) {
-    const subShift = await CaLamViec.findByPk(substituteShiftId);
+  if (ca_thay_the_id) {
+    const subShift = await CaLamViec.findByPk(ca_thay_the_id);
     if (!subShift) {
       throw new ServiceError('Không tìm thấy ca làm việc thay thế được chọn.', 404);
     }
@@ -282,7 +284,7 @@ const validateLeaveScheduleConflict = async ({
   const conflictWeekday = new Date(`${conflictDateStr}T12:00:00+07:00`).getDay();
 
   await detectScheduleConflicts({
-    nguoi_dung_id: substituteLecturerId || applicantId,
+    nguoi_dung_id: giang_vien_day_thay_id || nguoi_dung_id,
     phong_hoc: targetSchedule.phong_hoc,
     thu_trong_tuan: conflictWeekday,
     tiet_bat_dau: usingNewShift ? null : targetSchedule.tiet_bat_dau,

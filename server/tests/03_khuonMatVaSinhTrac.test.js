@@ -89,20 +89,18 @@ describe('2. Phân quyền & Lưu trữ thật bảng MauKhuonMat trên SQL Serv
     await assert.rejects(
       () =>
         registerFaceDescriptorForUser({
-          id: gvA.id,
-          descriptors: [[0.1, 0.2]],
+          nguoi_dung_id: gvA.id,
+          vector_dac_trung: [[0.1, 0.2]],
           currentUser: deanA,
-          syncFaiss: false,
         }),
       (err) => err.statusCode === 400
     );
 
     // Đăng ký thật vào bảng MauKhuonMat trên SQL Server
     const regResult = await registerFaceDescriptorForUser({
-      id: gvA.id,
-      descriptors: [makeUnitVector(100, 512), makeUnitVector(101, 512)],
+      nguoi_dung_id: gvA.id,
+      vector_dac_trung: [makeUnitVector(100, 512), makeUnitVector(101, 512)],
       currentUser: deanA,
-      syncFaiss: false,
     });
     assert.equal(regResult.da_dang_ky_face, true);
     assert.equal(regResult.so_luong_mau, 2);

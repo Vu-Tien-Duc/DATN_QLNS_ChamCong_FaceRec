@@ -3,6 +3,10 @@ const { DataTypes, Model } = require('sequelize');
 const crypto = require('crypto');
 const { sequelize } = require('../config/db');
 const { uuidPk, uuidFk, jsonText } = require('./modelHelpers');
+const {
+  getAuditRequestContext,
+  trackPendingAuditWrite,
+} = require('../utils/nguCanhKiemToan');
 
 const GENESIS_HASH = '0'.repeat(64);
 
@@ -103,27 +107,52 @@ const runWithAuditChainLock = async (task) =>
 
 class NhatKyKiemToan extends Model {
   // Giữ khóa tuần tự xuyên suốt thao tác INSERT để chuỗi Hash không bị phân nhánh khi ghi đồng thời
-  async save(options = {}) {
-    if (!this.isNewRecord || options?._insideAuditLock) {
+  save(options = {}) {
+    if (!this.isNewRecord) {
       return super.save(options);
     }
-    return runWithAuditChainLock(() =>
-      super.save({
-        ...options,
-        _insideAuditLock: true,
-      })
+    const reqCtx = getAuditRequestContext();
+    if (reqCtx) {
+      if (!this.user_agent && reqCtx.userAgent) {
+        this.user_agent = reqCtx.userAgent;
+      }
+      if (!this.dia_chi_ip && reqCtx.ip) {
+        this.dia_chi_ip = reqCtx.ip;
+      }
+    }
+    if (options?._insideAuditLock) {
+      return super.save(options);
+    }
+    return trackPendingAuditWrite(
+      runWithAuditChainLock(() =>
+        super.save({
+          ...options,
+          _insideAuditLock: true,
+        })
+      )
     );
   }
 
-  static async bulkCreate(records, options = {}) {
+  static bulkCreate(records, options = {}) {
+    const reqCtx = getAuditRequestContext();
+    if (reqCtx && Array.isArray(records)) {
+      for (const rec of records) {
+        if (rec && typeof rec === 'object') {
+          if (!rec.user_agent && reqCtx.userAgent) rec.user_agent = reqCtx.userAgent;
+          if (!rec.dia_chi_ip && reqCtx.ip) rec.dia_chi_ip = reqCtx.ip;
+        }
+      }
+    }
     if (options?._insideAuditLock) {
       return super.bulkCreate(records, options);
     }
-    return runWithAuditChainLock(() =>
-      super.bulkCreate(records, {
-        ...options,
-        _insideAuditLock: true,
-      })
+    return trackPendingAuditWrite(
+      runWithAuditChainLock(() =>
+        super.bulkCreate(records, {
+          ...options,
+          _insideAuditLock: true,
+        })
+      )
     );
   }
 

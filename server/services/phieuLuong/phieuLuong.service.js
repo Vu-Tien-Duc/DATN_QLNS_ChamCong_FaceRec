@@ -55,7 +55,7 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
     throw new ServiceError('Mã nhân sự (nguoi_dung_id) không đúng định dạng UUID.', 400, 'INVALID_USER_ID');
   }
 
-  const { month: m, year: y, departmentId } = validatePayrollScopeParams({ thang, nam, don_vi_id });
+  const { thang: m, nam: y, don_vi_id: scopedDeptId } = validatePayrollScopeParams({ thang, nam, don_vi_id });
 
   return runWithPayrollPeriodLock(
     y,
@@ -70,8 +70,8 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
         };
         if (targetUserId) {
           userWhere.id = targetUserId;
-        } else if (departmentId) {
-          const deptUserIds = await resolveDepartmentUserIdsFilter(departmentId);
+        } else if (scopedDeptId) {
+          const deptUserIds = await resolveDepartmentUserIdsFilter(scopedDeptId);
           userWhere.id = { [Op.in]: deptUserIds.length ? deptUserIds : ['00000000-0000-0000-0000-000000000000'] };
         }
 
@@ -111,10 +111,10 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
           for (const user of users) {
             const { payrollFields, allowances, deductions } = await calculateUserPayroll({
               user,
-              month: m,
-              year: y,
+              thang: m,
+              nam: y,
               configParams,
-              createdBy: currentUserId,
+              nguoi_lap_id: currentUserId,
             });
 
             let payroll = await PhieuLuong.findOne({
@@ -159,7 +159,7 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
           doi_tuong_id: `${y}-${m}`,
           loai_doi_tuong: 'phieu_luong',
           chi_tiet: {
-            don_vi_id: departmentId,
+            don_vi_id: scopedDeptId,
             nguoi_dung_id: targetUserId,
             tong_so_phieu: createdPayrolls.length,
             thong_bao: `Tạo bảng lương tháng ${m}/${y} cho ${createdPayrolls.length} nhân sự.`,
@@ -177,7 +177,7 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
   };
 
 // Khóa sổ bảng lương tháng (hoặc một phiếu lương cụ thể) và chốt công liên quan
-const lockMonthlyPayroll = async ({ month, year, departmentId = null, payrollId = null, currentUser, ip }) => {
+const lockMonthlyPayroll = async ({ thang, nam, don_vi_id = null, phieu_luong_id = null, currentUser, ip }) => {
   const currentUserId = currentUser.id;
   if (!hasAnyActiveRole(currentUser, ['admin', 'bgh', 'ke_toan'])) {
     throw new ServiceError('Chỉ Quản trị viên, Ban Giám Hiệu hoặc Kế toán mới có quyền khóa bảng lương.', 403);
@@ -185,14 +185,14 @@ const lockMonthlyPayroll = async ({ month, year, departmentId = null, payrollId 
 
   let m;
   let y;
-  let scopedDeptId = departmentId || null;
+  let scopedDeptId = don_vi_id || null;
   let targetPayroll = null;
 
-  if (payrollId) {
-    if (!isValidUuid(String(payrollId))) {
+  if (phieu_luong_id) {
+    if (!isValidUuid(String(phieu_luong_id))) {
       throw new ServiceError('Mã phiếu lương (id) không hợp lệ.', 400);
     }
-    targetPayroll = await PhieuLuong.findByPk(String(payrollId));
+    targetPayroll = await PhieuLuong.findByPk(String(phieu_luong_id));
     if (!targetPayroll) {
       throw new ServiceError('Không tìm thấy phiếu lương để khóa.', 404);
     }
@@ -207,10 +207,10 @@ const lockMonthlyPayroll = async ({ month, year, departmentId = null, payrollId 
     y = Number(targetPayroll.nam);
     scopedDeptId = null;
   } else {
-    const validated = validatePayrollScopeParams({ thang: month, nam: year, don_vi_id: departmentId });
-    m = validated.month;
-    y = validated.year;
-    scopedDeptId = validated.departmentId;
+    const validated = validatePayrollScopeParams({ thang, nam, don_vi_id });
+    m = validated.thang;
+    y = validated.nam;
+    scopedDeptId = validated.don_vi_id;
   }
 
   const scopedUserIds = targetPayroll
@@ -297,26 +297,26 @@ const lockMonthlyPayroll = async ({ month, year, departmentId = null, payrollId 
 };
 
 // Mở khóa bảng lương tháng (hoặc một phiếu lương cụ thể) có kiểm tra điều kiện và ghi nhận kiểm toán
-const unlockMonthlyPayroll = async ({ month, year, departmentId = null, payrollId = null, reason, currentUser, ip }) => {
+const unlockMonthlyPayroll = async ({ thang, nam, don_vi_id = null, phieu_luong_id = null, ly_do, currentUser, ip }) => {
   const currentUserId = currentUser.id;
   if (!hasAnyActiveRole(currentUser, ['admin', 'bgh', 'ke_toan'])) {
     throw new ServiceError('Chỉ Quản trị viên, Ban Giám Hiệu hoặc Kế toán mới có quyền mở khóa bảng lương.', 403);
   }
 
-  if (!reason || typeof reason !== 'string' || reason.trim().length < 5) {
+  if (!ly_do || typeof ly_do !== 'string' || ly_do.trim().length < 5) {
     throw new ServiceError('Lý do mở khóa bảng lương là bắt buộc (tối thiểu 5 ký tự).', 400);
   }
 
   let m;
   let y;
-  let scopedDeptId = departmentId || null;
+  let scopedDeptId = don_vi_id || null;
   let targetPayroll = null;
 
-  if (payrollId) {
-    if (!isValidUuid(String(payrollId))) {
+  if (phieu_luong_id) {
+    if (!isValidUuid(String(phieu_luong_id))) {
       throw new ServiceError('Mã phiếu lương (id) không hợp lệ.', 400);
     }
-    targetPayroll = await PhieuLuong.findByPk(String(payrollId));
+    targetPayroll = await PhieuLuong.findByPk(String(phieu_luong_id));
     if (!targetPayroll) {
       throw new ServiceError('Không tìm thấy phiếu lương để mở khóa.', 404);
     }
@@ -331,10 +331,10 @@ const unlockMonthlyPayroll = async ({ month, year, departmentId = null, payrollI
     y = Number(targetPayroll.nam);
     scopedDeptId = null;
   } else {
-    const validated = validatePayrollScopeParams({ thang: month, nam: year, don_vi_id: departmentId });
-    m = validated.month;
-    y = validated.year;
-    scopedDeptId = validated.departmentId;
+    const validated = validatePayrollScopeParams({ thang, nam, don_vi_id });
+    m = validated.thang;
+    y = validated.nam;
+    scopedDeptId = validated.don_vi_id;
   }
 
   const scopedUserIds = targetPayroll
@@ -383,7 +383,7 @@ const unlockMonthlyPayroll = async ({ month, year, departmentId = null, payrollI
     async () => {
       const unlockedPayrollsCount = await runInTransaction(async (transaction) => {
         const [pCount] = await PhieuLuong.update(
-          { trang_thai: 'nhap', thoi_gian_duyet: null, ghi_chu: `Mở khóa: ${reason.trim()}` },
+          { trang_thai: 'nhap', thoi_gian_duyet: null, ghi_chu: `Mở khóa: ${ly_do.trim()}` },
           { where: unlockWhere, transaction }
         );
 
@@ -404,7 +404,7 @@ const unlockMonthlyPayroll = async ({ month, year, departmentId = null, payrollI
         chi_tiet: {
           phieu_luong_id: targetPayroll ? targetPayroll.id : null,
           don_vi_id: scopedDeptId,
-          thong_bao: `Mở khóa bảng lương tháng ${m}/${y}. Lý do: ${reason.trim()}`,
+          thong_bao: `Mở khóa bảng lương tháng ${m}/${y}. Lý do: ${ly_do.trim()}`,
         },
         dia_chi_ip: ip || null,
       });
@@ -421,7 +421,7 @@ const unlockMonthlyPayroll = async ({ month, year, departmentId = null, payrollI
 };
 
 // Đánh dấu đã chi trả (da_duyet -> da_chi_tra) cho 1 phiếu lương hoặc theo kỳ/đơn vị và ghi nhận kiểm toán
-const markPayrollAsPaid = async ({ month, year, departmentId = null, payrollId = null, currentUser, ip }) => {
+const markPayrollAsPaid = async ({ thang, nam, don_vi_id = null, phieu_luong_id = null, currentUser, ip }) => {
   const currentUserId = currentUser.id;
   if (!hasAnyActiveRole(currentUser, ['admin', 'bgh', 'ke_toan'])) {
     throw new ServiceError('Chỉ Quản trị viên, Ban Giám Hiệu hoặc Kế toán mới có quyền đánh dấu chi trả bảng lương.', 403);
@@ -429,14 +429,14 @@ const markPayrollAsPaid = async ({ month, year, departmentId = null, payrollId =
 
   let m;
   let y;
-  let scopedDeptId = departmentId || null;
+  let scopedDeptId = don_vi_id || null;
   let targetPayroll = null;
 
-  if (payrollId) {
-    if (!isValidUuid(String(payrollId))) {
+  if (phieu_luong_id) {
+    if (!isValidUuid(String(phieu_luong_id))) {
       throw new ServiceError('Mã phiếu lương (id) không hợp lệ.', 400);
     }
-    targetPayroll = await PhieuLuong.findByPk(String(payrollId));
+    targetPayroll = await PhieuLuong.findByPk(String(phieu_luong_id));
     if (!targetPayroll) {
       throw new ServiceError('Không tìm thấy phiếu lương để đánh dấu chi trả.', 404);
     }
@@ -458,10 +458,10 @@ const markPayrollAsPaid = async ({ month, year, departmentId = null, payrollId =
     y = Number(targetPayroll.nam);
     scopedDeptId = null;
   } else {
-    const validated = validatePayrollScopeParams({ thang: month, nam: year, don_vi_id: departmentId });
-    m = validated.month;
-    y = validated.year;
-    scopedDeptId = validated.departmentId;
+    const validated = validatePayrollScopeParams({ thang, nam, don_vi_id });
+    m = validated.thang;
+    y = validated.nam;
+    scopedDeptId = validated.don_vi_id;
   }
 
   const scopedUserIds = targetPayroll

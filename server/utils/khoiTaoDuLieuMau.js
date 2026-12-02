@@ -1,19 +1,16 @@
 // Khởi tạo dữ liệu mẫu ban đầu cho các bảng hệ thống trong SQL Server (đồng bộ 100% schema 3NF & 19 tham số chuẩn).
-require('dotenv').config();
+if (require.main === module) {
+  require('dotenv').config({ quiet: true });
+}
+const { QueryTypes } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const {
-  CauHinhHeThong,
-  NgayNghiLe,
-  CaLamViec,
-  PhongBan,
-  NguoiDung,
-  HoSoCanBo,
-  VaiTroNguoiDung,
-  MonHoc,
-} = require('../models');
-const { CAU_HINH_MAC_DINH } = require('../models/cauHinhHeThong.model');
-const { CANONICAL_CONFIG_META } = require('../services/heThong/cauHinhHeThong.service');
-const { runInTransaction } = require('./giaoDichDb');
+  DEFAULT_MAIN_DB_NAME,
+  REQUIRED_TEST_TABLES,
+  resolveSafeTestDbConfig,
+  verifyLiveTestConnection,
+  assertTestSchemaReady,
+} = require('../config/testDbSafety');
 
 // Lấy ngày hiện tại theo múi giờ Việt Nam (YYYY-MM-DD)
 const getTodayVietnamDate = () =>
@@ -24,13 +21,127 @@ const getTodayVietnamDate = () =>
     day: '2-digit',
   }).format(new Date());
 
-// Chạy khởi tạo dữ liệu mẫu ban đầu trong transaction
-const seedDatabase = async ({ silent = false } = {}) => {
+/**
+ * Xác thực ngữ cảnh môi trường và database SQL Server thực tế bên trong chính seedDatabase()
+ * trước khi nạp Sequelize models hoặc thực hiện bất kỳ thao tác ghi dữ liệu nào.
+ */
+const verifySeedExecutionContext = async (options = {}) => {
+  const env = options.env || process.env;
+  const nodeEnv = String(env.NODE_ENV || '').trim();
+
+  if (nodeEnv === 'production') {
+    throw new Error('[Seeder Guard] Nghiêm cấm chạy seedDatabase() trên môi trường production.');
+  }
+  if (nodeEnv !== 'test' && nodeEnv !== 'development') {
+    throw new Error(
+      `[Seeder Guard] Môi trường NODE_ENV ("${nodeEnv}") không hợp lệ cho seedDatabase(). Chỉ cho phép "test" hoặc "development" có xác nhận.`
+    );
+  }
+
+  if (nodeEnv === 'test') {
+    const guardPrefix = '[Seed Safety Guard]';
+    const { testDbName, forbiddenNames } = resolveSafeTestDbConfig(env, guardPrefix);
+
+    if (
+      options.confirmedTargetDb &&
+      String(options.confirmedTargetDb).trim().toLowerCase() !== testDbName.toLowerCase()
+    ) {
+      throw new Error(
+        `${guardPrefix} Database test được xác nhận ("${options.confirmedTargetDb}") không khớp DB_TEST_NAME ("${testDbName}").`
+      );
+    }
+
+    let connectDBFn = options.connectDB;
+    let sequelizeInstance = options.sequelize;
+    if (!connectDBFn || !sequelizeInstance) {
+      const dbMod = require('../config/db');
+      connectDBFn = connectDBFn || dbMod.connectDB || dbMod;
+      sequelizeInstance = sequelizeInstance || dbMod.sequelize;
+    }
+
+    await connectDBFn();
+    const activeDb = await verifyLiveTestConnection(
+      sequelizeInstance,
+      testDbName,
+      forbiddenNames,
+      guardPrefix
+    );
+    await assertTestSchemaReady(sequelizeInstance, activeDb, REQUIRED_TEST_TABLES, guardPrefix);
+    return { mode: 'test', activeDb, sequelizeInstance };
+  }
+
+  // Luồng development: bắt buộc xác nhận tường minh tên database phát triển và đối chiếu SELECT DB_NAME()
+  const targetDbName = String(env.DB_NAME || DEFAULT_MAIN_DB_NAME).trim();
+  const prodDbName = String(env.DB_PROD_NAME || '').trim();
+  if (prodDbName && prodDbName.toLowerCase() === targetDbName.toLowerCase()) {
+    throw new Error(`[Seeder Guard] DB_NAME ("${targetDbName}") trùng DB_PROD_NAME. Từ chối seed.`);
+  }
+
+  const confirmedByTarget =
+    options.confirmedTargetDb &&
+    String(options.confirmedTargetDb).trim().toLowerCase() === targetDbName.toLowerCase();
+  const confirmedByFlag = Array.isArray(options.argv) && options.argv.includes('--confirm');
+  const confirmedByEnv = String(env.SEED_CONFIRM_DB || '').trim().toLowerCase() === targetDbName.toLowerCase();
+  if (!confirmedByTarget && !confirmedByFlag && !confirmedByEnv) {
+    throw new Error(
+      `[Seeder Guard] Không được phép gọi seedDatabase() trực tiếp trên development mà không xác nhận đích ("${targetDbName}") qua confirmedTargetDb, SEED_CONFIRM_DB hoặc --confirm.`
+    );
+  }
+
+  let connectDBFn = options.connectDB;
+  let sequelizeInstance = options.sequelize;
+  if (!connectDBFn || !sequelizeInstance) {
+    const dbMod = require('../config/db');
+    connectDBFn = connectDBFn || dbMod.connectDB || dbMod;
+    sequelizeInstance = sequelizeInstance || dbMod.sequelize;
+  }
+
+  await connectDBFn();
+  const rows = await sequelizeInstance.query('SELECT DB_NAME() AS active_db', {
+    type: QueryTypes.SELECT,
+  });
+  const activeDb = String(rows?.[0]?.active_db || '').trim();
+  if (
+    !activeDb ||
+    activeDb.toLowerCase() !== targetDbName.toLowerCase() ||
+    (prodDbName && activeDb.toLowerCase() === prodDbName.toLowerCase())
+  ) {
+    if (typeof sequelizeInstance.close === 'function') {
+      await sequelizeInstance.close().catch(() => {});
+    }
+    throw new Error(
+      `[Seeder Guard] Database SQL Server thực tế ("${activeDb || 'unknown'}") không khớp DB_NAME ("${targetDbName}").`
+    );
+  }
+
+  return { mode: 'development', activeDb, sequelizeInstance };
+};
+
+// Chạy khởi tạo dữ liệu mẫu ban đầu trong transaction (mọi lời gọi trực tiếp hay qua CLI đều đi qua guard)
+const seedDatabase = async (options = {}) => {
+  const { silent = false } = options;
   const log = (...args) => {
     if (!silent) console.log(...args);
   };
 
-  log('[Seeder] Bắt đầu khởi tạo dữ liệu mẫu SQL Server 3NF...');
+  const context = await verifySeedExecutionContext(options);
+
+  const models = options.models || require('../models');
+  const {
+    CauHinhHeThong,
+    NgayNghiLe,
+    CaLamViec,
+    PhongBan,
+    NguoiDung,
+    HoSoCanBo,
+    VaiTroNguoiDung,
+    MonHoc,
+  } = models;
+  const { CAU_HINH_MAC_DINH } = options.configDefaults || require('../models/cauHinhHeThong.model');
+  const { CANONICAL_CONFIG_META } = options.configMeta || require('../services/heThong/cauHinhHeThong.service');
+  const { runInTransaction } = options.transactionRunner || require('./giaoDichDb');
+
+  log(`[Seeder] Bắt đầu khởi tạo dữ liệu mẫu SQL Server 3NF trên "${context.activeDb}" (${context.mode})...`);
 
   const todayVn = getTodayVietnamDate();
   const currentYear = Number(todayVn.slice(0, 4));
@@ -277,10 +388,18 @@ const seedDatabase = async ({ silent = false } = {}) => {
         transaction,
       });
 
-      // Đồng bộ truong_don_vi_id trên bảng phong_ban
+      // Chỉ gán truong_don_vi_id trên đơn vị mẫu vừa tạo khi cột hiện đang NULL (tránh ghi đè dữ liệu sẵn có)
       if (u.managedDept && !u.managedDept.truong_don_vi_id) {
-        u.managedDept.truong_don_vi_id = user.id;
-        await u.managedDept.save({ transaction });
+        await PhongBan.update(
+          { truong_don_vi_id: user.id },
+          {
+            where: {
+              id: u.managedDept.id,
+              truong_don_vi_id: null,
+            },
+            transaction,
+          }
+        );
       }
     }
 
@@ -317,18 +436,59 @@ const seedDatabase = async ({ silent = false } = {}) => {
   });
 };
 
+const runDevSeederCli = async ({
+  env = process.env,
+  argv = process.argv,
+  connectDBFn,
+  sequelizeInstance,
+  seedFn = seedDatabase,
+} = {}) => {
+  if (env.NODE_ENV === 'test') {
+    throw new Error('[Seeder Guard] Đang ở NODE_ENV=test. Bắt buộc dùng lệnh riêng "npm run seed:test".');
+  }
+  if (env.NODE_ENV === 'production') {
+    throw new Error('[Seeder Guard] Nghiêm cấm chạy seeder dữ liệu mẫu trên môi trường production.');
+  }
+
+  const targetDbName = String(env.DB_NAME || DEFAULT_MAIN_DB_NAME).trim();
+  const prodDbName = String(env.DB_PROD_NAME || '').trim();
+  if (prodDbName && prodDbName.toLowerCase() === targetDbName.toLowerCase()) {
+    throw new Error(`[Seeder Guard] DB_NAME ("${targetDbName}") trùng DB_PROD_NAME. Từ chối seed.`);
+  }
+
+  const confirmedByFlag = Array.isArray(argv) && argv.includes('--confirm');
+  const confirmedByEnv = String(env.SEED_CONFIRM_DB || '').trim().toLowerCase() === targetDbName.toLowerCase();
+  if (!confirmedByFlag && !confirmedByEnv) {
+    throw new Error(
+      `[Seeder Guard] Cần xác nhận rõ database phát triển đích ("${targetDbName}") bằng "npm run seed -- --confirm" hoặc đặt SEED_CONFIRM_DB=${targetDbName}.`
+    );
+  }
+
+  return await seedFn({
+    env,
+    argv,
+    connectDB: connectDBFn,
+    sequelize: sequelizeInstance,
+    confirmedTargetDb: targetDbName,
+  });
+};
+
 if (require.main === module) {
-  const { sequelize } = require('../config/db');
-  seedDatabase()
-    .then(() => {
+  runDevSeederCli()
+    .then(async () => {
       console.log('[Seeder] Thành công!');
-      return sequelize.close();
+      const { sequelize } = require('../config/db');
+      await sequelize.close().catch(() => {});
+      process.exit(0);
     })
-    .then(() => process.exit(0))
-    .catch((err) => {
-      console.error('[Seeder] Lỗi:', err);
+    .catch(async (err) => {
+      console.error('[Seeder] Lỗi:', err.message || err);
+      try {
+        const { sequelize } = require('../config/db');
+        await sequelize.close().catch(() => {});
+      } catch {}
       process.exit(1);
     });
 }
 
-module.exports = { seedDatabase };
+module.exports = { seedDatabase, verifySeedExecutionContext, runDevSeederCli };

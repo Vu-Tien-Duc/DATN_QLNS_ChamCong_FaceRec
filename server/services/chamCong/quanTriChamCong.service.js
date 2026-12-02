@@ -1,5 +1,5 @@
 // Điều chỉnh bản ghi chấm công (Admin/BGH/Lãnh đạo đơn vị) và ghi vết vào NhatKyKiemToan
-const { NhatKyChamCong, NhatKyKiemToan, NguoiDung, VaiTroNguoiDung, LichTrinh, CaLamViec } = require('../../models');
+const { NhatKyChamCong, NhatKyKiemToan, NguoiDung, LichTrinh, CaLamViec } = require('../../models');
 const {
   ServiceError,
   calculateActualTeachingPeriods,
@@ -15,7 +15,6 @@ const { GLOBAL_ADMIN_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.uti
 // Điều chỉnh thủ công bản ghi chấm công bởi quản trị hoặc trưởng đơn vị và ghi nhật ký kiểm toán
 const updateAttendanceByAdmin = async ({
   id,
-  nguoi_thuc_hien_id,
   currentUser = null,
   dia_chi_ip,
   trang_thai,
@@ -34,23 +33,17 @@ const updateAttendanceByAdmin = async ({
     throw new ServiceError('Không tìm thấy bản ghi chấm công cần điều chỉnh.', 404);
   }
 
-  let actor = currentUser;
-  if (!actor && nguoi_thuc_hien_id && isValidUuid(nguoi_thuc_hien_id)) {
-    actor = await NguoiDung.findByPk(nguoi_thuc_hien_id, {
-      attributes: ['id', 'vai_tro_chinh', 'don_vi_chinh_id'],
-      include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro', 'don_vi_id', 'tu_ngay', 'den_ngay'] }],
-    });
-  }
-  if (actor) {
-    const isGlobalAdmin = hasAnyActiveRole(actor, GLOBAL_ADMIN_ROLES);
-    if (!isGlobalAdmin && String(actor.id) === String(log.nguoi_dung_id)) {
+  const nguoi_thuc_hien_id = currentUser?.id || null;
+  if (currentUser) {
+    const isGlobalAdmin = hasAnyActiveRole(currentUser, GLOBAL_ADMIN_ROLES);
+    if (!isGlobalAdmin && String(currentUser.id) === String(log.nguoi_dung_id)) {
       throw new ServiceError(
         'Lãnh đạo đơn vị không được tự điều chỉnh bản ghi chấm công của chính mình.',
         403,
         'CANNOT_OVERRIDE_OWN_ATTENDANCE'
       );
     }
-    const inScope = await isUserInDeanScope(actor, log.nguoi_dung_id);
+    const inScope = await isUserInDeanScope(currentUser, log.nguoi_dung_id);
     if (!inScope) {
       throw new ServiceError(
         'Bạn không có quyền điều chỉnh bản ghi chấm công của nhân sự ngoài đơn vị quản lý.',
@@ -140,8 +133,8 @@ const updateAttendanceByAdmin = async ({
       if (log.lich_trinh_id || (Array.isArray(log.ds_lich_trinh_id) && log.ds_lich_trinh_id.length > 0)) {
         log.so_tiet_thuc_day = await calculateActualTeachingPeriods(
           {
-            lichTrinhId: log.lich_trinh_id,
-            lichTrinhIds: log.ds_lich_trinh_id,
+            lich_trinh_id: log.lich_trinh_id,
+            ds_lich_trinh_id: log.ds_lich_trinh_id,
             workingMinutes: log.thoi_luong_lam_viec_phut,
             earlyMinutes: log.ve_som_phut || 0,
           },

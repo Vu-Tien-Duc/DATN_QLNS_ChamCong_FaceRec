@@ -141,8 +141,8 @@ const enrollMultiAngleFace = async (req, res) => {
     try {
       aiResult = await enrollMultiAngle({
         files: req.files,
-        employeeId: targetUserId,
-        fullName: resolvedFullName || targetUser.ho_ten,
+        nguoi_dung_id: targetUserId,
+        ho_ten: resolvedFullName || targetUser.ho_ten,
       });
     } catch (aiErr) {
       console.warn('[Face Service] Lỗi gọi AI Microservice:', aiErr.message);
@@ -188,12 +188,12 @@ const enrollMultiAngleFace = async (req, res) => {
       });
     }
 
-    const primaryFile = req.files?.['image_straight']?.[0] || req.files?.['straight']?.[0] || req.files?.['image']?.[0] || null;
+    const primaryFile = req.files?.['image_straight']?.[0] || null;
 
     const result = await registerFaceDescriptorForUser({
-      id: targetUserId,
-      descriptors: allVectors,
-      sampleAngles: recordedPoses,
+      nguoi_dung_id: targetUserId,
+      vector_dac_trung: allVectors,
+      cac_goc_chup: recordedPoses,
       force: ghi_de === true || ghi_de === 'true',
       currentUser: req.user,
       ip: req.ip,
@@ -245,14 +245,19 @@ const getRegistrationStatus = async (req, res) => {
 // DELETE /api/khuon-mat/du-lieu/:nguoiDungId - Xóa dữ liệu khuôn mặt Face ID (chỉ cấp trên trong phạm vi quản lý, không tự xóa)
 const deleteFaceData = async (req, res) => {
   try {
-    const targetUserId = req.params.nguoiDungId;
-    if (!targetUserId) {
+    const rawIdentifier = req.params.nguoiDungId;
+    if (!rawIdentifier) {
       return sendError(res, 'Thiếu định danh người dùng cần xóa dữ liệu khuôn mặt.', null, 400);
+    }
+
+    const targetUser = await findTargetUserForFace(rawIdentifier);
+    if (!targetUser) {
+      return sendError(res, 'Không tìm thấy người dùng.', null, 404);
     }
 
     // Quyền (cấp trên, phạm vi quản lý, không tự xóa) được kiểm tra trong removeFaceDescriptorForUser
     const result = await removeFaceDescriptorForUser({
-      id: targetUserId,
+      nguoi_dung_id: String(targetUser.id),
       currentUser: req.user,
       ip: req.ip,
     });
@@ -334,8 +339,8 @@ const testFaceRecognition = async (req, res) => {
     const result = await processFaceAttendance({
       imageBuffer,
       location: null,
-      deviceId: 'TEST_RECOGNITION_TOOL',
-      reqIp: req.ip || '127.0.0.1',
+      ma_thiet_bi: 'TEST_RECOGNITION_TOOL',
+      dia_chi_ip: req.ip || '127.0.0.1',
       verifyOnly: true,
       useQueue: false,
     });

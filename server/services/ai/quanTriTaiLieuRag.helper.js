@@ -57,10 +57,10 @@ const enrichDocumentsWithStats = async (docs = []) => {
 };
 
 
-const listDocuments = async (userId) => {
+const listDocuments = async (nguoi_dung_id) => {
   const orConditions = [{ pham_vi: 'toan_truong' }];
-  if (userId && isValidUuid(String(userId))) {
-    orConditions.push({ nguoi_tai_id: String(userId) });
+  if (nguoi_dung_id && isValidUuid(String(nguoi_dung_id))) {
+    orConditions.push({ nguoi_tai_id: String(nguoi_dung_id) });
   }
 
   const docs = await TaiLieuRag.findAll({
@@ -79,12 +79,12 @@ const listDocuments = async (userId) => {
 };
 
 // Lấy chi tiết 1 tài liệu RAG kèm danh sách phân đoạn nội dung
-const getDocumentById = async (documentId, user, options = {}) => {
-  if (!documentId || !isValidUuid(String(documentId))) {
+const getDocumentById = async (tai_lieu_id, currentUser, options = {}) => {
+  if (!tai_lieu_id || !isValidUuid(String(tai_lieu_id))) {
     throw new ServiceError('ID tài liệu không hợp lệ.', 400, 'INVALID_ID');
   }
 
-  const doc = await TaiLieuRag.findByPk(String(documentId), {
+  const doc = await TaiLieuRag.findByPk(String(tai_lieu_id), {
     include: [{ model: NguoiDung, as: 'nguoi_tai', attributes: ['id', 'ho_ten', 'vai_tro_chinh'] }],
   });
 
@@ -92,7 +92,7 @@ const getDocumentById = async (documentId, user, options = {}) => {
     throw new ServiceError('Không tìm thấy tài liệu trong kho tri thức AI.', 404, 'DOCUMENT_NOT_FOUND');
   }
 
-  if (!canUserAccessDocument(doc, user)) {
+  if (!canUserAccessDocument(doc, currentUser)) {
     throw new ServiceError('Bạn không có quyền truy cập tài liệu cá nhân này.', 403, 'FORBIDDEN');
   }
 
@@ -118,17 +118,17 @@ const getDocumentById = async (documentId, user, options = {}) => {
 };
 
 // Đọc luồng tệp gốc tài liệu RAG từ MinIO/S3 (kèm fallback cục bộ) theo đúng quyền truy cập
-const getDocumentFile = async (documentId, user) => {
-  if (!documentId || !isValidUuid(String(documentId))) {
+const getDocumentFile = async (tai_lieu_id, currentUser) => {
+  if (!tai_lieu_id || !isValidUuid(String(tai_lieu_id))) {
     throw new ServiceError('ID tài liệu không hợp lệ.', 400, 'INVALID_ID');
   }
 
-  const doc = await TaiLieuRag.findByPk(String(documentId));
+  const doc = await TaiLieuRag.findByPk(String(tai_lieu_id));
   if (!doc || RAG_PENDING_DELETE_STATUSES.includes(doc.trang_thai)) {
     throw new ServiceError('Không tìm thấy tài liệu trong kho tri thức AI.', 404, 'DOCUMENT_NOT_FOUND');
   }
 
-  if (!canUserAccessDocument(doc, user)) {
+  if (!canUserAccessDocument(doc, currentUser)) {
     throw new ServiceError('Bạn không có quyền truy cập tài liệu cá nhân này.', 403, 'FORBIDDEN');
   }
 
@@ -181,17 +181,17 @@ const finalizeSingleRagDeletion = async (doc) => {
 };
 
 // Xóa tài liệu nhất quán SQL Server <-> MinIO (pending_delete -> xóa MinIO -> hủy bản ghi DB; nếu lỗi giữ delete_failed để dọn lại)
-const deleteDocument = async (documentId, user) => {
-  if (!documentId || !isValidUuid(String(documentId))) {
+const deleteDocument = async (tai_lieu_id, currentUser) => {
+  if (!tai_lieu_id || !isValidUuid(String(tai_lieu_id))) {
     throw new ServiceError('ID tài liệu không hợp lệ.', 400, 'INVALID_ID');
   }
 
-  const doc = await TaiLieuRag.findByPk(String(documentId));
+  const doc = await TaiLieuRag.findByPk(String(tai_lieu_id));
   if (!doc) {
     throw new ServiceError('Không tìm thấy tài liệu để xóa.', 404, 'DOCUMENT_NOT_FOUND');
   }
 
-  if (!canManageSchoolDocuments(user)) {
+  if (!canManageSchoolDocuments(currentUser)) {
     throw new ServiceError(
       'Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền xóa tài liệu khỏi Kho tri thức RAG.',
       403,
@@ -199,7 +199,7 @@ const deleteDocument = async (documentId, user) => {
     );
   }
 
-  const isOwner = user?.id && String(doc.nguoi_tai_id) === String(user.id);
+  const isOwner = currentUser?.id && String(doc.nguoi_tai_id) === String(currentUser.id);
   const canDelete = doc.pham_vi === 'toan_truong' || isOwner;
 
   if (!canDelete) {

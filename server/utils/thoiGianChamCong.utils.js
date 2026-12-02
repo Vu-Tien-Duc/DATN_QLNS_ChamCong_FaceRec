@@ -191,9 +191,9 @@ const normalizeAttendanceMethod = (method) => {
 };
 
 // Tính số tiết thực dạy dựa trên lịch trình và thời lượng làm việc thực tế.
-// Với khối nhiều ca liên tục, truyền lichTrinhIds để số tiết kế hoạch là tổng số tiết của mọi ca trong khối.
+// Với khối nhiều ca liên tục, truyền ds_lich_trinh_id để số tiết kế hoạch là tổng số tiết của mọi ca trong khối.
 const calculateActualTeachingPeriods = async (
-  { lichTrinhId, lichTrinhIds = null, workingMinutes = 0, earlyMinutes = 0, lateMinutes = 0 },
+  { lich_trinh_id = null, ds_lich_trinh_id = null, workingMinutes = 0, earlyMinutes = 0, lateMinutes = 0 },
   LichTrinhModel
 ) => {
   let roundingMode = 'ROUND';
@@ -208,7 +208,7 @@ const calculateActualTeachingPeriods = async (
   const roundPeriods = (val) => (roundingMode === 'FLOOR' ? Math.floor(val) : Math.round(val));
 
   const scheduleIds =
-    Array.isArray(lichTrinhIds) && lichTrinhIds.length > 0 ? lichTrinhIds : lichTrinhId ? [lichTrinhId] : [];
+    Array.isArray(ds_lich_trinh_id) && ds_lich_trinh_id.length > 0 ? ds_lich_trinh_id : lich_trinh_id ? [lich_trinh_id] : [];
 
   if (scheduleIds.length > 0 && LichTrinhModel) {
     const schedules = await Promise.all(

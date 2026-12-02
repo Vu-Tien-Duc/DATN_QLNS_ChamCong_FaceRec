@@ -164,8 +164,8 @@ const isAdminShiftName = (shiftName = '') => {
 };
 
 // Giảng viên (không phải nhân viên hành chính / Ca Hành chính) bắt buộc phải chọn Môn học
-const assertSubjectRequiredIfLecturer = ({ userDoc, shiftDoc, monHocId }) => {
-  if (!userDoc || monHocId) return;
+const assertSubjectRequiredIfLecturer = ({ userDoc, shiftDoc, mon_hoc_id }) => {
+  if (!userDoc || mon_hoc_id) return;
   if (isAdminShiftName(shiftDoc?.ten_ca)) return;
   const role = String(userDoc.vai_tro_chinh || '').trim().toLowerCase();
   if (!role || ADMIN_STAFF_ROLES.has(role)) return;

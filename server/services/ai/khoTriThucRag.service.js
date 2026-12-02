@@ -215,13 +215,13 @@ const buildRagObjectKey = (userId, fileHash, originalname = 'tai_lieu') => {
   return `tai_lieu_rag/${String(userId)}/${fileHash.slice(0, 12)}-${uniquePart}-${safeBase}${ext}`;
 };
 
-const ingestDocument = async ({ buffer, originalname, mimetype, title, scope = 'toan_truong', user }) => {
-  const userId = user?.id;
+const ingestDocument = async ({ buffer, originalname, mimetype, tieu_de, pham_vi = 'toan_truong', currentUser }) => {
+  const userId = currentUser?.id;
   if (!userId) {
     throw new ServiceError('Vui lòng đăng nhập để tải tài liệu lên kho AI.', 401, 'UNAUTHORIZED');
   }
 
-  if (!canManageSchoolDocuments(user)) {
+  if (!canManageSchoolDocuments(currentUser)) {
     throw new ServiceError(
       'Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho tri thức RAG.',
       403,
@@ -229,7 +229,7 @@ const ingestDocument = async ({ buffer, originalname, mimetype, title, scope = '
     );
   }
 
-  const normalizedScope = scope === 'ca_nhan' ? 'ca_nhan' : 'toan_truong';
+  const normalizedScope = pham_vi === 'ca_nhan' ? 'ca_nhan' : 'toan_truong';
 
   const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
 
@@ -291,7 +291,7 @@ const ingestDocument = async ({ buffer, originalname, mimetype, title, scope = '
       ? `${extractedText.slice(0, 280).replace(/\s+\S*$/, '')}...`
       : extractedText;
 
-  const docTitle = (title && String(title).trim()) || originalname.replace(/\.[^.]+$/, '');
+  const docTitle = (tieu_de && String(tieu_de).trim()) || originalname.replace(/\.[^.]+$/, '');
   const objectKey = buildRagObjectKey(userId, fileHash, originalname);
   const uploadedObject = await minioStorage.putObject(
     objectKey,
@@ -358,16 +358,16 @@ const ingestDocument = async ({ buffer, originalname, mimetype, title, scope = '
 // Tìm kiếm các đoạn văn bản liên quan nhất theo câu hỏi của người dùng
 const searchRelevantChunks = async ({
   query,
-  userId,
-  documentIds = [],
+  nguoi_dung_id,
+  ds_tai_lieu_id = [],
   topK = 4,
   allowUnmatchedSummary = false,
 }) => {
   if (!query || !String(query).trim()) return [];
 
   const orConditions = [{ pham_vi: 'toan_truong' }];
-  if (userId && isValidUuid(String(userId))) {
-    orConditions.push({ nguoi_tai_id: String(userId) });
+  if (nguoi_dung_id && isValidUuid(String(nguoi_dung_id))) {
+    orConditions.push({ nguoi_tai_id: String(nguoi_dung_id) });
   }
 
   const where = {
@@ -375,8 +375,8 @@ const searchRelevantChunks = async ({
     [Op.or]: orConditions,
   };
 
-  const validDocIds = Array.isArray(documentIds)
-    ? documentIds.filter((id) => isValidUuid(String(id))).map(String)
+  const validDocIds = Array.isArray(ds_tai_lieu_id)
+    ? ds_tai_lieu_id.filter((id) => isValidUuid(String(id))).map(String)
     : [];
 
   if (validDocIds.length > 0) {
@@ -389,7 +389,7 @@ const searchRelevantChunks = async ({
   });
   // Lớp bảo vệ quyền truy cập thứ 2 (RBAC defense-in-depth): không bao giờ trả tài liệu cá nhân của người khác
   const accessibleDocs = rawAccessibleDocs.filter(
-    (doc) => !doc.pham_vi || doc.pham_vi === 'toan_truong' || (userId && String(doc.nguoi_tai_id) === String(userId))
+    (doc) => !doc.pham_vi || doc.pham_vi === 'toan_truong' || (nguoi_dung_id && String(doc.nguoi_tai_id) === String(nguoi_dung_id))
   );
 
   if (!accessibleDocs.length) return [];

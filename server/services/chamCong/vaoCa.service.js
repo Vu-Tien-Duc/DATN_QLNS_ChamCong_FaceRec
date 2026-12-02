@@ -20,10 +20,10 @@ const performCheckIn = async ({
   nguoi_dung_id,
   ca_id,
   lich_trinh_id,
-  thiet_bi_id = 'MOBILE_APP',
+  ma_thiet_bi = 'MOBILE_APP',
   vi_do,
   kinh_do,
-  do_chinh_xac = null,
+  do_chinh_xac_gps = null,
   phuong_thuc = 'gps_mobile',
   dia_chi_ip = null,
   allowManual = false,
@@ -51,7 +51,7 @@ const performCheckIn = async ({
 
   const lat = vi_do !== undefined && vi_do !== null && vi_do !== '' ? Number(vi_do) : null;
   const lng = kinh_do !== undefined && kinh_do !== null && kinh_do !== '' ? Number(kinh_do) : null;
-  const acc = do_chinh_xac !== undefined && do_chinh_xac !== null && do_chinh_xac !== '' ? Number(do_chinh_xac) : null;
+  const acc = do_chinh_xac_gps !== undefined && do_chinh_xac_gps !== null && do_chinh_xac_gps !== '' ? Number(do_chinh_xac_gps) : null;
   const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
 
   return withDistributedLock(`attendance_punch:${nguoi_dung_id}`, 15, async () => {
@@ -240,7 +240,7 @@ const performCheckIn = async ({
         khoang_cach_met: Number.isFinite(geofenceMeta?.distance) ? Math.round(geofenceMeta.distance) : null,
         hop_le: !isFraud,
         ly_do_khong_hop_le: fraudReason,
-        ma_thiet_bi: thiet_bi_id,
+        ma_thiet_bi,
       },
       { transaction }
     );

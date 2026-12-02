@@ -41,7 +41,7 @@ const {
 const { importUsersFromExcel } = require('./nguoiDungNhapExcel.service');
 
 // Lấy danh sách người dùng có phân trang, tìm kiếm và lọc theo đơn vị (đệ quy), vai trò đa nhiệm
-const fetchUsers = async ({ vai_tro, don_vi_id, kich_hoat, tim_kiem, page = 1, limit = 20, trang, gioi_han, currentUser }) => {
+const fetchUsers = async ({ vai_tro, don_vi_id, kich_hoat, tim_kiem, page = 1, limit = 20, currentUser }) => {
   const where = {};
   const isUnitLeaderOnly = hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES) && !hasAnyActiveRole(currentUser, [...GLOBAL_ADMIN_ROLES, 'dao_tao']);
 
@@ -115,7 +115,7 @@ const fetchUsers = async ({ vai_tro, don_vi_id, kich_hoat, tim_kiem, page = 1, l
     ];
   }
 
-  const { page: pageNum, limit: limitNum, offset } = normalizePagination(trang ?? page, gioi_han ?? limit, 100);
+  const { page: pageNum, limit: limitNum, offset } = normalizePagination(page, limit, 100);
 
   const { count: total, rows: users } = await NguoiDung.findAndCountAll({
     where,

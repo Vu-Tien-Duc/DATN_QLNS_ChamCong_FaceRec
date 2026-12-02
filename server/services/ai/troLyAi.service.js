@@ -203,7 +203,7 @@ const prepareChatAttachment = async (uploadedFile, initialMessage) => {
 };
 
 // Chuẩn hóa và chuẩn bị ngữ cảnh/RAG dùng chung cho cả chat đồng bộ và SSE streaming
-const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus = null }) => {
+const prepareAiChatExecution = async ({ body = {}, file = null, currentUser, onStatus = null }) => {
   await syncAiRuntimeConfig();
   const {
     tin_nhan: message,
@@ -238,7 +238,7 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus =
       ? sanitizeModelName(model, null)
       : null;
 
-  const userId = user?.id;
+  const nguoi_dung_id = currentUser?.id;
   const parsedDocIds = parseJsonArray(documentIds);
   const normalizedRagMode = ['auto', 'manual', 'none'].includes(String(rawRagMode || '').trim().toLowerCase())
     ? String(rawRagMode).trim().toLowerCase()
@@ -269,8 +269,8 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus =
   if (!file && normalizedRagMode === 'manual' && parsedDocIds.length > 0) {
     ragChunks = await searchRelevantChunks({
       query: effectiveRagQuery,
-      userId,
-      documentIds: parsedDocIds,
+      nguoi_dung_id,
+      ds_tai_lieu_id: parsedDocIds,
       topK: 4,
       allowUnmatchedSummary: ragIntent.asksExplicitDocReference,
     });
@@ -280,8 +280,8 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus =
   } else if (!file && normalizedRagMode === 'auto' && ragIntent.shouldQueryRag) {
     ragChunks = await searchRelevantChunks({
       query: effectiveRagQuery,
-      userId,
-      documentIds: [],
+      nguoi_dung_id,
+      ds_tai_lieu_id: [],
       topK: 4,
       allowUnmatchedSummary: false,
     });
@@ -297,8 +297,8 @@ const prepareAiChatExecution = async ({ body = {}, file = null, user, onStatus =
     enrichedPrompt,
     mockContext,
   } = await buildAIContext({
-    userId,
-    actorUser: user,
+    nguoi_dung_id,
+    currentUser,
     mode,
     prompt: effectiveMessage,
     history: sanitizedHistory,
@@ -357,7 +357,7 @@ const deduplicateRagSources = (ragChunks = []) => {
   return Array.from(byDoc.values());
 };
 
-const formatAiChatResponse = ({ prep, aiResponse, user }) => {
+const formatAiChatResponse = ({ prep, aiResponse, currentUser }) => {
   const responseData = {
     reply: aiResponse.text,
     mode: prep.selectedMode,
@@ -370,15 +370,15 @@ const formatAiChatResponse = ({ prep, aiResponse, user }) => {
     sources: deduplicateRagSources(prep.ragChunks),
     attachmentMeta: prep.attachmentMeta,
   };
-  if (isAiAdminUser(user)) {
+  if (isAiAdminUser(currentUser)) {
     responseData.fallbackErrors = aiResponse.fallbackErrors || [];
   }
   return responseData;
 };
 
 // Xử lý lượt trò chuyện AI hoàn chỉnh (tin nhắn + đính kèm + RAG)
-const processAiChat = async ({ body = {}, file = null, user }) => {
-  const prep = await prepareAiChatExecution({ body, file, user });
+const processAiChat = async ({ body = {}, file = null, currentUser }) => {
+  const prep = await prepareAiChatExecution({ body, file, currentUser });
   const aiResponse = await generateAIResponse({
     prompt: prep.enrichedPrompt,
     systemInstruction: prep.systemInstruction,
@@ -393,12 +393,12 @@ const processAiChat = async ({ body = {}, file = null, user }) => {
     hasImageAttachment: prep.hasImageAttachment,
     ragMissingEvidence: prep.ragMissingEvidence,
   });
-  return formatAiChatResponse({ prep, aiResponse, user });
+  return formatAiChatResponse({ prep, aiResponse, currentUser });
 };
 
 // Xử lý lượt trò chuyện AI dạng SSE streaming (trả từng cụm từ ngay khi Gemini sinh ra)
-const processAiChatStream = async ({ body = {}, file = null, user, signal = null, onStatus = null, onReady = null, onChunk = null }) => {
-  const prep = await prepareAiChatExecution({ body, file, user, onStatus });
+const processAiChatStream = async ({ body = {}, file = null, currentUser, signal = null, onStatus = null, onReady = null, onChunk = null }) => {
+  const prep = await prepareAiChatExecution({ body, file, currentUser, onStatus });
   if (typeof onReady === 'function') {
     onReady(prep);
   }
@@ -418,7 +418,7 @@ const processAiChatStream = async ({ body = {}, file = null, user, signal = null
     signal,
     onChunk,
   });
-  return formatAiChatResponse({ prep, aiResponse, user });
+  return formatAiChatResponse({ prep, aiResponse, currentUser });
 };
 
 const getAvailableModes = () => ({
@@ -464,12 +464,12 @@ const getAvailableProviders = async () => {
   };
 };
 
-const getRagDocumentList = async (user) => ({
-  documents: await listDocuments(user?.id),
-  canUploadSchoolWide: canManageSchoolDocuments(user),
+const getRagDocumentList = async (currentUser) => ({
+  documents: await listDocuments(currentUser?.id),
+  canUploadSchoolWide: canManageSchoolDocuments(currentUser),
 });
 
-const uploadRagDocument = async ({ file, title, scope = 'toan_truong', user, ipAddress }) => {
+const uploadRagDocument = async ({ file, tieu_de, pham_vi = 'toan_truong', currentUser, ip }) => {
   await syncAiRuntimeConfig();
   if (!file) {
     throw new ServiceError('Vui lòng chọn tệp tài liệu (PDF, DOCX, DOC, TXT, MD) cần tải lên.', 400);
@@ -479,19 +479,19 @@ const uploadRagDocument = async ({ file, title, scope = 'toan_truong', user, ipA
     buffer: file.buffer,
     originalname: decodeOriginalFilename(file.originalname),
     mimetype: file.mimetype,
-    title,
-    scope,
-    user,
+    tieu_de,
+    pham_vi,
+    currentUser,
   });
 
   if (!isDuplicate) {
     NhatKyKiemToan.create({
-      nguoi_thuc_hien_id: user?.id || null,
+      nguoi_thuc_hien_id: currentUser?.id || null,
       loai_chu_the: 'user',
       hanh_dong: 'UPLOAD_RAG_DOCUMENT',
       doi_tuong_id: String(document.id),
       loai_doi_tuong: 'tai_lieu_rag',
-      dia_chi_ip: ipAddress || '127.0.0.1',
+      dia_chi_ip: ip || '127.0.0.1',
       chi_tiet: {
         tieu_de: document.tieu_de,
         pham_vi: document.pham_vi,
@@ -504,15 +504,15 @@ const uploadRagDocument = async ({ file, title, scope = 'toan_truong', user, ipA
   return { document, isDuplicate };
 };
 
-const removeRagDocument = async ({ id, user, ipAddress }) => {
-  const deleted = await deleteDocument(id, user);
+const removeRagDocument = async ({ id, currentUser, ip }) => {
+  const deleted = await deleteDocument(id, currentUser);
   NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: user?.id || null,
+    nguoi_thuc_hien_id: currentUser?.id || null,
     loai_chu_the: 'user',
     hanh_dong: 'DELETE_RAG_DOCUMENT',
     doi_tuong_id: String(deleted.deletedId),
     loai_doi_tuong: 'tai_lieu_rag',
-    dia_chi_ip: ipAddress || '127.0.0.1',
+    dia_chi_ip: ip || '127.0.0.1',
     chi_tiet: { tieu_de: deleted.tieu_de },
   }).catch((err) => console.error('[AI Service] Lỗi ghi audit delete RAG:', err.message));
 

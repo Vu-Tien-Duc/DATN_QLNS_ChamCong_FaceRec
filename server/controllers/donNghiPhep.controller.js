@@ -78,7 +78,7 @@ const approveLeaveRequest = async (req, res) => {
   const updated = await approveLeaveRequestDomain({
     id: req.params.id,
     ghi_chu_duyet,
-    phien_ban_ky_vong: phien_ban,
+    expectedVersion: phien_ban,
     so_tiet_xac_nhan,
     currentUser: req.user,
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
@@ -91,7 +91,7 @@ const rejectLeaveRequest = async (req, res) => {
   const updated = await rejectLeaveRequestDomain({
     id: req.params.id,
     ly_do_tu_choi: req.body?.ly_do_tu_choi || 'Từ chối đơn.',
-    phien_ban_ky_vong: req.body?.phien_ban,
+    expectedVersion: req.body?.phien_ban,
     currentUser: req.user,
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
   });
@@ -102,7 +102,7 @@ const rejectLeaveRequest = async (req, res) => {
 const cancelLeaveRequest = async (req, res) => {
   const cancelled = await cancelLeaveRequestDomain({
     id: req.params.id,
-    phien_ban_ky_vong: req.body?.phien_ban,
+    expectedVersion: req.body?.phien_ban,
     currentUser: req.user,
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
   });

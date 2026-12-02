@@ -18,15 +18,15 @@ const mapSubjectBodyToCanonical = (body) => {
 
 // Lấy danh sách môn học theo bộ lọc và phân trang
 const getSubjects = async (req, res) => {
-  const { tim_kiem, phong_ban_id, kich_hoat, so_tin_chi, trang, gioi_han, page, limit } = req.query;
+  const { tim_kiem, phong_ban_id, kich_hoat, so_tin_chi, trang, gioi_han } = req.query;
 
   const result = await subjectService.getSubjects({
     tim_kiem,
     phong_ban_id,
     kich_hoat,
     so_tin_chi,
-    page: trang ?? page,
-    limit: gioi_han ?? limit,
+    page: trang,
+    limit: gioi_han,
   });
   return sendSuccess(res, 'Lấy danh sách môn học thành công.', result);
 };

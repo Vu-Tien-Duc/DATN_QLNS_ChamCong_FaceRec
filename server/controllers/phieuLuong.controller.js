@@ -30,17 +30,16 @@ const generatePayroll = async (req, res) => {
 
 // POST /api/phieu-luong/khoa | PUT /api/phieu-luong/:id/khoa - Khóa lương tháng và chốt công
 const lockPayroll = async (req, res) => {
-  const payrollId = req.params?.id || null;
-  const month = req.body?.thang;
-  const year = req.body?.nam;
-  if (!payrollId && (!month || !year)) {
+  const phieu_luong_id = req.params?.id || null;
+  const { thang, nam, don_vi_id } = req.body || {};
+  if (!phieu_luong_id && (!thang || !nam)) {
     return sendError(res, 'Tháng (thang) và năm (nam) là bắt buộc.', null, 400);
   }
   const result = await lockMonthlyPayroll({
-    month,
-    year,
-    departmentId: req.body?.don_vi_id || null,
-    payrollId,
+    thang,
+    nam,
+    don_vi_id: don_vi_id || null,
+    phieu_luong_id,
     currentUser: req.user,
     ip: req.ip || req.connection?.remoteAddress,
   });
@@ -49,18 +48,17 @@ const lockPayroll = async (req, res) => {
 
 // POST /api/phieu-luong/mo-khoa | PUT /api/phieu-luong/:id/mo-khoa - Mở khóa lương tháng đã chốt
 const unlockPayroll = async (req, res) => {
-  const payrollId = req.params?.id || null;
-  const month = req.body?.thang;
-  const year = req.body?.nam;
-  if (!payrollId && (!month || !year)) {
+  const phieu_luong_id = req.params?.id || null;
+  const { thang, nam, don_vi_id, ly_do } = req.body || {};
+  if (!phieu_luong_id && (!thang || !nam)) {
     return sendError(res, 'Tháng (thang) và năm (nam) là bắt buộc.', null, 400);
   }
   const result = await unlockMonthlyPayroll({
-    month,
-    year,
-    departmentId: req.body?.don_vi_id || null,
-    payrollId,
-    reason: req.body?.ly_do,
+    thang,
+    nam,
+    don_vi_id: don_vi_id || null,
+    phieu_luong_id,
+    ly_do,
     currentUser: req.user,
     ip: req.ip || req.connection?.remoteAddress,
   });
@@ -69,17 +67,16 @@ const unlockPayroll = async (req, res) => {
 
 // POST /api/phieu-luong/chi-tra | PUT /api/phieu-luong/:id/chi-tra - Đánh dấu đã chi trả lương (da_duyet -> da_chi_tra)
 const markPayrollPaid = async (req, res) => {
-  const payrollId = req.params?.id || null;
-  const month = req.body?.thang;
-  const year = req.body?.nam;
-  if (!payrollId && (!month || !year)) {
+  const phieu_luong_id = req.params?.id || null;
+  const { thang, nam, don_vi_id } = req.body || {};
+  if (!phieu_luong_id && (!thang || !nam)) {
     return sendError(res, 'Tháng (thang) và năm (nam) là bắt buộc.', null, 400);
   }
   const result = await markPayrollAsPaid({
-    month,
-    year,
-    departmentId: req.body?.don_vi_id || null,
-    payrollId,
+    thang,
+    nam,
+    don_vi_id: don_vi_id || null,
+    phieu_luong_id,
     currentUser: req.user,
     ip: req.ip || req.connection?.remoteAddress,
   });

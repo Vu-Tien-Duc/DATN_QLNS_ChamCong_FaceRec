@@ -17,7 +17,7 @@ const {
 } = require('./phienVaKhoaXacThuc.helper');
 
 // Gửi mã OTP đặt lại mật khẩu qua email
-const forgotPassword = async ({ email, ipAddress }) => {
+const forgotPassword = async ({ email, ip }) => {
   if (!email || !String(email).trim()) {
     throw new ServiceError('Email là bắt buộc.', 400);
   }
@@ -111,7 +111,7 @@ const forgotPassword = async ({ email, ipAddress }) => {
     hanh_dong: 'FORGOT_PASSWORD_OTP_SENT',
     doi_tuong_id: String(user.id),
     loai_doi_tuong: 'nguoi_dung',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: ip || null,
     chi_tiet: { email: user.email },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
@@ -122,11 +122,11 @@ const forgotPassword = async ({ email, ipAddress }) => {
 };
 
 // Xác thực OTP và đặt lại mật khẩu mới
-const resetPassword = async ({ email, otp, newPassword, ipAddress }) => {
+const resetPassword = async ({ email, ma_otp, newPassword, ip }) => {
   if (!email || !String(email).trim()) {
     throw new ServiceError('Email là bắt buộc.', 400);
   }
-  if (!otp || !String(otp).trim()) {
+  if (!ma_otp || !String(ma_otp).trim()) {
     throw new ServiceError('Mã OTP là bắt buộc.', 400);
   }
   if (!newPassword || String(newPassword).length < 6) {
@@ -134,7 +134,7 @@ const resetPassword = async ({ email, otp, newPassword, ipAddress }) => {
   }
 
   const cleanEmail = String(email).trim().toLowerCase();
-  const cleanOtp = String(otp).trim();
+  const cleanOtp = String(ma_otp).trim();
   const MAX_ATTEMPTS = 5;
 
   const txResult = await runInTransaction(async (transaction) => {
@@ -219,7 +219,7 @@ const resetPassword = async ({ email, otp, newPassword, ipAddress }) => {
     hanh_dong: 'PASSWORD_RESET_SUCCESS',
     doi_tuong_id: String(txResult.userId),
     loai_doi_tuong: 'nguoi_dung',
-    dia_chi_ip: ipAddress || null,
+    dia_chi_ip: ip || null,
     chi_tiet: { email: txResult.email },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 

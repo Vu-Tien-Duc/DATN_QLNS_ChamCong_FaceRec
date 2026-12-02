@@ -30,6 +30,7 @@ const apiRoutes = require('./routes');
 const { errorHandler, notFoundHandler } = require('./middlewares/xuLyLoi.middleware');
 const { apiGeneralLimiter } = require('./middlewares/gioiHanTruyCap.middleware');
 const { downloadFile } = require('./controllers/taiTep.controller');
+const { auditRequestContextMiddleware } = require('./utils/nguCanhKiemToan');
 
 const app = express();
 
@@ -102,6 +103,7 @@ if (process.env.NODE_ENV === 'development') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+app.use(auditRequestContextMiddleware);
 
 // Phục vụ tệp tải lên qua controller để kiểm tra quyền
 app.get('/uploads/:filename', downloadFile);

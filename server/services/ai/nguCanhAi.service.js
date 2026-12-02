@@ -289,8 +289,8 @@ const getLecturerContextData = async (userId) => {
 
 // Tạo System Instruction và Prompt tăng cường (kèm ngữ cảnh CSDL, RAG, tài liệu đính kèm hoặc ảnh)
 const buildAIContext = async ({
-  userId,
-  actorUser = null,
+  nguoi_dung_id,
+  currentUser = null,
   mode = 'auto',
   prompt,
   history = [],
@@ -319,12 +319,12 @@ const buildAIContext = async ({
 
   let lecturerData = null;
   if (needsDbContext) {
-    lecturerData = await getLecturerContextData(userId);
-  } else if (actorUser?.ho_ten) {
-    lecturerData = { user: { id: String(actorUser.id || userId || ''), ho_ten: actorUser.ho_ten } };
-  } else if (userId) {
+    lecturerData = await getLecturerContextData(nguoi_dung_id);
+  } else if (currentUser?.ho_ten) {
+    lecturerData = { user: { id: String(currentUser.id || nguoi_dung_id || ''), ho_ten: currentUser.ho_ten } };
+  } else if (nguoi_dung_id) {
     try {
-      const basicUser = await NguoiDung.findByPk(userId, { attributes: ['id', 'ho_ten'] });
+      const basicUser = await NguoiDung.findByPk(nguoi_dung_id, { attributes: ['id', 'ho_ten'] });
       if (basicUser) {
         lecturerData = { user: { id: String(basicUser.id), ho_ten: basicUser.ho_ten } };
       }

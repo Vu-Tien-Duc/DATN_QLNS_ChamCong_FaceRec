@@ -57,8 +57,8 @@ const normalizePoseMatchesChallenge = (challenge, poseRes) => {
   return candidates.some((cand) => acceptedTokens.some((tok) => cand === tok || cand.includes(tok)));
 };
 
-// Phát hành thử thách Liveness ngẫu nhiên gắn userId (hạn 120 giây)
-const issueLivenessChallenge = (userId) => {
+// Phát hành thử thách Liveness ngẫu nhiên gắn nguoi_dung_id (hạn 120 giây)
+const issueLivenessChallenge = (nguoi_dung_id) => {
   const challenge = LIVENESS_CHALLENGES[Math.floor(Math.random() * LIVENESS_CHALLENGES.length)];
   const nonce = crypto.randomBytes(12).toString('hex');
   const exp = Date.now() + 120 * 1000;
@@ -66,19 +66,19 @@ const issueLivenessChallenge = (userId) => {
     challenge,
     nonce,
     exp,
-    userId: userId ? String(userId) : '',
+    nguoi_dung_id: nguoi_dung_id ? String(nguoi_dung_id) : '',
   });
   return { challenge, challengeToken, expiresInSeconds: 120 };
 };
 
-// Xác thực ảnh người dùng thực hiện đúng thử thách Liveness và cấp vé tạm thời gắn userId
-const verifyLivenessChallenge = async ({ challengeToken, userId, imageBuffer }) => {
+// Xác thực ảnh người dùng thực hiện đúng thử thách Liveness và cấp vé tạm thời gắn nguoi_dung_id
+const verifyLivenessChallenge = async ({ challengeToken, nguoi_dung_id, imageBuffer }) => {
   const tokenPayload = verifySignedPayload(
     String(challengeToken || '').trim(),
     'Thiếu hoặc sai định dạng challengeToken xác thực Liveness.'
   );
 
-  if (tokenPayload?.userId && String(tokenPayload.userId) !== String(userId || '')) {
+  if (tokenPayload?.nguoi_dung_id && String(tokenPayload.nguoi_dung_id) !== String(nguoi_dung_id || '')) {
     throw new ServiceError('Thử thách Liveness không thuộc về tài khoản hiện tại.', 403, 'LIVENESS_USER_MISMATCH');
   }
   if (!tokenPayload?.exp || Date.now() > Number(tokenPayload.exp)) {
@@ -106,10 +106,14 @@ const verifyLivenessChallenge = async ({ challengeToken, userId, imageBuffer }) 
   const passed = faceDetected && normalizePoseMatchesChallenge(expectedChallenge, poseRes);
 
   let livenessTicket = null;
-  if (passed && userId) {
+  if (passed && nguoi_dung_id) {
     const ticketNonce = crypto.randomBytes(12).toString('hex');
-    livenessTicket = signPayload({ nonce: ticketNonce, userId: String(userId), exp: Date.now() + 120 * 1000 });
-    await redisSet(`liveness_ticket:${ticketNonce}`, String(userId), 150).catch(() => {});
+    livenessTicket = signPayload({
+      nonce: ticketNonce,
+      nguoi_dung_id: String(nguoi_dung_id),
+      exp: Date.now() + 120 * 1000,
+    });
+    await redisSet(`liveness_ticket:${ticketNonce}`, String(nguoi_dung_id), 150).catch(() => {});
   }
 
   return {
@@ -121,7 +125,7 @@ const verifyLivenessChallenge = async ({ challengeToken, userId, imageBuffer }) 
 };
 
 // Kiểm tra và đánh dấu đã dùng vé xác thực Liveness trước khi điểm danh Face ID
-const consumeLivenessTicket = async (livenessTicket, callerId, options = {}) => {
+const consumeLivenessTicket = async (livenessTicket, nguoi_dung_id, options = {}) => {
   const ticket = String(livenessTicket || '').trim();
   const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.NODE_TEST_CONTEXT);
   const requireTicket =
@@ -143,13 +147,13 @@ const consumeLivenessTicket = async (livenessTicket, callerId, options = {}) => 
   if (!ticketData?.exp || Date.now() > Number(ticketData.exp)) {
     throw new ServiceError('Vé xác thực Liveness đã hết hạn.', 400, 'LIVENESS_TICKET_EXPIRED');
   }
-  if (String(ticketData.userId || '') !== String(callerId)) {
+  if (String(ticketData.nguoi_dung_id || '') !== String(nguoi_dung_id)) {
     throw new ServiceError('Vé Liveness không khớp với tài khoản đang đăng nhập.', 403, 'LIVENESS_USER_MISMATCH');
   }
 
   const ticketRedisKey = `liveness_ticket:${ticketData.nonce}`;
   const storedTicketOwner = await redisGet(ticketRedisKey);
-  if (storedTicketOwner && String(storedTicketOwner) !== String(callerId)) {
+  if (storedTicketOwner && String(storedTicketOwner) !== String(nguoi_dung_id)) {
     throw new ServiceError('Vé Liveness đã bị sử dụng hoặc không hợp lệ.', 409, 'LIVENESS_TICKET_REPLAY');
   }
   if (storedTicketOwner === 'USED') {

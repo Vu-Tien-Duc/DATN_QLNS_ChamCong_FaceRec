@@ -25,14 +25,14 @@ const defaultMakeError = (message, statusCode = 400, errorCode = null) =>
   new ServiceError(message, statusCode, errorCode);
 
 // Tìm bản ghi chấm công đang mở (ưu tiên trong ngày, có hỗ trợ ca qua đêm)
-const findOpenAttendanceLog = async (userId, punchTime) => {
+const findOpenAttendanceLog = async (nguoi_dung_id, punchTime) => {
   const { dateStr: workDateStr } = getVietnamDayRange(punchTime);
   const yesterdayStr = getVietnamDayRange(new Date(punchTime.getTime() - 24 * 60 * 60 * 1000)).dateStr;
   const overnightCutoff = new Date(punchTime.getTime() - 18 * 60 * 60 * 1000);
 
   let openLog = await NhatKyChamCong.findOne({
     where: {
-      nguoi_dung_id: userId,
+      nguoi_dung_id,
       ngay_cong: workDateStr,
       thoi_gian_vao: { [Op.ne]: null },
       thoi_gian_ra: null,
@@ -45,7 +45,7 @@ const findOpenAttendanceLog = async (userId, punchTime) => {
   if (!openLog) {
     openLog = await NhatKyChamCong.findOne({
       where: {
-        nguoi_dung_id: userId,
+        nguoi_dung_id,
         ngay_cong: { [Op.in]: [workDateStr, yesterdayStr] },
         thoi_gian_vao: { [Op.gte]: overnightCutoff },
         thoi_gian_ra: null,
@@ -61,23 +61,23 @@ const findOpenAttendanceLog = async (userId, punchTime) => {
 
 // Kiểm tra trạng thái mở/đóng ca, điều kiện lịch/ca và Geofence trước khi ghi nhận lượt quét
 const preparePunchContext = async ({
-  userId,
-  user = null,
+  nguoi_dung_id,
+  currentUser = null,
   requestedAction = null,
   punchTime = new Date(),
   location = null,
-  reqIp = '127.0.0.1',
+  dia_chi_ip = '127.0.0.1',
   makeError = defaultMakeError,
 }) => {
   const effectivePunchTime = punchTime ? new Date(punchTime) : new Date();
-  const { openLog, workDateStr } = await findOpenAttendanceLog(userId, effectivePunchTime);
+  const { openLog, workDateStr } = await findOpenAttendanceLog(nguoi_dung_id, effectivePunchTime);
 
   let actionType = requestedAction || null;
 
   // Đồng bộ khối ca: đang có openLog nhưng đã tới giờ check-in khối giảng dạy mới hoặc ca hành chính song song
   let nextBlockEval = null;
   if (openLog && actionType !== 'check_out') {
-    const evalNext = await evaluateUserScheduleForCheckIn(userId, null, user, effectivePunchTime);
+    const evalNext = await evaluateUserScheduleForCheckIn(nguoi_dung_id, null, currentUser, effectivePunchTime);
     if (evalNext?.canCheckIn) {
       const isNewTeachingBlock = Boolean(
         evalNext.selectedSchedule?.id &&
@@ -98,8 +98,8 @@ const preparePunchContext = async ({
         minute: '2-digit',
       });
       throw makeError(
-        user?.ho_ten
-          ? `Cán bộ ${user.ho_ten} đang có một ca làm việc (vào ca lúc ${inTimeStr}) chưa được tan ca. Vui lòng chuyển sang 'Tan Ca' nếu muốn check-out.`
+        currentUser?.ho_ten
+          ? `Cán bộ ${currentUser.ho_ten} đang có một ca làm việc (vào ca lúc ${inTimeStr}) chưa được tan ca. Vui lòng chuyển sang 'Tan Ca' nếu muốn check-out.`
           : 'Người dùng đang có một ca làm việc chưa hoàn thành tan ca.',
         409,
         'ATTENDANCE_ALREADY_CHECKED_IN'
@@ -107,9 +107,9 @@ const preparePunchContext = async ({
     }
   } else if (actionType === 'check_out') {
     if (!openLog) {
-      if (user) {
+      if (currentUser) {
         const lastFinishedLog = await NhatKyChamCong.findOne({
-          where: { nguoi_dung_id: userId, ngay_cong: workDateStr, thoi_gian_ra: { [Op.ne]: null } },
+          where: { nguoi_dung_id, ngay_cong: workDateStr, thoi_gian_ra: { [Op.ne]: null } },
           order: [['thoi_gian_ra', 'DESC']],
         });
         if (lastFinishedLog) {
@@ -118,15 +118,15 @@ const preparePunchContext = async ({
             minute: '2-digit',
           });
           throw makeError(
-            `Cán bộ ${user.ho_ten} đã thực hiện tan ca gần nhất hôm nay lúc ${outTimeStr} rồi.`,
+            `Cán bộ ${currentUser.ho_ten} đã thực hiện tan ca gần nhất hôm nay lúc ${outTimeStr} rồi.`,
             409,
             'ATTENDANCE_ALREADY_CHECKED_OUT'
           );
         }
       }
       throw makeError(
-        user?.ho_ten
-          ? `Không tìm thấy lượt vào ca nào hôm nay của cán bộ ${user.ho_ten} để tan ca. Vui lòng điểm danh vào ca trước.`
+        currentUser?.ho_ten
+          ? `Không tìm thấy lượt vào ca nào hôm nay của cán bộ ${currentUser.ho_ten} để tan ca. Vui lòng điểm danh vào ca trước.`
           : 'Không tìm thấy lượt check-in nào đang mở để thực hiện check-out.',
         404,
         'ATTENDANCE_NO_OPEN_RECORD'
@@ -142,11 +142,11 @@ const preparePunchContext = async ({
 
   let scheduleEval = null;
   if (actionType === 'check_in') {
-    scheduleEval = nextBlockEval || (await evaluateUserScheduleForCheckIn(userId, null, user, effectivePunchTime));
+    scheduleEval = nextBlockEval || (await evaluateUserScheduleForCheckIn(nguoi_dung_id, null, currentUser, effectivePunchTime));
     if (!scheduleEval || !scheduleEval.canCheckIn) {
-      const rolePrefix = String(user?.vai_tro_chinh || '').toLowerCase() === 'giang_vien' ? 'Giảng viên' : 'Cán bộ';
-      const fallbackMsg = user?.ho_ten
-        ? `${rolePrefix} ${user.ho_ten} hôm nay không có lịch phân công giảng dạy hoặc ca làm việc nào trên hệ thống. Không thể chấm công.`
+      const rolePrefix = String(currentUser?.vai_tro_chinh || '').toLowerCase() === 'giang_vien' ? 'Giảng viên' : 'Cán bộ';
+      const fallbackMsg = currentUser?.ho_ten
+        ? `${rolePrefix} ${currentUser.ho_ten} hôm nay không có lịch phân công giảng dạy hoặc ca làm việc nào trên hệ thống. Không thể chấm công.`
         : 'Hôm nay không có lịch phân công hoặc ca làm việc đủ điều kiện để check-in.';
       throw makeError(scheduleEval?.message || fallbackMsg, 400, scheduleEval?.status || 'NO_SCHEDULE');
     }
@@ -159,10 +159,10 @@ const preparePunchContext = async ({
     isOnlineSchedule = Boolean(schedForOnline?.la_truc_tuyen);
   }
 
-  const geoTargets = isOnlineSchedule ? null : await resolveUserGeofenceTargets(userId, targetScheduleId);
+  const geoTargets = isOnlineSchedule ? null : await resolveUserGeofenceTargets(nguoi_dung_id, targetScheduleId);
   const geoCheck = isOnlineSchedule
     ? { valid: true, isFraud: false, isSuspicious: false, distance: 0, fraudReason: null, suspiciousReason: null }
-    : validateGeofence(location, geoTargets, actionType === 'check_out' ? { radiusMultiplier: 1.5 } : null, reqIp);
+    : validateGeofence(location, geoTargets, actionType === 'check_out' ? { radiusMultiplier: 1.5 } : null, dia_chi_ip);
 
   return {
     actionType,
@@ -176,15 +176,15 @@ const preparePunchContext = async ({
 
 // Ghi NhatKyChamCong, LuotQuetChamCong, NhatKyKiemToan và phát sự kiện Socket.IO
 const executePunchPersistence = async ({
-  userId,
-  user = null,
+  nguoi_dung_id,
+  currentUser = null,
   context,
   method = 'face_ai',
   aiResult = null,
   evidenceRef = null,
   location = null,
-  deviceId = 'MAY_CHAM_CONG_CAMERA',
-  reqIp = '127.0.0.1',
+  ma_thiet_bi = 'MAY_CHAM_CONG_CAMERA',
+  dia_chi_ip = '127.0.0.1',
   auditActionPrefix = 'ATTENDANCE_FACE',
   auditExtra = {},
   makeError = defaultMakeError,
@@ -195,7 +195,7 @@ const executePunchPersistence = async ({
 
   const buildScanPayload = (chamCongId, loaiQuet, fallbackPose = null) => ({
     cham_cong_id: chamCongId,
-    nguoi_dung_id: userId,
+    nguoi_dung_id,
     loai_quet: loaiQuet,
     thoi_gian_quet: punchTime,
     phuong_thuc: canonicalMethod,
@@ -210,7 +210,7 @@ const executePunchPersistence = async ({
     khoang_cach_met: safeDistance,
     hop_le: !geoCheck.isFraud,
     ly_do_khong_hop_le: geoCheck.fraudReason || geoCheck.suspiciousReason || null,
-    ma_thiet_bi: deviceId || null,
+    ma_thiet_bi: ma_thiet_bi || null,
   });
 
   let attendanceRecord = null;
@@ -222,7 +222,7 @@ const executePunchPersistence = async ({
 
     let khoiConfig = openLog.ca;
     try {
-      const checkOutEval = await kiemTraChoPhepCheckOut({ nguoiDungId: userId, openLog, now: punchTime });
+      const checkOutEval = await kiemTraChoPhepCheckOut({ nguoi_dung_id, openLog, now: punchTime });
       khoiConfig = checkOutEval.khoiConfig;
     } catch (err) {
       throw makeError(err.message || 'Chưa đủ điều kiện check-out cho khối ca này.', err.statusCode || 400, err.errorCode || null);
@@ -233,8 +233,8 @@ const executePunchPersistence = async ({
     const durationMins = Math.max(0, Math.round(diffMs / 60000));
     const soTietThucDay = await calculateActualTeachingPeriods(
       {
-        lichTrinhId: openLog.lich_trinh_id,
-        lichTrinhIds: openLog.ds_lich_trinh_id,
+        lich_trinh_id: openLog.lich_trinh_id,
+        ds_lich_trinh_id: openLog.ds_lich_trinh_id,
         workingMinutes: durationMins,
         earlyMinutes: earlyMinutes || 0,
       },
@@ -251,7 +251,7 @@ const executePunchPersistence = async ({
       await openLog.save({ transaction });
 
       await LuotQuetChamCong.create(
-        buildScanPayload(openLog.id, 'check_out', user ? 'chinh_dien' : null),
+        buildScanPayload(openLog.id, 'check_out', currentUser ? 'chinh_dien' : null),
         { transaction }
       );
       return openLog;
@@ -271,7 +271,7 @@ const executePunchPersistence = async ({
       attendanceRecord = await runInTransaction(async (transaction) => {
         let targetAttendance = await NhatKyChamCong.findOne({
           where: {
-            nguoi_dung_id: userId,
+            nguoi_dung_id,
             ngay_cong: workDateStr,
             ...(selectedScheduleId
               ? { lich_trinh_id: selectedScheduleId }
@@ -288,7 +288,7 @@ const executePunchPersistence = async ({
           if (targetAttendance.thoi_gian_vao && targetAttendance.thoi_gian_ra) {
             throw makeError('Ca làm việc trong ngày đã hoàn tất check-in và check-out.', 400, 'ALREADY_CHECKED_IN');
           }
-          if (targetAttendance.thoi_gian_vao && !user) {
+          if (targetAttendance.thoi_gian_vao && !currentUser) {
             // Giữ lại trường hợp tạo bản ghi lượt quét nếu bản ghi đã có giờ vào trong worker queue
           } else if (targetAttendance.thoi_gian_vao) {
             throw makeError('Bạn đã hoàn tất Check-in cho ca làm việc này hôm nay.', 400, 'ALREADY_CHECKED_IN');
@@ -304,7 +304,7 @@ const executePunchPersistence = async ({
         } else {
           targetAttendance = await NhatKyChamCong.create(
             {
-              nguoi_dung_id: userId,
+              nguoi_dung_id,
               ca_id: selectedShift.id,
               lich_trinh_id: selectedScheduleId,
               ds_lich_trinh_id: selectedKhoiIds,
@@ -322,7 +322,7 @@ const executePunchPersistence = async ({
         if (selectedScheduleId) {
           const staleLogs = await NhatKyChamCong.findAll({
             where: {
-              nguoi_dung_id: userId,
+              nguoi_dung_id,
               ngay_cong: workDateStr,
               id: { [Op.ne]: targetAttendance.id },
               lich_trinh_id: { [Op.ne]: null },
@@ -345,13 +345,13 @@ const executePunchPersistence = async ({
       });
     } catch (createErr) {
       if (
-        user &&
+        currentUser &&
         (createErr.name === 'SequelizeUniqueConstraintError' ||
           createErr?.parent?.number === 2627 ||
           createErr?.parent?.number === 2601)
       ) {
         throw makeError(
-          `Cán bộ ${user.ho_ten} đã có bản ghi điểm danh ca làm việc ngày hôm nay rồi.`,
+          `Cán bộ ${currentUser.ho_ten} đã có bản ghi điểm danh ca làm việc ngày hôm nay rồi.`,
           409,
           'ATTENDANCE_RECORD_EXISTS'
         );
@@ -361,12 +361,12 @@ const executePunchPersistence = async ({
   }
 
   NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: userId,
+    nguoi_thuc_hien_id: nguoi_dung_id,
     loai_chu_the: 'user',
     hanh_dong: `${auditActionPrefix}_${actionType}`,
     doi_tuong_id: String(attendanceRecord.id),
     loai_doi_tuong: 'nhat_ky_cham_cong',
-    dia_chi_ip: reqIp,
+    dia_chi_ip,
     chi_tiet: {
       do_tin_cay_ai: aiResult?.similarity ?? null,
       co_gian_lan: geoCheck.isFraud,
@@ -380,7 +380,7 @@ const executePunchPersistence = async ({
     const emitWithUser = (userDoc) => {
       emitNewPunch({
         id: attendanceRecord.id,
-        nguoi_dung_id: userId,
+        nguoi_dung_id,
         ho_ten: userDoc?.ho_ten || 'Cán bộ',
         ma_can_bo: userDoc?.ma_can_bo || null,
         anh_dai_dien: userDoc?.anh_dai_dien || null,
@@ -400,10 +400,10 @@ const executePunchPersistence = async ({
       });
     };
 
-    if (user) {
-      emitWithUser(user);
+    if (currentUser) {
+      emitWithUser(currentUser);
     } else {
-      NguoiDung.findByPk(userId, {
+      NguoiDung.findByPk(nguoi_dung_id, {
         attributes: ['id', 'ho_ten', 'ma_can_bo', 'anh_dai_dien', 'don_vi_chinh_id'],
         raw: true,
       })

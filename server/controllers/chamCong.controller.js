@@ -126,12 +126,12 @@ const faceRecognizeAttendance = async (req, res) => {
   const result = await processFaceAttendance({
     imageBuffer,
     location,
-    deviceId,
-    reqIp,
+    ma_thiet_bi: deviceId,
+    dia_chi_ip: reqIp,
     verifyOnly,
     useQueue,
     requestedAction,
-    expectedUserId: String(callerId),
+    nguoi_dung_id: String(callerId),
   });
 
   if (result.matched === false || result.success === false) {
@@ -183,10 +183,10 @@ const checkIn = async (req, res) => {
     nguoi_dung_id: targetUserId,
     ca_id: resolvedCaId,
     lich_trinh_id: resolvedLichTrinhId,
-    thiet_bi_id: resolvedThietBiId,
+    ma_thiet_bi: resolvedThietBiId,
     vi_do: resolvedViDo,
     kinh_do: resolvedKinhDo,
-    do_chinh_xac: resolvedDoChinhXac,
+    do_chinh_xac_gps: resolvedDoChinhXac,
     phuong_thuc: isManualAdmin ? 'thu_cong_admin' : 'gps_mobile',
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
     allowManual: isManualAdmin,
@@ -224,10 +224,10 @@ const checkOut = async (req, res) => {
     nguoi_dung_id: targetUserId,
     ca_id: resolvedCaId,
     cham_cong_id: resolvedChamCongId,
-    thiet_bi_id: resolvedThietBiId,
+    ma_thiet_bi: resolvedThietBiId,
     vi_do: resolvedViDo,
     kinh_do: resolvedKinhDo,
-    do_chinh_xac: resolvedDoChinhXac,
+    do_chinh_xac_gps: resolvedDoChinhXac,
     phuong_thuc: isManualAdmin ? 'thu_cong_admin' : 'gps_mobile',
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
     allowManual: isManualAdmin,
@@ -250,10 +250,8 @@ const getAttendanceHistory = async (req, res) => {
   } = req.query || {};
 
   const result = await fetchAttendanceHistory({
-    vai_tro: req.user?.vai_tro_chinh,
     nguoi_dung_id,
-    currentUserId: req.user?.id,
-    don_vi_chinh_id: don_vi_id,
+    don_vi_id,
     trang_thai,
     phuong_thuc,
     co_gian_lan,
@@ -278,11 +276,9 @@ const getMyAttendanceHistory = async (req, res) => {
     );
   }
   const { trang_thai, tu_ngay, den_ngay, phuong_thuc, co_gian_lan, trang = 1, gioi_han = 20 } = req.query || {};
-  const currentId = req.user?.id;
   const result = await fetchAttendanceHistory({
-    vai_tro: 'giang_vien', // Ép buộc xem cá nhân
-    nguoi_dung_id: currentId,
-    currentUserId: currentId,
+    nguoi_dung_id: req.user?.id,
+    selfOnly: true,
     trang_thai,
     phuong_thuc,
     co_gian_lan,
@@ -317,7 +313,6 @@ const updateAttendanceByAdmin = async (req, res) => {
   const { trang_thai, thoi_gian_vao, thoi_gian_ra, don_tu_id, co_gian_lan, ly_do_ghi_de } = req.body || {};
   const updated = await modifyAttendanceByAdmin({
     id: req.params.id,
-    nguoi_thuc_hien_id: req.user.id,
     currentUser: req.user,
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
     trang_thai,
@@ -350,8 +345,8 @@ const scanQRCode = async (req, res) => {
     qrToken: resolvedToken,
     vi_do: resolvedViDo,
     kinh_do: resolvedKinhDo,
-    do_chinh_xac: resolvedDoChinhXac,
-    thiet_bi_id: resolvedThietBiId,
+    do_chinh_xac_gps: resolvedDoChinhXac,
+    ma_thiet_bi: resolvedThietBiId,
     dia_chi_ip: req.ip || req.connection?.remoteAddress,
   });
   return sendSuccess(res, result.message, result, 200);
@@ -369,8 +364,8 @@ const getDynamicQRCode = async (req, res) => {
     );
   }
 
-  const { ca_id: shiftId, lich_trinh_id: scheduleId, phong_hoc: roomId } = req.query;
-  const qrResult = await generateDynamicQRCode({ shiftId, scheduleId, roomId, user: req.user });
+  const { ca_id, lich_trinh_id, phong_hoc } = req.query;
+  const qrResult = await generateDynamicQRCode({ ca_id, lich_trinh_id, phong_hoc, currentUser: req.user });
   return sendSuccess(res, 'Sinh mã QR động thành công.', qrResult, 200);
 };
 
@@ -432,7 +427,7 @@ const getLivenessChallengeController = (req, res) => {
 const verifyLivenessChallengeController = async (req, res) => {
   const result = await verifyLivenessChallenge({
     challengeToken: req.body?.challengeToken,
-    userId: req.user?.id,
+    nguoi_dung_id: req.user?.id,
     imageBuffer: extractImageBuffer(req),
   });
   return sendSuccess(
@@ -458,10 +453,10 @@ const triggerDailyAbsentCheck = async (req, res) => {
 
 // GET /api/cham-cong/khoi-hom-nay – Danh sách khối ca hôm nay của người dùng (dùng trên màn hình quét mặt)
 const getKhoiHomNay = async (req, res) => {
-  const userId = req.user?.id;
-  if (!userId) return res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
+  const nguoi_dung_id = req.user?.id;
+  if (!nguoi_dung_id) return res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
   const { evaluateUserScheduleForCheckIn } = require('../services/chamCong/dieuKienLichChamCong.service');
-  const evalResult = await evaluateUserScheduleForCheckIn(userId, null, req.user, new Date(), { readOnly: true });
+  const evalResult = await evaluateUserScheduleForCheckIn(nguoi_dung_id, null, req.user, new Date(), { readOnly: true });
   return sendSuccess(res, 'Lấy danh sách khối ca hôm nay thành công.', {
     co_the_check_in: evalResult.canCheckIn,
     trang_thai: evalResult.status,

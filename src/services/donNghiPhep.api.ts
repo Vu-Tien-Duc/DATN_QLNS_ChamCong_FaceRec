@@ -118,6 +118,7 @@ export interface LeaveRequestData {
   lich_su_duyet?: ApprovalHistoryItem[];
   tao_luc?: string;
   cap_nhat_luc?: string;
+  phien_ban?: number | null;
 }
 
 export interface LeaveBalanceData {

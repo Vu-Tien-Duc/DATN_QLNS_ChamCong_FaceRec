@@ -23,7 +23,7 @@ const createDynamicQRCode = (meta = {}, campusConfig = null) => {
     timestamp,
     expiresIn: QR_LIFETIME_SECONDS,
     nonce,
-    room: meta.roomId || 'MAY_CHAM_CONG',
+    room: meta.phong_hoc || 'MAY_CHAM_CONG',
   };
 
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString('base64url');

@@ -116,50 +116,53 @@ const assertCanManageFace = async (currentUser, targetUser, actionLabel = 'thao 
 
 // Đăng ký hoặc cập nhật mẫu vector khuôn mặt 512 chiều cho người dùng kèm chống trùng lặp và khóa đồng thời
 const registerFaceDescriptorForUser = async ({
-  id,
-  faceDescriptor,
-  faceDescriptors,
-  descriptors,
-  sampleAngles,
-  aiModel,
+  nguoi_dung_id,
+  vector_dac_trung,
+  cac_goc_chup,
+  mo_hinh_ai,
   force,
-  overrideDuplicate,
   currentUser,
   ip,
-  facePhotoUrl,
+  anh_dai_dien,
   primaryPhotoFile,
   onValidated,
 }) => {
-  const isForce = force === true || force === 'true' || overrideDuplicate === true;
+  const isForce = force === true || force === 'true';
 
   let vectorList = [];
-  const rawList = faceDescriptors || descriptors;
-
-  if (Array.isArray(rawList) && rawList.length > 0) {
-    for (let i = 0; i < rawList.length; i++) {
-      if (!isValidVector512(rawList[i])) {
+  if (Array.isArray(vector_dac_trung) && vector_dac_trung.length > 0) {
+    if (typeof vector_dac_trung[0] === 'number') {
+      if (!isValidVector512(vector_dac_trung)) {
         throw new ServiceError(
-          `Vector mẫu thứ ${i + 1} không hợp lệ: Phải là mảng đúng 512 số thực chuẩn hóa.`,
+          'Vector khuôn mặt không hợp lệ: Phải là mảng đúng 512 số thực chuẩn hóa.',
           400
         );
       }
+      vectorList = [vector_dac_trung];
+    } else {
+      for (let i = 0; i < vector_dac_trung.length; i++) {
+        if (!isValidVector512(vector_dac_trung[i])) {
+          throw new ServiceError(
+            `Vector mẫu thứ ${i + 1} không hợp lệ: Phải là mảng đúng 512 số thực chuẩn hóa.`,
+            400
+          );
+        }
+      }
+      vectorList = vector_dac_trung;
     }
-    vectorList = rawList;
-  } else if (isValidVector512(faceDescriptor)) {
-    vectorList = [faceDescriptor];
   } else {
     throw new ServiceError('Yêu cầu cung cấp vector khuôn mặt 512 chiều hợp lệ (InsightFace buffalo_s).', 400);
   }
 
-  const effectiveSampleAngles = Array.isArray(sampleAngles) && sampleAngles.length === vectorList.length
-    ? sampleAngles
+  const effectiveSampleAngles = Array.isArray(cac_goc_chup) && cac_goc_chup.length === vectorList.length
+    ? cac_goc_chup
     : DEFAULT_POSES.slice(0, vectorList.length);
-  const resolvedAiModel = String(aiModel || 'buffalo_s').trim() || 'buffalo_s';
+  const resolvedAiModel = String(mo_hinh_ai || 'buffalo_s').trim() || 'buffalo_s';
 
-  if (!isValidUuid(id)) {
+  if (!isValidUuid(nguoi_dung_id)) {
     throw new ServiceError('Mã người dùng không hợp lệ.', 400);
   }
-  const targetUser = await NguoiDung.findByPk(id);
+  const targetUser = await NguoiDung.findByPk(nguoi_dung_id);
   if (!targetUser) {
     throw new ServiceError('Không tìm thấy thông tin nhân sự cần đăng ký Face ID.', 404);
   }
@@ -169,7 +172,7 @@ const registerFaceDescriptorForUser = async ({
   }
 
   let templateDoc = null;
-  let effectiveFacePhotoUrl = facePhotoUrl || null;
+  let effectiveFacePhotoUrl = anh_dai_dien || null;
   let dupCheck = { isDuplicate: false };
   const now = new Date();
 
@@ -267,10 +270,10 @@ const registerFaceDescriptorForUser = async ({
   // Đồng bộ đồng thời lên FAISS RAM trước khi trả về để tránh dùng vector cũ (stale) ở lần nhận diện kế tiếp
   try {
     await addFaissTemplate({
-      userId: String(targetUser.id),
+      nguoi_dung_id: String(targetUser.id),
       embeddings: vectorList,
-      fullName: targetUser.ho_ten,
-      employeeId: targetUser.ma_can_bo || targetUser.email || String(targetUser.id),
+      ho_ten: targetUser.ho_ten,
+      ma_can_bo: targetUser.ma_can_bo || targetUser.email || String(targetUser.id),
     });
   } catch (err) {
     console.warn('[FAISS Sync Warning]:', err.message);
@@ -285,10 +288,10 @@ const registerFaceDescriptorForUser = async ({
     loai_doi_tuong: 'nguoi_dung',
     dia_chi_ip: ip || null,
     chi_tiet: {
-      userEmail: targetUser.email,
-      sampleCount: vectorList.length,
-      sampleAngles: effectiveSampleAngles,
-      aiModel: resolvedAiModel,
+      email: targetUser.email,
+      so_luong_mau: vectorList.length,
+      cac_goc_chup: effectiveSampleAngles,
+      mo_hinh_ai: resolvedAiModel,
       forcedOverride: isForce,
       encryptionAlgorithm: 'aes-256-gcm',
       biometricConsent: {
@@ -312,12 +315,12 @@ const registerFaceDescriptorForUser = async ({
 };
 
 // Trích xuất vector từ nhiều ảnh khuôn mặt tải lên rồi lưu mẫu sinh trắc học cho người dùng
-const registerFaceImagesForUser = async ({ id, files, sampleAngles, aiModel, force, currentUser, ip }) => {
+const registerFaceImagesForUser = async ({ nguoi_dung_id, files, cac_goc_chup, mo_hinh_ai, force, currentUser, ip }) => {
   if (!Array.isArray(files) || files.length === 0) {
     throw new ServiceError('Vui lòng cung cấp ít nhất một file ảnh khuôn mặt.', 400);
   }
 
-  const descriptors = [];
+  const extractedVectors = [];
   const recordedPoses = [];
 
   for (let idx = 0; idx < files.length; idx++) {
@@ -325,7 +328,7 @@ const registerFaceImagesForUser = async ({ id, files, sampleAngles, aiModel, for
     if (!detectImageSignature(file.buffer)) {
       throw new ServiceError(`Tệp ảnh thứ ${idx + 1} không đúng định dạng JPEG, PNG hoặc WebP hợp lệ.`, 400, 'INVALID_IMAGE_SIGNATURE');
     }
-    const poseKey = (Array.isArray(sampleAngles) && sampleAngles[idx]) ? sampleAngles[idx] : (DEFAULT_POSES[idx] || `goc_${idx + 1}`);
+    const poseKey = (Array.isArray(cac_goc_chup) && cac_goc_chup[idx]) ? cac_goc_chup[idx] : (DEFAULT_POSES[idx] || `goc_${idx + 1}`);
     const poseLabel = POSE_LABELS[poseKey] || `Góc ${idx + 1}`;
 
     const extraction = await extractFaceEmbedding({
@@ -363,15 +366,15 @@ const registerFaceImagesForUser = async ({ id, files, sampleAngles, aiModel, for
       );
     }
 
-    descriptors.push(extraction.embedding);
+    extractedVectors.push(extraction.embedding);
     recordedPoses.push(poseKey);
   }
 
   return registerFaceDescriptorForUser({
-    id,
-    faceDescriptors: descriptors,
-    sampleAngles: recordedPoses,
-    aiModel,
+    nguoi_dung_id,
+    vector_dac_trung: extractedVectors,
+    cac_goc_chup: recordedPoses,
+    mo_hinh_ai,
     force,
     primaryPhotoFile: files[0],
     currentUser,
@@ -380,22 +383,12 @@ const registerFaceImagesForUser = async ({ id, files, sampleAngles, aiModel, for
 };
 
 // Xóa dữ liệu mẫu khuôn mặt khỏi SQL Server, MinIO và FAISS RAM (Nghị định 13/2023/NĐ-CP)
-const removeFaceDescriptorForUser = async ({ id, currentUser, ip }) => {
-  if (!id) {
-    throw new ServiceError('Thiếu định danh người dùng cần xóa dữ liệu khuôn mặt.', 400);
+const removeFaceDescriptorForUser = async ({ nguoi_dung_id, currentUser, ip }) => {
+  if (!nguoi_dung_id || !isValidUuid(String(nguoi_dung_id))) {
+    throw new ServiceError('Mã người dùng không hợp lệ hoặc bị thiếu.', 400);
   }
 
-  let targetUser = null;
-  if (isValidUuid(id)) {
-    targetUser = await NguoiDung.findByPk(id);
-  }
-  if (!targetUser) {
-    targetUser = await NguoiDung.findOne({
-      where: {
-        [Op.or]: [{ ma_can_bo: String(id).toUpperCase() }, { email: String(id).toLowerCase() }],
-      },
-    });
-  }
+  const targetUser = await NguoiDung.findByPk(String(nguoi_dung_id));
 
   if (!targetUser) {
     throw new ServiceError('Không tìm thấy người dùng.', 404);
@@ -490,8 +483,8 @@ const findTargetUserForFace = async (identifier) => {
 };
 
 // Kiểm tra trạng thái đã đăng ký khuôn mặt của một người dùng
-const getFaceRegistrationStatusByUserId = async (targetId) => {
-  const user = isValidUuid(String(targetId)) ? await NguoiDung.findByPk(String(targetId)) : null;
+const getFaceRegistrationStatusByUserId = async (nguoi_dung_id) => {
+  const user = isValidUuid(String(nguoi_dung_id)) ? await NguoiDung.findByPk(String(nguoi_dung_id)) : null;
   if (!user) {
     throw new ServiceError('Không tìm thấy người dùng.', 404);
   }

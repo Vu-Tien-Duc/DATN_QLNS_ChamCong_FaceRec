@@ -1,6 +1,7 @@
 // Kiểm thử tích hợp thật (HTTP Express + SQL Server): Tính lương, Thuế TNCN 5 bậc & Khóa/Mở sổ lương
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const XLSX = require('xlsx');
 
 const { createRealTestContext } = require('./hoTroKiemThu');
 const {
@@ -23,9 +24,9 @@ after(async () => {
 describe('1. Validation tham số kỳ lương & Thuế TNCN 5 bậc', () => {
   it('kiểm tra tháng/năm và UUID đơn vị hợp lệ', () => {
     assert.deepEqual(validatePayrollScopeParams({ thang: 11, nam: 2026 }), {
-      month: 11,
-      year: 2026,
-      departmentId: null,
+      thang: 11,
+      nam: 2026,
+      don_vi_id: null,
     });
     assert.throws(() => validatePayrollScopeParams({ thang: 13, nam: 2026 }), { statusCode: 400 });
     assert.throws(
@@ -53,10 +54,10 @@ describe('2. Tính lương chi tiết Giảng viên cơ hữu & Thỉnh giảng 
 
     const regular = await calculateUserPayroll({
       user: gvRegular,
-      month: 11,
-      year: 2026,
+      thang: 11,
+      nam: 2026,
       configParams,
-      createdBy: gvRegular.id,
+      nguoi_lap_id: gvRegular.id,
     });
     assert.equal(regular.payrollFields.luong_co_ban, configParams.luong_co_so);
     assert.equal(regular.payrollFields.he_so_luong, 3.0);
@@ -69,20 +70,25 @@ describe('2. Tính lương chi tiết Giảng viên cơ hữu & Thỉnh giảng 
     });
     const visiting = await calculateUserPayroll({
       user: gvVisiting,
-      month: 11,
-      year: 2026,
+      thang: 11,
+      nam: 2026,
       configParams,
-      createdBy: gvVisiting.id,
+      nguoi_lap_id: gvVisiting.id,
     });
     assert.equal(visiting.payrollFields.dong_bao_hiem, 0);
   });
 });
 
-describe('3. Luồng HTTP thật Khởi tạo / Khóa / Mở khóa Phiếu lương trên SQL Server', () => {
-  it('Kế toán khởi tạo phiếu lương cho nhân sự test, khóa/mở khóa phiếu lương và chặn Giảng viên (403)', async () => {
+describe('3. Luồng HTTP thật Khởi tạo / Khóa / Mở khóa / Xuất Excel Phiếu lương trên SQL Server', () => {
+  it('Kế toán khởi tạo phiếu lương cho nhân sự test, xuất Excel đúng dữ liệu, khóa/mở khóa phiếu lương và chặn trái quyền (403/400)', async () => {
     const khoa = await ctx.createRealDept({ loai_don_vi: 'khoa' });
+    const khoaKhac = await ctx.createRealDept({ loai_don_vi: 'khoa' });
     const { token: keToanToken } = await ctx.createRealUser({ vai_tro_chinh: 'ke_toan' });
     const { token: adminToken } = await ctx.createRealUser({ vai_tro_chinh: 'admin' });
+    const { token: deanKhoaToken } = await ctx.createRealUser({
+      vai_tro_chinh: 'truong_khoa',
+      don_vi_chinh_id: khoa.id,
+    });
     const { user: gv, token: gvToken } = await ctx.createRealUser({
       vai_tro_chinh: 'giang_vien',
       don_vi_chinh_id: khoa.id,
@@ -110,6 +116,65 @@ describe('3. Luồng HTTP thật Khởi tạo / Khóa / Mở khóa Phiếu lươ
     assert.ok(myPayroll.body.data && myPayroll.body.data.id);
     const payrollId = myPayroll.body.data.id;
     ctx.trackId('payrollIds', payrollId);
+
+    // Kiểm tra endpoint GET /api/phieu-luong/xuat-excel: validation, phân quyền và nội dung Excel thực tế
+    assert.equal(
+      (await ctx.requestJson('GET', '/api/phieu-luong/xuat-excel?nam=2098', { token: keToanToken })).status,
+      400
+    );
+    assert.equal(
+      (await ctx.requestJson('GET', '/api/phieu-luong/xuat-excel?thang=13&nam=2098', { token: keToanToken })).status,
+      400
+    );
+    assert.equal(
+      (await ctx.requestJson('GET', '/api/phieu-luong/xuat-excel?thang=2&nam=1999', { token: keToanToken })).status,
+      400
+    );
+    assert.equal(
+      (await ctx.requestJson('GET', '/api/phieu-luong/xuat-excel?thang=2&nam=2098&don_vi_id=invalid', { token: keToanToken })).status,
+      400
+    );
+    assert.equal(
+      (await ctx.requestJson('GET', '/api/phieu-luong/xuat-excel?thang=2&nam=2098', { token: gvToken })).status,
+      403
+    );
+    assert.equal(
+      (await ctx.requestJson('GET', `/api/phieu-luong/xuat-excel?thang=2&nam=2098&don_vi_id=${khoaKhac.id}`, {
+        token: deanKhoaToken,
+      })).status,
+      403
+    );
+
+    const exportRes = await ctx.requestJson(
+      'GET',
+      `/api/phieu-luong/xuat-excel?thang=2&nam=2098&don_vi_id=${khoa.id}`,
+      { token: keToanToken }
+    );
+    assert.equal(exportRes.status, 200, JSON.stringify(exportRes.body));
+    assert.ok(String(exportRes.headers.get('content-type') || '').includes('application/json'));
+    const exportData = exportRes.body.data;
+    assert.equal(exportData.thang, 2);
+    assert.equal(exportData.nam, 2098);
+    assert.equal(exportData.tieu_de, 'BẢNG THANH TOÁN TIỀN LƯƠNG THÁNG 2/2098');
+    assert.ok(Array.isArray(exportData.headers) && exportData.headers.length >= 10);
+    assert.ok(Array.isArray(exportData.rows) && exportData.rows.length >= 1);
+    const matchedRow = exportData.rows.find((r) => r.ma_can_bo === gv.ma_can_bo);
+    assert.ok(matchedRow, 'Phải có dòng phiếu lương của giảng viên vừa khởi tạo trong dữ liệu xuất Excel');
+    assert.equal(matchedRow.ho_ten, gv.ho_ten);
+
+    // Đóng gói thực tế thành tệp .xlsx qua SheetJS (giống Frontend useTrangPhieuLuong) và đọc ngược để xác minh bảng tính
+    const sheetRows = exportData.rows.map((row) => {
+      const out = {};
+      for (const h of exportData.headers) out[h.label] = row[h.key] ?? '';
+      return out;
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetRows), 'BangLuong_T2_2098');
+    const xlsxBuf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    assert.ok(Buffer.isBuffer(xlsxBuf) && xlsxBuf.length > 0);
+    const parsedWb = XLSX.read(xlsxBuf, { type: 'buffer' });
+    const parsedRows = XLSX.utils.sheet_to_json(parsedWb.Sheets.BangLuong_T2_2098);
+    assert.ok(parsedRows.some((r) => r['Mã Cán Bộ'] === gv.ma_can_bo && r['Họ Và Tên'] === gv.ho_ten));
 
     // Giảng viên bị chặn khóa phiếu lương (403)
     const gvLock = await ctx.requestJson('PUT', `/api/phieu-luong/${payrollId}/khoa`, {

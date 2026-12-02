@@ -123,17 +123,28 @@ const validateLeaveApprovalPermission = async (currentUser, leaveRequest) => {
 };
 
 // Kiểm tra phiên bản bản ghi để chống ghi đè đồng thời (Optimistic Locking)
-const assertExpectedVersion = (request, phien_ban_ky_vong) => {
-  if (phien_ban_ky_vong !== undefined && phien_ban_ky_vong !== null && phien_ban_ky_vong !== '' && request.cap_nhat_luc) {
-    const expectedMs = Number(phien_ban_ky_vong);
-    const actualMs = new Date(request.cap_nhat_luc).getTime();
-    if (!Number.isFinite(expectedMs) || expectedMs !== actualMs) {
-      throw new ServiceError(
-        'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được cập nhật bởi phiên khác. Vui lòng tải lại trang.',
-        409,
-        'OPTIMISTIC_LOCK_CONFLICT'
-      );
+const assertExpectedVersion = (request, expectedVersion) => {
+  if (expectedVersion === undefined || !request?.cap_nhat_luc) {
+    return;
+  }
+
+  let expectedMs = NaN;
+  if (typeof expectedVersion === 'number') {
+    expectedMs = expectedVersion;
+  } else if (typeof expectedVersion === 'string') {
+    const trimmed = expectedVersion.trim();
+    if (trimmed !== '') {
+      expectedMs = /^\d+$/.test(trimmed) ? Number(trimmed) : new Date(trimmed).getTime();
     }
+  }
+
+  const actualMs = new Date(request.cap_nhat_luc).getTime();
+  if (!Number.isFinite(expectedMs) || expectedMs !== actualMs) {
+    throw new ServiceError(
+      'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được cập nhật bởi phiên khác hoặc phiên bản không hợp lệ. Vui lòng tải lại trang.',
+      409,
+      'OPTIMISTIC_LOCK_CONFLICT'
+    );
   }
 };
 
@@ -193,7 +204,7 @@ const assertSufficientAnnualLeaveQuota = async (request, transaction) => {
 };
 
 // Xử lý chốt công giải trình thiếu check-out khi duyệt cuối
-const applyMissingCheckOutApproval = async (request, { currentUserId, so_tiet_xac_nhan, transaction }) => {
+const applyMissingCheckOutApproval = async (request, { nguoi_thuc_hien_id, so_tiet_xac_nhan, transaction }) => {
   if (request.loai_don !== 'giai_trinh_thieu_check_out' || !request.nhat_ky_id) return;
 
   const logRecord = await NhatKyChamCong.findByPk(request.nhat_ky_id, { transaction });
@@ -258,7 +269,7 @@ const applyMissingCheckOutApproval = async (request, { currentUserId, so_tiet_xa
   logRecord.thoi_luong_lam_viec_phut = durationMinutes;
   logRecord.so_tiet_thuc_day = logRecord.lich_trinh_id ? confirmedPeriods : 0;
   logRecord.don_tu_id = request.id;
-  logRecord.nguoi_ghi_de_id = currentUserId;
+  logRecord.nguoi_ghi_de_id = nguoi_thuc_hien_id;
   logRecord.ly_do_ghi_de = `Duyệt đơn giải trình thiếu check-out #${request.id}`;
   await logRecord.save({ transaction });
 
@@ -332,7 +343,7 @@ const calcShiftDurationMinutes = (startHm, endHm, fallbackMinutes = 480) => {
 };
 
 // Hồi tố bảng chấm công cho lịch giảng dạy và ca hành chính khi duyệt đơn nghỉ/giải trình công
-const retroactiveSyncAttendanceOnApproval = async (request, currentUserId, transaction) => {
+const retroactiveSyncAttendanceOnApproval = async (request, nguoi_thuc_hien_id, transaction) => {
   if (['day_bu', 'doi_ca', 'giai_trinh_thieu_check_out'].includes(request.loai_don)) return;
 
   const isHalfDayLeave = Number(request.so_ngay) === 0.5;
@@ -391,7 +402,7 @@ const retroactiveSyncAttendanceOnApproval = async (request, currentUserId, trans
           existing.thoi_luong_lam_viec_phut = Math.max(Number(existing.thoi_luong_lam_viec_phut || 0), workDurationMins);
           existing.so_tiet_thuc_day = shiftPeriods;
           existing.don_tu_id = request.id;
-          existing.nguoi_ghi_de_id = currentUserId;
+          existing.nguoi_ghi_de_id = nguoi_thuc_hien_id;
           existing.ly_do_ghi_de = `Duyệt đơn giải trình công #${request.id}`;
           await existing.save({ transaction });
         } else {
@@ -407,7 +418,7 @@ const retroactiveSyncAttendanceOnApproval = async (request, currentUserId, trans
               thoi_luong_lam_viec_phut: workDurationMins,
               so_tiet_thuc_day: shiftPeriods,
               don_tu_id: request.id,
-              nguoi_ghi_de_id: currentUserId,
+              nguoi_ghi_de_id: nguoi_thuc_hien_id,
               ly_do_ghi_de: `Duyệt đơn giải trình công #${request.id}`,
             },
             { transaction }
@@ -492,7 +503,7 @@ const retroactiveSyncAttendanceOnApproval = async (request, currentUserId, trans
           existing.di_muon_phut = 0;
           existing.ve_som_phut = 0;
           if (isExplanationReq) {
-            existing.nguoi_ghi_de_id = currentUserId;
+            existing.nguoi_ghi_de_id = nguoi_thuc_hien_id;
             existing.thoi_luong_lam_viec_phut = Math.max(Number(existing.thoi_luong_lam_viec_phut || 0), adminDurationMins);
             existing.ly_do_ghi_de = `Duyệt đơn giải trình công #${request.id}`;
           } else {
@@ -516,7 +527,7 @@ const retroactiveSyncAttendanceOnApproval = async (request, currentUserId, trans
               di_muon_phut: 0,
               ve_som_phut: 0,
               thoi_luong_lam_viec_phut: adminDurationMins,
-              ...(isExplanationReq ? { nguoi_ghi_de_id: currentUserId } : {}),
+              ...(isExplanationReq ? { nguoi_ghi_de_id: nguoi_thuc_hien_id } : {}),
               ly_do_ghi_de: isExplanationReq
                 ? `Duyệt đơn giải trình công #${request.id}`
                 : 'Nghỉ phép có đơn được duyệt (Tạo mới hồi tố)',

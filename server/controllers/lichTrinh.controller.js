@@ -44,9 +44,6 @@ const mapScheduleBodyToCanonical = (body = {}) => {
       data[field] = body[field];
     }
   }
-  if (body.giang_vien_id && !data.nguoi_dung_id) {
-    data.nguoi_dung_id = body.giang_vien_id;
-  }
   return data;
 };
 
@@ -119,7 +116,7 @@ const getTodaySchedules = async (req, res) => {
 const addException = async (req, res) => {
   const { ngay, ly_do, trang_thai, ngay_day_bu, giang_vien_day_thay_id, ca_thay_the_id } = req.body || {};
   const updated = await addScheduleException({
-    scheduleId: req.params.id,
+    lich_trinh_id: req.params.id,
     ngay,
     ly_do,
     trang_thai,
