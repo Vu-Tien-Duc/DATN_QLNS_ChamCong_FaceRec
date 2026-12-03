@@ -9,9 +9,7 @@ import { ModalFormLichTrinh } from './components/lichTrinh/ModalFormLichTrinh';
 import { ModalChiTietLichTrinh } from './components/lichTrinh/ModalChiTietLichTrinh';
 import { LichTrinhFilterBar } from './components/lichTrinh/ThanhLocLichTrinh';
 import { LichTrinhMatrixView } from './components/lichTrinh/BangMaTranLichTrinh';
-import { LichTrinhLecturerView } from './components/lichTrinh/LichGiangVienLichTrinh';
 import { LichTrinhTableView } from './components/lichTrinh/BangDanhSachLichTrinh';
-import { LichTrinhCalendarView } from './components/lichTrinh/LichThangLichTrinh';
 import { ScheduleType, ScheduleExceptionStatus, ViewMode } from './components/lichTrinh/lichTrinh.helpers';
 
 export type { ScheduleType, ScheduleExceptionStatus, ViewMode };
@@ -162,32 +160,6 @@ export const Schedules: React.FC = () => {
           />
         )}
 
-        {s.viewMode === 'lecturer' && (
-          <LichTrinhLecturerView
-            loading={s.loading}
-            isMyScheduleOnly={s.isMyScheduleOnly}
-            currentUser={s.user}
-            lecturers={s.lecturers}
-            filteredLecturerOptions={s.filteredLecturerOptions}
-            selectedLecturerFilter={s.selectedLecturerFilter}
-            filteredSchedules={s.filteredSchedules}
-            weekDaysList={s.weekDaysList}
-            subjects={s.subjects}
-            shifts={s.shifts}
-            holidayDatesSet={s.holidayDatesSet}
-            canCreateAnySchedule={s.canCreateAnySchedule}
-            isGlobalTopAdmin={s.isGlobalTopAdmin}
-            canModifyScheduleItem={s.canModifyScheduleItem}
-            getUserDepartmentName={s.getUserDepartmentName}
-            onResetFilters={s.handleResetFilters}
-            onOpenCreate={s.openCreateModal}
-            onOpenDetail={s.openDetailModal}
-            onOpenEdit={s.openEditModal}
-            onOpenException={s.openExceptionModal}
-            onDelete={s.handleDeleteSchedule}
-          />
-        )}
-
         {s.viewMode === 'table' && (
           <LichTrinhTableView
             loading={s.loading}
@@ -210,24 +182,6 @@ export const Schedules: React.FC = () => {
             onOpenEdit={s.openEditModal}
             onOpenException={s.openExceptionModal}
             onDelete={s.handleDeleteSchedule}
-          />
-        )}
-
-        {s.viewMode === 'calendar' && (
-          <LichTrinhCalendarView
-            calendarMonthDate={s.calendarMonthDate}
-            calendarDays={s.calendarDays}
-            filteredSchedules={s.filteredSchedules}
-            subjects={s.subjects}
-            shifts={s.shifts}
-            lecturers={s.lecturers}
-            holidayDatesSet={s.holidayDatesSet}
-            canCreateAnySchedule={s.canCreateAnySchedule}
-            onPrevMonth={s.handlePrevMonth}
-            onTodayMonth={s.handleTodayMonth}
-            onNextMonth={s.handleNextMonth}
-            onOpenCreate={s.openCreateModal}
-            onOpenDetail={s.openDetailModal}
           />
         )}
       </div>

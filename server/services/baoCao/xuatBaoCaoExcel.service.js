@@ -180,7 +180,7 @@ const generateExportReportData = async ({
     } else if (log.trang_thai === 'excused_absence') {
       lateEarlyMinutes = 'Nghỉ có phép';
     } else if (log.trang_thai === 'thieu_check_out') {
-      lateEarlyMinutes = 'Thiếu check-out';
+      lateEarlyMinutes = 'Thiếu giờ ra';
     }
 
     let gpsCoords = 'Không ghi nhận';

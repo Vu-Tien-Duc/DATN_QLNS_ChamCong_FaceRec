@@ -28,6 +28,14 @@ export function calculateDayCount(startDate?: string, endDate?: string): number 
 
 export type TimingStatus = 'upcoming' | 'ongoing' | 'passed';
 
+export function getTodayLocalStr(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function getTimingStatus(startDate?: string, endDate?: string): {
   status: TimingStatus;
   label: string;
@@ -37,7 +45,7 @@ export function getTimingStatus(startDate?: string, endDate?: string): {
   if (!startDate || !endDate) {
     return { status: 'passed', label: 'Không xác định', badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700', daysDiff: 0 };
   }
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getTodayLocalStr();
 
   if (todayStr >= startDate && todayStr <= endDate) {
     return {

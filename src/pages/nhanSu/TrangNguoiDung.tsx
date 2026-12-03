@@ -3,7 +3,6 @@ import {
   Building2,
   ChevronDown,
   FileSpreadsheet,
-  LayoutGrid,
   List,
   RefreshCw,
   Upload,
@@ -22,7 +21,6 @@ import { ModalNhapExcelNhanSu } from './components/nguoiDung/ModalNhapExcelNhanS
 import { ModalFormNguoiDung } from './components/nguoiDung/ModalFormNguoiDung';
 import { ModalChiTietNguoiDung } from './components/nguoiDung/ModalChiTietNguoiDung';
 import { DanhSachNguoiDungTableView } from './components/nguoiDung/DanhSachNguoiDungDangBang';
-import { DanhSachNguoiDungGridView } from './components/nguoiDung/DanhSachNguoiDungDangLuoi';
 import { DanhSachNguoiDungDeptView } from './components/nguoiDung/DanhSachNguoiDungTheoDonVi';
 
 export const Users: React.FC = () => {
@@ -202,19 +200,6 @@ export const Users: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => s.handleSetViewMode('grid')}
-              className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                s.viewMode === 'grid'
-                  ? 'bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-              title="Dạng Thẻ lưới"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Lưới</span>
-            </button>
-            <button
-              type="button"
               onClick={() => s.handleSetViewMode('department')}
               className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 s.viewMode === 'department'
@@ -255,14 +240,6 @@ export const Users: React.FC = () => {
               onOpenEdit={s.handleOpenEditModal}
               onNavigateFaceRegister={() => s.navigate('/dang-ky-khuon-mat')}
               onToggleActiveStatus={s.handleToggleActiveStatus}
-            />
-          ) : s.viewMode === 'grid' ? (
-            <DanhSachNguoiDungGridView
-              paginatedUsers={s.paginatedUsers}
-              departments={s.departments}
-              canEdit={s.canEdit}
-              onOpenDetail={s.handleOpenDetailModal}
-              onOpenEdit={s.handleOpenEditModal}
             />
           ) : (
             <DanhSachNguoiDungDeptView

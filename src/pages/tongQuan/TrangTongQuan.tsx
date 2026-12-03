@@ -10,7 +10,6 @@ import {
   FileText,
   CheckCheck,
   CalendarDays,
-  FileSpreadsheet,
   Users,
   DollarSign,
   QrCode,
@@ -74,7 +73,6 @@ export const Dashboard: React.FC = () => {
     todayAttendanceStats,
     donutStats,
     weeklyTrendData,
-    handleExportMorningReportExcel,
     scopedTodayPunches,
     scopedSevenDaysPunches,
     punchMethodCounts,
@@ -108,20 +106,6 @@ export const Dashboard: React.FC = () => {
                   size="sm"
                 />
               </div>
-            )}
-
-            {/* Xuất Excel — chỉ hiện với Manager */}
-            {isManagerView && (
-              <Button
-                onClick={handleExportMorningReportExcel}
-                variant="outline"
-                size="sm"
-                leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-                type="button"
-                title="Xuất danh sách điểm danh sáng nay ra file Excel (.xlsx)"
-              >
-                Xuất sáng nay
-              </Button>
             )}
 
             <Button

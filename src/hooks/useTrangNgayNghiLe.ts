@@ -11,6 +11,7 @@ import {
   formatDateVN,
   calculateDayCount,
   getTimingStatus,
+  getTodayLocalStr,
 } from '@/pages/chamCong/components/ngayNghiLe/ngayNghiLe.helpers';
 
 export interface HolidayFormState {
@@ -24,8 +25,8 @@ export interface HolidayFormState {
 export function useTrangNgayNghiLe() {
   const { user } = useAuthStore();
 
-  // Data States
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  // Data States (tải toàn bộ danh mục ngày lễ để giữ đủ danh sách năm lọc khi chuyển qua lại giữa các năm)
+  const [allHolidays, setAllHolidays] = useState<HolidayItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Filter States
@@ -65,54 +66,76 @@ export function useTrangNgayNghiLe() {
   const fetchHolidays = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await holidayApi.getHolidays({
-        nam: selectedYear !== 'all' ? selectedYear : undefined,
-      });
-      setHolidays(Array.isArray(data) ? data : []);
+      const data = await holidayApi.getHolidays();
+      setAllHolidays(Array.isArray(data) ? data : []);
     } catch (err: any) {
       console.error('Lỗi khi tải danh sách ngày nghỉ lễ:', err);
       toast.error(err.response?.data?.message || 'Không thể tải danh sách ngày nghỉ lễ.');
-      setHolidays([]);
+      setAllHolidays([]);
     } finally {
       setIsLoading(false);
     }
-  }, [selectedYear]);
+  }, []);
 
   useEffect(() => {
     fetchHolidays();
   }, [fetchHolidays]);
 
-  const normalizedHolidays = useMemo<HolidayItem[]>(() => {
-    return holidays.map((h: any) => {
-      const start = h.ngay_bat_dau || '';
-      const end = h.ngay_ket_thuc || '';
+  const normalizedAllHolidays = useMemo<HolidayItem[]>(() => {
+    const fallbackYear = new Date().getFullYear();
+    return allHolidays.map((h: any) => {
+      const start = h.ngay_bat_dau ? String(h.ngay_bat_dau).slice(0, 10) : '';
+      const end = h.ngay_ket_thuc ? String(h.ngay_ket_thuc).slice(0, 10) : '';
       return {
         ...h,
         ten_ngay_le: h.ten_ngay_le || '',
         ngay_bat_dau: start,
         ngay_ket_thuc: end,
-        nam: h.nam || (start ? parseInt(start.slice(0, 4), 10) : new Date().getFullYear()),
-        huong_luong: h.huong_luong !== undefined ? h.huong_luong : true,
+        nam: h.nam || (start ? parseInt(start.slice(0, 4), 10) : fallbackYear),
+        huong_luong: h.huong_luong !== undefined ? Boolean(h.huong_luong) : true,
         mo_ta: h.mo_ta !== undefined ? h.mo_ta : '',
       };
     });
-  }, [holidays]);
+  }, [allHolidays]);
 
   const availableYears = useMemo(() => {
     const yearsSet = new Set<number>();
     yearsSet.add(2026);
     yearsSet.add(2025);
     yearsSet.add(new Date().getFullYear());
-    normalizedHolidays.forEach((h) => {
-      if (h.nam) yearsSet.add(h.nam);
+    if (selectedYear !== 'all') {
+      const selectedNum = Number(selectedYear);
+      if (Number.isInteger(selectedNum)) yearsSet.add(selectedNum);
+    }
+    normalizedAllHolidays.forEach((h) => {
+      const startYear = h.ngay_bat_dau ? parseInt(h.ngay_bat_dau.slice(0, 4), 10) : h.nam;
+      const endYear = h.ngay_ket_thuc ? parseInt(h.ngay_ket_thuc.slice(0, 4), 10) : startYear;
+      if (Number.isInteger(startYear) && Number.isInteger(endYear) && endYear >= startYear) {
+        for (let yr = startYear; yr <= endYear; yr += 1) {
+          yearsSet.add(yr);
+        }
+      } else if (h.nam) {
+        yearsSet.add(h.nam);
+      }
     });
     return Array.from(yearsSet).sort((a, b) => b - a);
-  }, [normalizedHolidays]);
+  }, [normalizedAllHolidays, selectedYear]);
+
+  // Lọc theo năm (khớp logic backend: bao gồm kỳ nghỉ vắt qua 2 năm)
+  const holidays = useMemo<HolidayItem[]>(() => {
+    if (selectedYear === 'all') return normalizedAllHolidays;
+    const yearStart = `${selectedYear}-01-01`;
+    const yearEnd = `${selectedYear}-12-31`;
+    return normalizedAllHolidays.filter((h) => {
+      if (!h.ngay_bat_dau || !h.ngay_ket_thuc) return String(h.nam) === selectedYear;
+      return h.ngay_bat_dau <= yearEnd && h.ngay_ket_thuc >= yearStart;
+    });
+  }, [normalizedAllHolidays, selectedYear]);
 
   const filteredHolidays = useMemo(() => {
-    return normalizedHolidays.filter((h) => {
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.toLowerCase();
+    const kw = searchKeyword.trim().toLowerCase();
+    return holidays.filter((h) => {
+      if (kw) {
         const matchName = h.ten_ngay_le.toLowerCase().includes(kw);
         const matchDesc = (h.mo_ta || '').toLowerCase().includes(kw);
         if (!matchName && !matchDesc) return false;
@@ -130,20 +153,27 @@ export function useTrangNgayNghiLe() {
 
       return true;
     });
-  }, [normalizedHolidays, searchKeyword, selectedPaid, selectedTiming]);
+  }, [holidays, searchKeyword, selectedPaid, selectedTiming]);
 
   const totalPages = Math.ceil(filteredHolidays.length / pageSize) || 1;
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
   const paginatedHolidays = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * pageSize;
     return filteredHolidays.slice(start, start + pageSize);
-  }, [filteredHolidays, currentPage, pageSize]);
+  }, [filteredHolidays, currentPage, pageSize, totalPages]);
 
   const kpis = useMemo(() => {
-    const totalHolidays = normalizedHolidays.length;
+    const totalHolidays = holidays.length;
     let totalDays = 0;
     let paidDays = 0;
 
-    normalizedHolidays.forEach((h) => {
+    holidays.forEach((h) => {
       const days = calculateDayCount(h.ngay_bat_dau, h.ngay_ket_thuc);
       totalDays += days;
       if (h.huong_luong) {
@@ -154,8 +184,8 @@ export function useTrangNgayNghiLe() {
     const avgDays = totalHolidays > 0 ? (totalDays / totalHolidays).toFixed(1) : '0';
     const paidPercentage = totalDays > 0 ? Math.round((paidDays / totalDays) * 100) : 100;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const upcomingList = normalizedHolidays
+    const todayStr = getTodayLocalStr();
+    const upcomingList = holidays
       .filter((h) => (h.ngay_bat_dau || '') >= todayStr)
       .sort((a, b) => (a.ngay_bat_dau || '').localeCompare(b.ngay_bat_dau || ''));
 
@@ -176,7 +206,7 @@ export function useTrangNgayNghiLe() {
       nextHoliday,
       daysUntilNext,
     };
-  }, [normalizedHolidays]);
+  }, [holidays]);
 
   const handleExportCSV = () => {
     if (filteredHolidays.length === 0) {
@@ -217,11 +247,20 @@ export function useTrangNgayNghiLe() {
     }
   };
 
+  const hasActiveFilters = useMemo(() => {
+    return (
+      selectedYear !== currentYearStr ||
+      selectedPaid !== '' ||
+      selectedTiming !== '' ||
+      searchKeyword.trim() !== ''
+    );
+  }, [selectedYear, currentYearStr, selectedPaid, selectedTiming, searchKeyword]);
+
   const handleResetFilters = () => {
     setSearchKeyword('');
     setSelectedPaid('');
     setSelectedTiming('');
-    setSelectedYear(String(new Date().getFullYear()));
+    setSelectedYear(currentYearStr);
     setCurrentPage(1);
     toast.success('Đã đặt lại tất cả bộ lọc');
   };
@@ -353,6 +392,7 @@ export function useTrangNgayNghiLe() {
     paginatedHolidays,
     kpis,
     handleExportCSV,
+    hasActiveFilters,
     handleResetFilters,
     openAddModal,
     openEditModal,

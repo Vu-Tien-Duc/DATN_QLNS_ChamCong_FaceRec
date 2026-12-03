@@ -4,7 +4,6 @@ import {
   Save,
   RefreshCw,
   Download,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { SearchInput } from '@/components/chung/OTimKiem';
 import { Button } from '@/components/chung/NutBam';
@@ -50,7 +49,6 @@ export const Settings: React.FC = () => {
     handleUseCurrentCoordinates,
     handleSaveSingleConfig,
     handleSaveAllChanges,
-    handleExportExcel,
     handleExportJSON,
     openJsonEditor,
     handleJsonModalSave,
@@ -97,18 +95,6 @@ export const Settings: React.FC = () => {
               >
                 <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
                 <span>Làm Mới</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleExportExcel}
-                disabled={configs.length === 0}
-                className="flex items-center gap-1.5 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold"
-                title="Xuất bảng danh mục tham số hệ thống ra file Excel (.xlsx)"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Xuất Excel (.xlsx)</span>
               </Button>
 
               <Button

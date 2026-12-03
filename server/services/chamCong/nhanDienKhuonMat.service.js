@@ -231,7 +231,7 @@ const processFaceAttendance = async ({
       diem_nguoi_that: aiResult.liveness_score,
       record: persisted.attendanceRecord,
     };
-  });
+  }, { throwOnBusy: true, logPrefix: '[AttendancePunch]' });
 };
 
 module.exports = {

@@ -29,9 +29,10 @@ const recordHolidayAudit = (currentUser, action, holidayId, detail) => {
 // Lấy danh sách ngày nghỉ lễ (hỗ trợ lọc theo năm, bao gồm kỳ nghỉ vắt qua 2 năm)
 const getHolidays = async (query = {}) => {
   const year = query.nam;
+  const trimmedYear = year !== undefined && year !== null ? String(year).trim() : '';
   const where = {};
-  if (year !== undefined && year !== null && String(year).trim() !== '') {
-    const yearNum = Number(String(year).trim());
+  if (trimmedYear !== '' && trimmedYear.toLowerCase() !== 'all') {
+    const yearNum = Number(trimmedYear);
     if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 2100) {
       throw new ServiceError('Tham số năm (nam) không hợp lệ.', 400, 'INVALID_YEAR');
     }

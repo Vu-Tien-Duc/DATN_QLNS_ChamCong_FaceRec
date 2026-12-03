@@ -27,6 +27,7 @@ const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const {
   isDeliverableEmail,
+  isShiftEndedForTargetDate,
   getTodayActiveSchedules,
   processScheduleAttendanceCheck,
   processAdminStaffDailyAttendance,
@@ -45,6 +46,19 @@ const runDailyAbsentCheck = async (targetDate = new Date()) => {
   console.log('[Cron Service] Bắt đầu tiến trình tự động quét điểm danh cuối ngày...');
   try {
     const dayRange = getVietnamDayRange(targetDate);
+    const todayDateStr = getVietnamDayRange(new Date()).dateStr;
+    if (dayRange.dateStr > todayDateStr) {
+      return {
+        checkedDate: dayRange.dateStr,
+        totalSchedules: 0,
+        adminStaffScanned: 0,
+        absentCreatedCount: 0,
+        excusedCreatedCount: 0,
+        skippedCount: 0,
+        details: [],
+        message: `Ngày ${dayRange.dateStr} là ngày trong tương lai, không thực hiện quét vắng.`,
+      };
+    }
 
     // Bỏ qua nếu hệ thống đang bảo trì
     const isMaintenance = await systemConfigService.getConfig('SYSTEM_MAINTENANCE_MODE', false);
@@ -106,6 +120,13 @@ const runDailyAbsentCheck = async (targetDate = new Date()) => {
 
     for (const schedule of activeSchedules) {
       try {
+        const shiftCfg = {
+          gio_bat_dau: schedule.gio_bat_dau || schedule.ca?.gio_bat_dau,
+          gio_ket_thuc: schedule.gio_ket_thuc || schedule.ca?.gio_ket_thuc,
+        };
+        if (!isShiftEndedForTargetDate(shiftCfg, dayRange.dateStr)) {
+          continue;
+        }
         const itemResult = await processScheduleAttendanceCheck(schedule, dayRange);
         results.push(itemResult);
         if (itemResult.action === 'SKIPPED') {
@@ -142,6 +163,10 @@ const runDailyAbsentCheck = async (targetDate = new Date()) => {
       absentCreatedCount,
       excusedCreatedCount,
       skippedCount,
+      message:
+        results.length === 0
+          ? `Không có ca làm việc hoặc lịch dạy nào đã kết thúc để quét vắng trong ngày ${dayRange.dateStr}.`
+          : `Đã quét vắng ngày ${dayRange.dateStr}: ${absentCreatedCount} vắng không phép, ${excusedCreatedCount} nghỉ có phép, ${skippedCount} đã có công.`,
       details: results,
     };
 

@@ -25,7 +25,7 @@ def get_faiss_users() -> Dict[str, Any]:
 @router.post("/v1/faiss/sync")
 @router.post("/v1/face/sync")
 async def sync_faiss_index(payload: SyncRequest) -> Dict[str, Any]:
-    """Đồng bộ template vector từ Node.js/MongoDB vào RAM index."""
+    """Đồng bộ template vector do Node.js Backend cung cấp vào RAM index."""
     raw = [
         {
             "userId": item.userId,

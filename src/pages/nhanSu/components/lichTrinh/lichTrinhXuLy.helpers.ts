@@ -183,31 +183,6 @@ export function computeWeekDaysList(monday: Date) {
   });
 }
 
-export function computeCalendarDays(calendarMonthDate: Date) {
-  const year = calendarMonthDate.getFullYear();
-  const month = calendarMonthDate.getMonth();
-  const firstDay = new Date(year, month, 1);
-  const startDayOfWeek = firstDay.getDay();
-  const startOffset = startDayOfWeek === 0 ? -6 : 1 - startDayOfWeek;
-  const startDate = new Date(firstDay);
-  startDate.setDate(firstDay.getDate() + startOffset);
-
-  const days = [];
-  const current = new Date(startDate);
-  for (let i = 0; i < 35; i++) {
-    days.push({
-      date: new Date(current),
-      isoDate: toIsoDateString(current),
-      dayNumber: current.getDate(),
-      isCurrentMonth: current.getMonth() === month,
-      isToday: toIsoDateString(current) === toIsoDateString(new Date()),
-      weekday: current.getDay(),
-    });
-    current.setDate(current.getDate() + 1);
-  }
-  return days;
-}
-
 export function filterSchedulesList(params: {
   displayBaseSchedules: ScheduleItem[];
   isMyScheduleOnly: boolean;

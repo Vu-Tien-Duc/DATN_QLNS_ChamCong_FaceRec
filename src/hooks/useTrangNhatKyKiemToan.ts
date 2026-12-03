@@ -120,8 +120,9 @@ export function useTrangNhatKyKiemToan() {
 
     if (!summaryCounts) {
       logs.forEach((log) => {
-        if (String(log.ket_qua || '').toLowerCase() === 'success') successCount++;
-        else if (String(log.ket_qua || '').toLowerCase() === 'failed') failedCount++;
+        const status = String(log.ket_qua || '').toLowerCase();
+        if (status === 'success' || status === 'thanh_cong') successCount++;
+        else if (status === 'failed' || status === 'that_bai') failedCount++;
       });
     }
 

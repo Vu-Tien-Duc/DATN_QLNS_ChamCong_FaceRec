@@ -5,7 +5,6 @@ import { systemConfigApi, SystemConfigItem } from '@/services/cauHinhHeThong.api
 import {
   CONFIG_TITLE_MAP,
   HIDDEN_dedicated_AI_KEYS,
-  exportSystemConfigExcel,
   getVietnamDateSlug,
 } from '@/pages/heThong/components/caiDatHeThong.helpers';
 
@@ -200,8 +199,6 @@ export function useTrangCaiDatHeThong() {
     }
   };
 
-  const handleExportExcel = () => exportSystemConfigExcel(configs, draftValues);
-
   const handleExportJSON = () => {
     const exportData = configs.reduce((acc: any, cur) => {
       const upperKey = String(cur.khoa_cau_hinh || '').toUpperCase();
@@ -275,7 +272,6 @@ export function useTrangCaiDatHeThong() {
     handleUseCurrentCoordinates,
     handleSaveSingleConfig,
     handleSaveAllChanges,
-    handleExportExcel,
     handleExportJSON,
     openJsonEditor,
     handleJsonModalSave,

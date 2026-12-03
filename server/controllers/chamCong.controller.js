@@ -181,6 +181,7 @@ const checkIn = async (req, res) => {
 
   const result = await performCheckIn({
     nguoi_dung_id: targetUserId,
+    nguoi_thuc_hien_id: req.user?.id || targetUserId,
     ca_id: resolvedCaId,
     lich_trinh_id: resolvedLichTrinhId,
     ma_thiet_bi: resolvedThietBiId,
@@ -222,6 +223,7 @@ const checkOut = async (req, res) => {
 
   const result = await performCheckOut({
     nguoi_dung_id: targetUserId,
+    nguoi_thuc_hien_id: req.user?.id || targetUserId,
     ca_id: resolvedCaId,
     cham_cong_id: resolvedChamCongId,
     ma_thiet_bi: resolvedThietBiId,

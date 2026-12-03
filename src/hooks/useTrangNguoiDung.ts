@@ -90,9 +90,9 @@ export function useTrangNguoiDung() {
   const [filterTab, setFilterTab] = useState<UsersFilterTab>('all');
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
 
-  const [viewMode, setViewMode] = useState<'table' | 'grid' | 'department'>(() => {
+  const [viewMode, setViewMode] = useState<'table' | 'department'>(() => {
     const saved = localStorage.getItem('users_list_view_mode');
-    if (saved === 'table' || saved === 'grid' || saved === 'department') return saved;
+    if (saved === 'table' || saved === 'department') return saved;
     return 'table';
   });
   const [collapsedDepts, setCollapsedDepts] = useState<Record<string, boolean>>({});
@@ -151,7 +151,7 @@ export function useTrangNguoiDung() {
   });
   const [formValidationErrors, setFormValidationErrors] = useState<string[]>([]);
 
-  const handleSetViewMode = (mode: 'table' | 'grid' | 'department') => {
+  const handleSetViewMode = (mode: 'table' | 'department') => {
     setViewMode(mode);
     setCurrentPage(1);
     localStorage.setItem('users_list_view_mode', mode);

@@ -458,7 +458,7 @@ const processScanQRCode = async ({
     nhat_ky_cham_cong: savedAttendance,
     luot_quet: punchLog,
   };
-  });
+  }, { throwOnBusy: true, logPrefix: '[AttendancePunch]' });
 };
 
 module.exports = { processScanQRCode };

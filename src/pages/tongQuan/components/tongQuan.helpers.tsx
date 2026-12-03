@@ -85,10 +85,11 @@ export const formatShortDateDDMM = (isoDate?: string | null): string => {
   return `${match[3]}/${match[2]}`;
 };
 
-// Chống Excel Formula Injection ở client
-export const sanitizeExcelCell = (value: any): any => {
-  if (typeof value !== 'string') return value;
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+// Trích xuất ID đơn vị chính của nhân sự
+export const getEmpDepartmentId = (u: any): string => {
+  if (u.don_vi_chinh_id) return String(u.don_vi_chinh_id);
+  if (u.don_vi_chinh && typeof u.don_vi_chinh === 'object') return String(u.don_vi_chinh.id || '');
+  return '';
 };
 
 // Duyệt cây đơn vị đa cấp từ danh sách phẳng

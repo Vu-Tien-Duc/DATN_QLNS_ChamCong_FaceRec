@@ -6,6 +6,7 @@ const { uuidPk, uuidFk, jsonText } = require('./modelHelpers');
 const {
   getAuditRequestContext,
   trackPendingAuditWrite,
+  extractSessionIdFromUserAgent,
 } = require('../utils/nguCanhKiemToan');
 
 const GENESIS_HASH = '0'.repeat(64);
@@ -62,7 +63,7 @@ const runExclusive = (task) => {
   return next;
 };
 
-const runWithAuditChainLock = async (task) =>
+const runWithAuditChainLock = async (task, { ttlSeconds = 5 } = {}) =>
   runExclusive(async () => {
     let redisHelpers = null;
     try {
@@ -77,10 +78,11 @@ const runWithAuditChainLock = async (task) =>
 
     const lockKey = 'AUDIT_LOG_HASH_CHAIN';
     const workerId = `${process.pid}_${crypto.randomUUID()}`;
+    const lockTtl = Math.max(5, Number(ttlSeconds) || 5);
     let acquired = false;
     let redisUnavailable = false;
     for (let i = 0; i < 60; i += 1) {
-      const ok = await redisHelpers.acquireRedisLock(lockKey, 5, workerId);
+      const ok = await redisHelpers.acquireRedisLock(lockKey, lockTtl, workerId);
       if (ok === true) {
         acquired = true;
         break;
@@ -123,44 +125,61 @@ class NhatKyKiemToan extends Model {
     if (options?._insideAuditLock) {
       return super.save(options);
     }
+    const sessionId =
+      reqCtx?.sessionId ||
+      extractSessionIdFromUserAgent(this.user_agent || reqCtx?.userAgent) ||
+      null;
     return trackPendingAuditWrite(
       runWithAuditChainLock(() =>
         super.save({
           ...options,
           _insideAuditLock: true,
         })
-      )
+      ),
+      { sessionId, userAgent: this.user_agent || reqCtx?.userAgent || null }
     );
   }
 
   static bulkCreate(records, options = {}) {
     const reqCtx = getAuditRequestContext();
-    if (reqCtx && Array.isArray(records)) {
+    let firstRecordUa = null;
+    if (Array.isArray(records)) {
       for (const rec of records) {
         if (rec && typeof rec === 'object') {
-          if (!rec.user_agent && reqCtx.userAgent) rec.user_agent = reqCtx.userAgent;
-          if (!rec.dia_chi_ip && reqCtx.ip) rec.dia_chi_ip = reqCtx.ip;
+          if (reqCtx) {
+            if (!rec.user_agent && reqCtx.userAgent) rec.user_agent = reqCtx.userAgent;
+            if (!rec.dia_chi_ip && reqCtx.ip) rec.dia_chi_ip = reqCtx.ip;
+          }
+          if (!firstRecordUa && rec.user_agent) {
+            firstRecordUa = rec.user_agent;
+          }
         }
       }
     }
     if (options?._insideAuditLock) {
       return super.bulkCreate(records, options);
     }
+    const sessionId =
+      reqCtx?.sessionId ||
+      extractSessionIdFromUserAgent(firstRecordUa || reqCtx?.userAgent) ||
+      null;
     return trackPendingAuditWrite(
       runWithAuditChainLock(() =>
         super.bulkCreate(records, {
           ...options,
           _insideAuditLock: true,
         })
-      )
+      ),
+      { sessionId, userAgent: firstRecordUa || reqCtx?.userAgent || null }
     );
   }
 
   // Kiểm tra tính toàn vẹn chuỗi băm của các bản ghi gần nhất (trả đủ thống kê & chi tiết bản ghi lỗi)
-  static async xacMinhChuoi({ limit = 1000 } = {}) {
+  static async xacMinhChuoi({ limit = 1000, transaction = null } = {}) {
+    const txOpt = transaction ? { transaction } : {};
     const [totalInDb, recentLogs] = await Promise.all([
-      NhatKyKiemToan.count(),
-      NhatKyKiemToan.findAll({ order: [['thoi_diem', 'DESC'], ['id', 'DESC']], limit }),
+      NhatKyKiemToan.count({ ...txOpt }),
+      NhatKyKiemToan.findAll({ order: [['thoi_diem', 'DESC'], ['id', 'DESC']], limit, ...txOpt }),
     ]);
 
     const logs = recentLogs.reverse();
@@ -342,3 +361,4 @@ module.exports = NhatKyKiemToan;
 module.exports.computeLogHash = computeLogHash;
 module.exports.computeLogHashLegacyV1 = computeLogHashLegacyV1;
 module.exports.GENESIS_HASH = GENESIS_HASH;
+module.exports.runWithAuditChainLock = runWithAuditChainLock;

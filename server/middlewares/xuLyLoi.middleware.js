@@ -1,5 +1,53 @@
 // Xử lý lỗi tập trung (Sequelize, Multer, JWT, ServiceError) và phản hồi 404 chuẩn hóa
 const { sendError } = require('../utils/phanHoiHttp');
+const { NhatKyKiemToan } = require('../models');
+const { trackPendingAuditWrite, getAuditRequestContext } = require('../utils/nguCanhKiemToan');
+
+const getFailedAuditAction = (req) => {
+  const path = String(req.originalUrl || req.path || '').split('?')[0];
+  if (path.includes('/xac-thuc/dang-nhap')) return 'LOGIN_FAILED';
+  if (path.includes('/xac-thuc/dang-xuat')) return 'LOGOUT_FAILED';
+  if (path.includes('/xac-thuc/lam-moi-token')) return 'REFRESH_TOKEN_FAILED';
+  if (path.includes('/xac-thuc/dat-lai-mat-khau')) return 'RESET_PASSWORD_FAILED';
+  if (path.includes('/xac-thuc/quen-mat-khau')) return 'FORGOT_PASSWORD_FAILED';
+
+  const segment = path
+    .replace(/^\/api\/?/, '')
+    .replace(/[^a-zA-Z0-9/_-]/g, '')
+    .split('/')
+    .filter(Boolean)
+    .slice(-2)
+    .join('_')
+    .toUpperCase();
+  return segment ? `${req.method}_${segment}_FAILED` : `${req.method}_REQUEST_FAILED`;
+};
+
+const recordFailedAuditLog = (req, statusCode, message, errorCode) => {
+  if (!req?.originalUrl?.startsWith('/api')) return;
+
+  const context = getAuditRequestContext();
+  const promise = NhatKyKiemToan.create({
+    nguoi_thuc_hien_id: req.user?.id || null,
+    loai_chu_the: req.user?.id ? 'user' : 'system',
+    hanh_dong: getFailedAuditAction(req),
+    doi_tuong_id: req.originalUrl?.split('?')[0]?.slice(0, 100) || null,
+    loai_doi_tuong: 'he_thong',
+    ket_qua: 'failed',
+    ly_do_that_bai: String(message || 'Yêu cầu thất bại').slice(0, 500),
+    dia_chi_ip: context?.ip || req.ip || req.socket?.remoteAddress || null,
+    user_agent: context?.userAgent || req.headers?.['user-agent'] || null,
+    chi_tiet: {
+      method: req.method,
+      path: req.originalUrl?.split('?')[0],
+      statusCode,
+      errorCode: errorCode || null,
+    },
+  }).catch((auditError) => {
+    console.error('[AuditLog Error]:', auditError.message);
+  });
+
+  trackPendingAuditWrite(promise);
+};
 
 // Quy đổi tên cột CSDL sang nhãn tiếng Việt khi trả thông báo lỗi trùng lặp dữ liệu
 const FIELD_LABEL_MAP = {
@@ -103,6 +151,8 @@ const errorHandler = (err, req, res, next) => {
         ? err.stack
         : null;
 
+  recordFailedAuditLog(req, statusCode, message, errorCode);
+
   return sendError(
     res,
     message,
@@ -114,6 +164,9 @@ const errorHandler = (err, req, res, next) => {
 
 // Middleware trả lỗi 404 khi đường dẫn API không tồn tại
 const notFoundHandler = (req, res) => {
+  if (req.originalUrl?.startsWith('/api')) {
+    recordFailedAuditLog(req, 404, `Đường dẫn ${req.originalUrl} không tồn tại`, 'RESOURCE_NOT_FOUND');
+  }
   return sendError(
     res,
     `Đường dẫn ${req.originalUrl} không tồn tại trên máy chủ.`,

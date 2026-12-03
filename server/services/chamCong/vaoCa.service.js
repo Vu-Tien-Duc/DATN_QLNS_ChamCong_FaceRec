@@ -18,6 +18,7 @@ const { evaluateUserScheduleForCheckIn } = require('./dieuKienLichChamCong.servi
 // Xử lý chấm công vào ca, đối chiếu ca/lịch làm việc và xác thực vị trí GPS
 const performCheckIn = async ({
   nguoi_dung_id,
+  nguoi_thuc_hien_id = null,
   ca_id,
   lich_trinh_id,
   ma_thiet_bi = 'MOBILE_APP',
@@ -277,19 +278,24 @@ const performCheckIn = async ({
     }
   } catch {}
 
+  const isManualAdminAction = finalMethod === 'thu_cong_admin';
+  const auditAction = isManualAdminAction ? 'ADMIN_MANUAL_CHECK_IN' : 'ATTENDANCE_GPS_CHECK_IN';
+
   NhatKyKiemToan?.create?.({
-    nguoi_thuc_hien_id: nguoi_dung_id,
+    nguoi_thuc_hien_id: isManualAdminAction ? (nguoi_thuc_hien_id || nguoi_dung_id) : nguoi_dung_id,
     loai_chu_the: 'user',
-    hanh_dong: 'ATTENDANCE_GPS_CHECK_IN',
+    hanh_dong: auditAction,
     doi_tuong_id: String(attendance.id),
     loai_doi_tuong: 'nhat_ky_cham_cong',
+    dia_chi_ip,
     chi_tiet: {
+      ...(isManualAdminAction ? { target_user_id: nguoi_dung_id } : {}),
       ngay_cong: dateStr,
       trang_thai: calculatedStatus,
       phuong_thuc: finalMethod,
       co_gian_lan: Boolean(isFraud),
     },
-  })?.catch?.((err) => console.error('[AuditLog Error ATTENDANCE_GPS_CHECK_IN]:', err.message));
+  })?.catch?.((err) => console.error(`[AuditLog Error ${auditAction}]:`, err.message));
 
   return {
     success: true,
@@ -301,7 +307,7 @@ const performCheckIn = async ({
     co_gian_lan: isFraud,
     ly_do_gian_lan: fraudReason,
   };
-  });
+  }, { throwOnBusy: true, logPrefix: '[AttendancePunch]' });
 };
 
 module.exports = { performCheckIn };

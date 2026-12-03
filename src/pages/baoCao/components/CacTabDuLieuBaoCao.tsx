@@ -1,18 +1,21 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Download,
+  Eye,
   RefreshCw,
   FileSpreadsheet,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/chung/NutBam';
 import { UserAvatar } from '@/components/chung/AnhDaiDienNguoiDung';
 import { SearchInput } from '@/components/chung/OTimKiem';
+import { Portal } from '@/components/chung/CongDichChuyen';
 import type { ExportReportDataResponse } from '@/services/baoCao.api';
 import { isSystemAdminUser } from './xuatBaoCaoExcel';
 
 interface CacTabDuLieuBaoCaoProps {
-  activeTab: 'staff-summary' | 'dept-comparison' | 'export-preview';
-  setActiveTab: (tab: 'staff-summary' | 'dept-comparison' | 'export-preview') => void;
+  activeTab: 'staff-summary' | 'dept-comparison';
+  setActiveTab: (tab: 'staff-summary' | 'dept-comparison') => void;
   tableSearchKeyword: string;
   setTableSearchKeyword: (kw: string) => void;
   previewSheet: 'attendance' | 'leaves' | 'staff' | 'daily';
@@ -45,14 +48,41 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
   exportData,
   onExportFullExcel,
 }) => {
+  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isPreviewModalOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsPreviewModalOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPreviewModalOpen]);
+
+  const clampRate = (value: unknown): number => {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return 0;
+    return Math.min(100, Math.max(0, Math.round(numericValue)));
+  };
+
   return (
     <div className="overflow-hidden">
       {/* Tab Headers */}
       <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-semibold">
+        <div
+          className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-semibold"
+          role="tablist"
+          aria-label="Chế độ hiển thị báo cáo"
+        >
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'staff-summary'}
+            aria-controls="staff-summary-panel"
             onClick={() => setActiveTab('staff-summary')}
-            className={`px-3.5 py-2 rounded-lg transition-all ${
+            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
               activeTab === 'staff-summary'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 font-bold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -61,8 +91,12 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             Bảng Tổng Hợp Theo Cán Bộ
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'dept-comparison'}
+            aria-controls="dept-comparison-panel"
             onClick={() => setActiveTab('dept-comparison')}
-            className={`px-3.5 py-2 rounded-lg transition-all ${
+            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
               activeTab === 'dept-comparison'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 font-bold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -70,32 +104,35 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
           >
             So Sánh Giữa Các Khoa / Đơn Vị
           </button>
-          <button
-            onClick={() => setActiveTab('export-preview')}
-            className={`px-3.5 py-2 rounded-lg transition-all ${
-              activeTab === 'export-preview'
-                ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 font-bold shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
-          >
-            Xem Trước Dữ Liệu Excel (5 Sheets)
-          </button>
         </div>
 
-        {activeTab === 'staff-summary' && (
-          <SearchInput
-            value={tableSearchKeyword}
-            onChange={setTableSearchKeyword}
-            debounceMs={180}
-            placeholder="Tìm cán bộ trong bảng..."
-            className="relative w-64"
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+          {activeTab === 'staff-summary' && (
+            <SearchInput
+              value={tableSearchKeyword}
+              onChange={setTableSearchKeyword}
+              debounceMs={180}
+              placeholder="Tìm cán bộ trong bảng..."
+              className="relative w-64"
+            />
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsPreviewModalOpen(true)}
+            disabled={isLoading}
+            leftIcon={<Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+          >
+            Xem trước Excel (5 trang tính)
+          </Button>
+        </div>
       </div>
 
       {/* TAB 1: BẢNG TỔNG HỢP THEO CÁN BỘ */}
       {activeTab === 'staff-summary' && (
-        <div className="overflow-x-auto">
+        <div id="staff-summary-panel" role="tabpanel" className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
@@ -146,7 +183,9 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                   const hasShifts = totalShifts > 0;
                   const calculatedRate = hasShifts ? Math.round(((onTime + excused) / totalShifts) * 100) : 0;
                   const rawRate = item.ty_le_chuyen_can;
-                  const rate = rawRate !== undefined && hasShifts ? Number(rawRate) : calculatedRate;
+                  const rate = clampRate(
+                    rawRate !== undefined && rawRate !== null && hasShifts ? rawRate : calculatedRate
+                  );
 
                   return (
                     <tr key={item.nguoi_dung_id || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
@@ -241,7 +280,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
 
       {/* TAB 2: SO SÁNH GIỮA CÁC KHOA / ĐƠN VỊ */}
       {activeTab === 'dept-comparison' && (
-        <div className="p-5 space-y-4">
+        <div id="dept-comparison-panel" role="tabpanel" className="p-5 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
               <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
@@ -253,6 +292,11 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             </div>
           </div>
 
+          {departmentStats.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 text-xs rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+              Không có dữ liệu so sánh đơn vị trong kỳ báo cáo.
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {departmentStats.map((d, idx) => (
               <div
@@ -294,24 +338,49 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
               </div>
             ))}
           </div>
+          )}
         </div>
       )}
 
-      {/* TAB 3: XEM TRƯỚC DỮ LIỆU EXCEL 5 SHEETS */}
-      {activeTab === 'export-preview' && (
-        <div className="p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                Xem Trước Cấu Trúc File Excel 5 Sheets
-              </h3>
-              <p className="text-xs text-slate-500">
-                Dữ liệu trích xuất trực tiếp từ API `/api/bao-cao/du-lieu-xuat` theo CSDL v2.5.
-              </p>
-            </div>
+      {/* MODAL XEM TRƯỚC DỮ LIỆU EXCEL 5 SHEETS */}
+      {isPreviewModalOpen && (
+        <Portal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setIsPreviewModalOpen(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="report-preview-title"
+              className="w-full max-w-5xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+            >
+              <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+                <div>
+                  <h3 id="report-preview-title" className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                    Xem trước cấu trúc tệp Excel gồm 5 trang tính
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Dữ liệu lấy trực tiếp từ API `/api/bao-cao/du-lieu-xuat`.
+                    Chỉ hiển thị tối đa 15 dòng đầu trong mỗi trang tính.
+                  </p>
+                </div>
 
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  aria-label="Đóng cửa sổ xem trước"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs w-fit">
               <button
                 onClick={() => setPreviewSheet('staff')}
                 className={`px-3 py-1 rounded-lg font-semibold ${
@@ -345,7 +414,6 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                 Sheet 5: Theo Ngày
               </button>
             </div>
-          </div>
 
           <div className="overflow-x-auto max-h-96 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
             {previewSheet === 'staff' && (
@@ -362,13 +430,18 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                     <th className="py-2.5 px-3 text-center">Muộn</th>
                     <th className="py-2.5 px-3 text-center">Về Sớm</th>
                     <th className="py-2.5 px-3 text-center">Vắng</th>
+                    <th className="py-2.5 px-3 text-center text-blue-600">Nghỉ Phép</th>
                     <th className="py-2.5 px-3 text-center">Thiếu C/O</th>
                     <th className="py-2.5 px-3 text-center text-red-600">Gian Lận</th>
                     <th className="py-2.5 px-3 text-center">Tỷ Lệ %</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(exportData?.thong_ke_nhan_su || []).filter((s: any) => !isSystemAdminUser(s)).slice(0, 15).map((s: any, sIdx: number) => (
+                  {(() => {
+                    const rows = (exportData?.thong_ke_nhan_su || []).filter((s: any) => !isSystemAdminUser(s)).slice(0, 15);
+                    return rows.length === 0 ? (
+                      <tr><td colSpan={14} className="py-8 text-center text-slate-400">Không có dữ liệu nhân sự trong kỳ báo cáo.</td></tr>
+                    ) : rows.map((s: any, sIdx: number) => (
                     <tr key={s.stt || sIdx}>
                       <td className="py-2 px-3">{sIdx + 1}</td>
                       <td className="py-2 px-3 font-mono">{s.ma_can_bo}</td>
@@ -380,11 +453,13 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                       <td className="py-2 px-3 text-center text-amber-600 font-bold">{s.so_lan_di_muon ?? 0}</td>
                       <td className="py-2 px-3 text-center text-orange-600 font-bold">{s.so_lan_ve_som ?? 0}</td>
                       <td className="py-2 px-3 text-center text-rose-600 font-bold">{s.so_lan_vang_mat ?? 0}</td>
+                      <td className="py-2 px-3 text-center text-blue-600 font-bold">{s.so_lan_co_phep ?? 0}</td>
                       <td className="py-2 px-3 text-center text-purple-600 font-bold">{s.so_lan_thieu_check_out ?? 0}</td>
                       <td className="py-2 px-3 text-center text-red-600 font-bold">{s.so_lan_gian_lan ?? 0}</td>
                       <td className="py-2 px-3 text-center font-bold">{s.ty_le_chuyen_can}%</td>
                     </tr>
-                  ))}
+                    ));
+                  })()}
                 </tbody>
               </table>
             )}
@@ -397,8 +472,8 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                     <th className="py-2.5 px-3">Cán Bộ</th>
                     <th className="py-2.5 px-3">Ngày</th>
                     <th className="py-2.5 px-3">Ca</th>
-                    <th className="py-2.5 px-3">Check-in</th>
-                    <th className="py-2.5 px-3">Check-out</th>
+                    <th className="py-2.5 px-3">Giờ vào</th>
+                    <th className="py-2.5 px-3">Giờ ra</th>
                     <th className="py-2.5 px-3">Trạng Thái</th>
                     <th className="py-2.5 px-3 text-center text-red-600">Gian Lận</th>
                     <th className="py-2.5 px-3">Chi Tiết</th>
@@ -406,7 +481,11 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(exportData?.nhat_ky_cham_cong || []).slice(0, 15).map((l: any) => (
+                  {(() => {
+                    const rows = (exportData?.nhat_ky_cham_cong || []).slice(0, 15);
+                    return rows.length === 0 ? (
+                      <tr><td colSpan={10} className="py-8 text-center text-slate-400">Không có nhật ký điểm danh trong kỳ báo cáo.</td></tr>
+                    ) : rows.map((l: any) => (
                     <tr key={l.stt}>
                       <td className="py-2 px-3">{l.stt}</td>
                       <td className="py-2 px-3 font-semibold">{l.ho_ten}</td>
@@ -419,7 +498,8 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                       <td className="py-2 px-3 text-slate-500">{l.so_phut_lech || l.ghi_chu || '—'}</td>
                       <td className="py-2 px-3">{l.phuong_thuc}</td>
                     </tr>
-                  ))}
+                    ));
+                  })()}
                 </tbody>
               </table>
             )}
@@ -441,7 +521,11 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(exportData?.don_nghi_phep || []).slice(0, 15).map((r: any) => (
+                  {(() => {
+                    const rows = (exportData?.don_nghi_phep || []).slice(0, 15);
+                    return rows.length === 0 ? (
+                      <tr><td colSpan={10} className="py-8 text-center text-slate-400">Không có đơn nghỉ phép trong kỳ báo cáo.</td></tr>
+                    ) : rows.map((r: any) => (
                     <tr key={r.stt}>
                       <td className="py-2 px-3">{r.stt}</td>
                       <td className="py-2 px-3 font-mono">{r.ma_don}</td>
@@ -454,7 +538,8 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                       <td className="py-2 px-3">{r.nguoi_duyet || '—'}</td>
                       <td className="py-2 px-3 font-bold text-emerald-600">{r.trang_thai}</td>
                     </tr>
-                  ))}
+                    ));
+                  })()}
                 </tbody>
               </table>
             )}
@@ -477,7 +562,11 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {(exportData?.thong_ke_theo_ngay || []).slice(0, 15).map((d: any) => (
+                  {(() => {
+                    const rows = (exportData?.thong_ke_theo_ngay || []).slice(0, 15);
+                    return rows.length === 0 ? (
+                      <tr><td colSpan={11} className="py-8 text-center text-slate-400">Không có dữ liệu theo ngày trong kỳ báo cáo.</td></tr>
+                    ) : rows.map((d: any) => (
                     <tr key={d.stt}>
                       <td className="py-2 px-3">{d.stt}</td>
                       <td className="py-2 px-3 font-mono">{d.ngay}</td>
@@ -491,14 +580,25 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                       <td className="py-2 px-3 text-center text-red-600 font-bold">{d.so_lan_gian_lan ?? 0}</td>
                       <td className="py-2 px-3 text-center font-bold">{d.ty_le_chuyen_can}%</td>
                     </tr>
-                  ))}
+                    ));
+                  })()}
                 </tbody>
               </table>
             )}
           </div>
 
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end gap-2 pt-2">
             <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsPreviewModalOpen(false)}
+              className="text-xs"
+            >
+              Đóng
+            </Button>
+            <Button
+              type="button"
               variant="primary"
               size="sm"
               onClick={onExportFullExcel}
@@ -506,10 +606,13 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
               className="text-xs"
             >
               <Download className="w-3.5 h-3.5 mr-1.5" />
-              Tải Toàn Bộ Gói Báo Cáo Excel .xlsx (5 Sheets)
+              Tải toàn bộ báo cáo Excel .xlsx (5 trang tính)
             </Button>
           </div>
-        </div>
+              </div>
+            </div>
+          </div>
+        </Portal>
       )}
     </div>
   );

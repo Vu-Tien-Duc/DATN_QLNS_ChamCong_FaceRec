@@ -7,7 +7,7 @@ Dịch vụ AI FastAPI nhận diện khuôn mặt chấm công và xử lý th�
 1. **Model Nhẹ:** Chuyển sang mô hình ArcFace `buffalo_s` (MobileFaceNet ~13MB, nhẹ hơn 10 lần so với ResNet50 ~170MB).
 2. **Khởi Động Nhanh:** Chỉ nạp 2 module cốt lõi `allowed_modules=['detection', 'recognition']`, bỏ qua các mô hình landmark 3D (130MB) và gender/age không cần thiết, giảm >80% RAM.
 3. **Inference Realtime:** `det_size=(320, 320)` tăng tốc độ khung hình từ 2-3 fps lên 15-25 fps trên CPU thông thường.
-4. **Vector Store RAM Siêu Tốc:** Sử dụng Pure NumPy Inner Product L2-normalized vector search trong RAM, tìm kiếm trên 2.000 nhân sự chỉ mất < 1ms, không còn phụ thuộc thư viện C++ FAISS nặng nề.
+4. **Vector Store RAM:** Sử dụng NumPy để so khớp vector đã chuẩn hóa trong RAM; thời gian thực tế phụ thuộc cấu hình máy và số lượng vector.
 
 ---
 
@@ -35,11 +35,12 @@ Dịch vụ AI FastAPI nhận diện khuôn mặt chấm công và xử lý th�
   - Form-data: `image_straight`, `image_left`, `image_right`, `image_up`, `image_down`, `employee_id`, `full_name`
   - Kết quả: Trích xuất vector 512D ArcFace cho từng góc và tự động nạp vào bộ nhớ RAM.
 
-### 5. Đồng bộ Vector Store RAM từ MongoDB
-- **POST `/v1/face/sync`**: Nhận danh sách vector nhân sự từ MongoDB để nạp vào bộ nhớ RAM ma trận `(N, 512)` sẵn sàng so khớp O(1).
+### 5. Đồng bộ Vector Store RAM từ Backend
+- **POST `/v1/face/sync`**: Nhận danh sách vector do Node.js Backend gửi lên để nạp vào chỉ mục RAM. Face Service không tự kết nối cơ sở dữ liệu.
+- **POST `/v1/faiss/sync`**: Route tương thích cùng xử lý chức năng đồng bộ như `/v1/face/sync`.
 - **GET `/health`**: Kiểm tra trạng thái sẵn sàng của service (`status: healthy`, `total_vectors`). Nếu `total_vectors === 0`, Backend Node.js sẽ tự động trigger sync lại.
 
-*(Lưu ý: Hệ thống đã loại bỏ hoàn toàn các endpoint cũ `/v1/faces/extract`, `/v1/faces/identify` và tiền tố `/v1/faiss/*` để sử dụng duy nhất một bộ RESTful API chuẩn `/v1/face/*` đồng bộ với đặc tả v2.5).*
+*(Lưu ý: Các route `/v1/faces/extract`, `/v1/faces/identify`, `/v1/faces/identify-faiss` và một số route `/v1/faiss/*` vẫn đang được đăng ký trong mã nguồn. Không xem chúng là đã bị gỡ bỏ; cần kiểm tra các client đang gọi trước khi thay đổi hoặc xóa.)*
 
 ---
 

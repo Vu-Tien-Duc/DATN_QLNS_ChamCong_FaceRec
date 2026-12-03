@@ -13,9 +13,27 @@ const {
   NgayNghiLe,
 } = require('../../models');
 const { sendAbsentWarningEmail } = require('./guiEmail.service');
-const { getVietnamTime, getVietnamDayRange } = require('../../utils/thoiGianChamCong.utils');
+const { getVietnamTime, getVietnamDayRange, timeStringToMinutes } = require('../../utils/thoiGianChamCong.utils');
 const { isScheduleActiveOnDate } = require('../../utils/ngayLichTrinh.utils');
 const { hasAnyActiveRole } = require('../../utils/vaiTro.utils');
+
+// Chỉ cho phép đánh vắng khi ngày quét là quá khứ, hoặc là hôm nay nhưng ca đã kết thúc giờ
+const isShiftEndedForTargetDate = (shiftOrTimes, targetDateStr, now = new Date()) => {
+  const todayStr = getVietnamDayRange(now).dateStr;
+  if (targetDateStr > todayStr) return false;
+  if (targetDateStr < todayStr) return true;
+
+  const endStr = shiftOrTimes?.gio_ket_thuc;
+  if (!endStr) return false;
+  const endMinutes = timeStringToMinutes(endStr);
+  const startMinutes = shiftOrTimes?.gio_bat_dau ? timeStringToMinutes(shiftOrTimes.gio_bat_dau) : null;
+  if (!Number.isFinite(endMinutes)) return false;
+
+  const isOvernightShift = Number.isFinite(startMinutes) && endMinutes < startMinutes;
+  const vnNow = getVietnamTime(now);
+  const currentMinutes = vnNow.getHours() * 60 + vnNow.getMinutes();
+  return !isOvernightShift && currentMinutes > endMinutes;
+};
 
 const isDeliverableEmail = (email) => {
   if (!email || typeof email !== 'string') return false;
@@ -303,10 +321,11 @@ const processAdminStaffDailyAttendance = async (targetDate, dayRange, scheduledU
     order: [['gio_bat_dau', 'ASC']],
   });
   const defaultShift =
-    activeShifts.find((s) => /hành\s*chính|hanh\s*chinh|văn\s*phòng|van\s*phong|ca\s*ngày/i.test(String(s.ten_ca || ''))) ||
-    activeShifts[0] ||
-    (await CaLamViec.findOne({ order: [['gio_bat_dau', 'ASC']] }));
+    activeShifts.find((s) => /hành\s*chính|hanh\s*chinh|văn\s*phòng|van\s*phong|ca\s*ngày/i.test(String(s.ten_ca || ''))) || null;
+
+
   if (!defaultShift) return [];
+  if (!isShiftEndedForTargetDate(defaultShift, dayRange.dateStr)) return [];
 
   const staffUsers = await NguoiDung.findAll({
     where: {
@@ -396,6 +415,7 @@ const processAdminStaffDailyAttendance = async (targetDate, dayRange, scheduledU
 
 module.exports = {
   isDeliverableEmail,
+  isShiftEndedForTargetDate,
   getTodayActiveSchedules,
   processScheduleAttendanceCheck,
   ADMIN_STAFF_EXCLUDED_ROLES,

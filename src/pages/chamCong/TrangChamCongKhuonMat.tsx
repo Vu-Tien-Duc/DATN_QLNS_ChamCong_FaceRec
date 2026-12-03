@@ -6,19 +6,14 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Volume2,
-  VolumeX,
   LogIn,
   LogOut,
-  Zap,
   Sparkles,
-  Maximize2,
   ShieldCheck,
   QrCode,
   Globe,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { audioFeedback } from '@/utils/amThanh';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { FaceAttendanceScannerModal } from '@/components/sinhTracHoc/ModalQuetChamCong';
 import { FaceRegistrationModal } from '@/components/sinhTracHoc/ModalDangKyKhuonMat';
@@ -44,21 +39,15 @@ export const FaceAttendance: React.FC = () => {
     setAttendanceMethod,
     actionType,
     setActionType,
-    isAutoScan,
-    setIsAutoScan,
     cooldownRemaining,
-    isMuted,
-    setIsMuted,
     lastResult,
     setLastResult,
     capturedPreview,
     setCapturedPreview,
     recentPunches,
-    serviceHealth,
     khoiHomNay,
     scanStatus,
     loadKhoiHomNay,
-    loadAiHealth,
     loadRecentHistory,
     startCamera,
     stopCamera,
@@ -81,87 +70,20 @@ export const FaceAttendance: React.FC = () => {
         badge={allowPersonalCheckIn ? 'Đa phương thức' : 'QR Kiosk 20s'}
         badgeVariant="brand"
         actions={
-          <>
-            <button
-              type="button"
-              onClick={loadAiHealth}
-              title="Nhấn để kiểm tra lại kết nối máy chủ Face AI"
-              className="h-9 flex items-center gap-1.5 px-3 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 transition-colors cursor-pointer"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  serviceHealth?.status === 'ok' && serviceHealth?.ready !== false
-                    ? 'bg-emerald-500 animate-pulse'
-                    : serviceHealth?.status === 'ok'
-                      ? 'bg-amber-500 animate-pulse'
-                      : 'bg-rose-500'
-                }`}
-              />
-              <span className="text-slate-600 dark:text-slate-300">
-                {serviceHealth?.status === 'ok' && serviceHealth?.ready !== false
-                  ? 'AI Sẵn sàng'
-                  : serviceHealth?.status === 'ok'
-                    ? 'AI đang khởi tạo'
-                    : 'Chưa kết nối AI'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsAutoScan(!isAutoScan)}
-              className={`h-9 flex items-center gap-1.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                isAutoScan
-                  ? 'border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                  : 'border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-              }`}
-              title="Bật hoặc tắt chế độ tự động quét khuôn mặt mỗi 2 giây"
-            >
-              <span className={`w-2 h-2 rounded-full ${isAutoScan ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-              <Zap className="w-3.5 h-3.5" />
-              <span>Tự động quét: {isAutoScan ? 'BẬT' : 'TẮT'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const nextMuted = !isMuted;
-                setIsMuted(nextMuted);
-                audioFeedback.setMuted(nextMuted);
-              }}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-              title={isMuted ? 'Bật âm thanh phản hồi' : 'Tắt âm thanh phản hồi'}
-            >
-              {isMuted ? <VolumeX className="w-3.5 h-3.5 text-slate-400" /> : <Volume2 className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />}
-            </button>
-
+          ['admin', 'bgh', 'tccb'].includes(authUser?.vai_tro_chinh || '') ? (
             <button
               type="button"
               onClick={() => {
                 stopCamera();
-                setIsScannerModalOpen(true);
+                setIsEnrollModalOpen(true);
               }}
-              className="h-9 flex items-center gap-1.5 px-3 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-xs font-semibold transition-all cursor-pointer"
-              title="Mở trình quét AI Face ID toàn màn hình với hiệu ứng Laser"
+              className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+              title="Đăng ký mẫu khuôn mặt 5 góc"
             >
-              <Maximize2 className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-              <span>Trình Quét HUD</span>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Đăng Ký 5 Góc</span>
             </button>
-
-            {['admin', 'bgh', 'tccb'].includes(authUser?.vai_tro_chinh || '') && (
-              <button
-                type="button"
-                onClick={() => {
-                  stopCamera();
-                  setIsEnrollModalOpen(true);
-                }}
-                className="h-9 flex items-center gap-1.5 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
-                title="Đăng ký mẫu khuôn mặt 5 góc"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Đăng Ký 5 Góc</span>
-              </button>
-            )}
-          </>
+          ) : undefined
         }
       />
 
@@ -509,8 +431,6 @@ export const FaceAttendance: React.FC = () => {
                             ? scanStatus.message
                             : scanStatus.type === 'error'
                             ? scanStatus.message
-                            : isAutoScan
-                            ? 'Nhìn thẳng vào khung hình để điểm danh'
                             : 'Nhấn nút Điểm Danh hoặc phím Space'}
                         </span>
                       </div>
@@ -560,7 +480,7 @@ export const FaceAttendance: React.FC = () => {
               <div className="space-y-2">
                 <button
                   type="button"
-                  onClick={() => executePunch(false)}
+                  onClick={() => executePunch()}
                   disabled={!isCameraActive || isProcessing || cooldownRemaining > 0}
                   className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                 >
@@ -579,9 +499,7 @@ export const FaceAttendance: React.FC = () => {
                 </button>
 
                 <div className="flex items-center justify-between text-xs text-slate-400 dark:text-slate-500 px-1">
-                  <span>
-                    {isAutoScan ? '● Chế độ tự động chụp khi có người' : 'Nhấn nút hoặc bấm phím Space để chụp'}
-                  </span>
+                  <span>Nhấn nút hoặc bấm phím Space để chụp</span>
                   {['admin', 'bgh', 'tccb'].includes(authUser?.vai_tro_chinh || '') && (
                     <button
                       type="button"

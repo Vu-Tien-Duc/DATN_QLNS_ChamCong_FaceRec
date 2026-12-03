@@ -14,6 +14,31 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/,
+              minSize: 10_000,
+              priority: 20,
+              entriesAware: true,
+            },
+            {
+              name: 'vendor-libs',
+              test: /node_modules[\\/]/,
+              minSize: 20_000,
+              maxSize: 240_000,
+              priority: 1,
+              entriesAware: true,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: {
     host: 'localhost',
     port: 5173,

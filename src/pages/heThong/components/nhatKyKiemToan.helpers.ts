@@ -37,6 +37,8 @@ const ACTION_LABELS: Record<string, string> = {
   BIOMETRIC_DATA_PURGED_RIGHT_TO_ERASURE: 'Xóa dữ liệu Face ID',
   REPLAY_ATTACK_DETECTED: 'Cảnh báo giả mạo',
   ADMIN_OVERRIDE_ATTENDANCE: 'Điều chỉnh công',
+  ADMIN_MANUAL_CHECK_IN: 'Chấm công vào thủ công',
+  ADMIN_MANUAL_CHECK_OUT: 'Chấm công ra thủ công',
   ATTENDANCE_QR_CHECK_IN: 'Vào ca bằng mã QR',
   ATTENDANCE_QR_CHECK_OUT: 'Tan ca bằng mã QR',
   ATTENDANCE_GPS_CHECK_IN: 'Vào ca trực tuyến GPS',
@@ -155,7 +157,7 @@ export function getActionColor(action?: string): { bg: string; text: string; bor
       border: 'border-emerald-200 dark:border-emerald-800',
     };
   }
-  if (act.includes('UPDATE') || act.includes('OVERRIDE') || act.includes('EDIT')) {
+  if (act.includes('UPDATE') || act.includes('OVERRIDE') || act.includes('EDIT') || act.includes('MANUAL')) {
     return {
       bg: 'bg-amber-50 dark:bg-amber-950/40',
       text: 'text-amber-700 dark:text-amber-300',

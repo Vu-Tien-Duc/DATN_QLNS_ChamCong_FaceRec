@@ -15,11 +15,8 @@ import {
   pickPreferredAttendanceRecord,
   KhoiHomNayInfo,
   getPersonalTodayAttendanceSummary,
-} from '@/pages/tongQuan/components/tongQuan.helpers';
-import {
   getEmpDepartmentId,
-  exportMorningAttendanceExcel,
-} from '@/pages/tongQuan/components/xuatTongQuanExcel';
+} from '@/pages/tongQuan/components/tongQuan.helpers';
 
 export function useTrangTongQuan() {
   const { user } = useAuthStore();
@@ -501,15 +498,6 @@ export function useTrangTongQuan() {
     });
   }, [sevenDaysRecords, isLogInScopedDept]);
 
-  // Xuất Báo Cáo Chấm Công Sáng Nay ra file Excel (.xlsx)
-  const handleExportMorningReportExcel = () =>
-    exportMorningAttendanceExcel({
-      filteredUsersList,
-      todayAttendanceRecords,
-      departments,
-      todayDateIso,
-    });
-
   // Trích xuất tập phương thức chấm công từ toàn bộ lượt quét của bản ghi (check-in / check-out)
   const getPunchMethodFlags = useCallback((item: any) => {
     const methods: string[] = Array.isArray(item.luot_quet)
@@ -618,7 +606,6 @@ export function useTrangTongQuan() {
     todayAttendanceStats,
     donutStats,
     weeklyTrendData,
-    handleExportMorningReportExcel,
     scopedTodayPunches,
     scopedSevenDaysPunches,
     punchMethodCounts,

@@ -7,7 +7,6 @@ import {
   Trash2,
   Eye,
   Building2,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { SearchInput } from '../../components/chung/OTimKiem';
 import { DepartmentSelect } from '../../components/chung/ChonDonVi';
@@ -54,7 +53,6 @@ export const Subjects: React.FC = () => {
     kpis,
     handleResetFilters,
     getDepartmentName,
-    handleExportExcel,
     openCreateModal,
     openEditModal,
     handleFormSubmit,
@@ -76,17 +74,6 @@ export const Subjects: React.FC = () => {
               type="button"
             >
               Làm mới
-            </Button>
-
-            <Button
-              onClick={handleExportExcel}
-              variant="outline"
-              size="sm"
-              leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-              title="Xuất danh mục môn học ra file Excel (.xlsx)"
-              type="button"
-            >
-              Xuất Excel
             </Button>
 
             {canManage && (

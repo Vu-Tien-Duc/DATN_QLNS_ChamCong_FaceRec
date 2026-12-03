@@ -20,7 +20,7 @@
    - [4.9. Quản Lý Ca Làm Việc, Ngày Lễ & Cấu Hình (Shifts, Holidays, Settings)](#49-quản-lý-ca-làm-việc-ngày-lễ--cấu-hình-shifts-holidays-settings)
    - [4.10. Hồ Sơ Cá Nhân & Quản Trị Bảo Mật Sinh Trắc Học (Profile & Security)](#410-hồ-sơ-cá-nhân--quản-trị-bảo-mật-sinh-trắc-học-profile--security)
    - [4.11. Trợ Lý AI Đa Năng, Kho RAG & Mascot Tương Tác (`AiChatBox` + `page-mascot`)](#411-trợ-lý-ai-đa-năng-kho-rag--mascot-tương-tác-aichatbox--page-mascot)
-5. [Quy Chuẩn CSDL v2.5 Thuần Việt & Bộ Sưu Tập Hệ Thống](#5-quy-chuẩn-csdl-v25-thuần-việt--bộ-sưu-tập-hệ-thống)
+5. [Quy Chuẩn CSDL SQL Server & Sequelize](#5-quy-chuẩn-csdl-sql-server--sequelize)
 6. [Ma Trận Phân Quyền Vai Trò (RBAC Matrix)](#6-ma-trận-phân-quyền-vai-trò-rbac-matrix)
 
 ---
@@ -36,13 +36,13 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
       │ (React 19 + TypeScript + Vite + Tailwind CSS + Lucide Icons)
       ▼
 [ Node.js Backend Gateway - Port 5000 ]
-      │ (Express + Mongoose + JWT Rotation + MinIO S3 SDK + Redis Fallback)
+      │ (Express + Sequelize/MSSQL + JWT Rotation + MinIO S3 SDK + Redis)
       ├───────────────────────────────┬───────────────────────────────┐
       ▼                               ▼                               ▼
-[ MongoDB Database ]        [ MinIO Object Storage ]      [ Python AI Microservice ]
-(14 Collections v2.5)       (Bucket: datn-qlns-storage)   (FastAPI - Port 8000)
+[ Microsoft SQL Server ]    [ MinIO Object Storage ]      [ Python AI Microservice ]
+(Sequelize models)          (Bucket: configured storage)  (FastAPI - Port 8001)
                             - /faces/ (Ảnh sinh trắc)      - InsightFace 512D
-                            - /evidence/ (Minh chứng)      - FAISS Vector Index (RAM)
+                            - /evidence/ (Minh chứng)                                  - NumPy vector index (RAM)
                                                           - MediaPipe 3D Pose
 ```
 
@@ -259,28 +259,11 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
 
 ---
 
-## 5. QUY CHUẨN CSDL v2.5 THUẦN VIỆT & BỘ SƯU TẬP HỆ THỐNG
+## 5. QUY CHUẨN CSDL SQL SERVER & SEQUELIZE
 
-Hệ thống tuân thủ nghiêm ngặt **14 collections cốt lõi nghiệp vụ HRM/Chấm công** (kiểm tra bởi `/api/health`) cùng **2 collections mở rộng cho Kho Tri Thức AI RAG**, chuẩn hóa 100% tên trường tiếng Việt `snake_case`:
+Backend kết nối Microsoft SQL Server bằng Sequelize (`dialect: mssql`). Các model, tên bảng và quan hệ hiện hành được định nghĩa trong [`server/models`](../server/models/) và cấu hình kết nối tại [`server/config/db.js`](../server/config/db.js). Không dùng MongoDB/Mongoose làm nguồn dữ liệu cho hệ thống.
 
-| STT | Tên Collection MongoDB | Tên Model Mongoose | Mô Tả Nghiệp Vụ Cốt Lõi |
-| :---: | :--- | :--- | :--- |
-| **1** | `nguoi_dung` | `User` | Hồ sơ cán bộ giảng viên, tài khoản, ngạch bậc, `don_vi_chinh_id`. |
-| **2** | `phong_ban` | `Department` | Cây tổ chức: Khoa, Bộ môn, Phòng ban, `don_vi_cha_id`, Geofence GPS. |
-| **3** | `mau_khuon_mat` | `FaceTemplate` | Vector đặc trưng 512D, centroid vector, chất lượng ảnh sinh trắc. |
-| **4** | `luot_quet_cham_cong` | `PunchLog` | Dữ liệu chấm công thô: giờ quét, ảnh bằng chứng, tọa độ GPS, Face AI. |
-| **5** | `nhat_ky_cham_cong` | `AttendanceLog` | Bảng công ngày tổng hợp: giờ vào, giờ ra, số công, đi muộn, về sớm. |
-| **6** | `ca_lam_viec` | `ShiftConfig` | Khung ca làm việc hành chính & ca giảng dạy tiết học đại học. |
-| **7** | `lich_trinh` | `Schedule` | Thời khóa biểu phân công giảng dạy môn học, phòng học, tuần học. |
-| **8** | `mon_hoc` | `Subject` | Danh mục học phần đào tạo, số tín chỉ, `phong_ban_id` bộ môn quản lý. |
-| **9** | `don_nghi_phep` | `LeaveRequest` | Đơn xin nghỉ phép, dạy bù, đổi ca, quy trình phê duyệt đa cấp. |
-| **10** | `ngay_nghi_le` | `Holiday` | Lịch nghỉ lễ, tết, sự kiện trường học. |
-| **11** | `phieu_luong` | `Payroll` | Bảng tính lương, hệ số lương, phụ cấp, giảm trừ gia cảnh, bảo hiểm. |
-| **12** | `nhat_ky_kiem_toan` | `AuditLog` | Nhật ký bảo mật ghi vết toàn bộ hành vi CRUD trên hệ thống. |
-| **13** | `ma_lam_moi` | `RefreshToken` | Quản lý phiên đăng nhập an toàn, cơ chế luân phiên Refresh Token (RTR). |
-| **14** | `cau_hinh_he_thong` | `SystemConfig` | Cấu hình tham số AI, bán kính Geofence, chính sách chấm công. |
-| **15** | `tai_lieu_rag` *(AI RAG)* | `AiDocument` | Metadata tài liệu kho tri thức RAG, hash SHA-256 chống trùng, phạm vi `ca_nhan` / `toan_truong`. |
-| **16** | `phan_doan_tai_lieu` *(AI RAG)* | `AiDocumentChunk` | Các phân đoạn văn bản (~900 ký tự), số trang ước lượng, `vector_nhung` & `tu_khoa` Hybrid Search. |
+Tên bảng và cột nghiệp vụ chủ yếu theo `snake_case` tiếng Việt. Ví dụ, dữ liệu RAG được lưu ở hai bảng quan hệ: `tai_lieu_rag` và `phan_doan_tai_lieu`; model tương ứng là [`TaiLieuRag`](../server/models/taiLieuRag.model.js) và [`PhanDoanTaiLieu`](../server/models/phanDoanTaiLieu.model.js). Danh sách schema chính xác cần đối chiếu trực tiếp với các Sequelize model thay vì duy trì một danh sách collection tĩnh trong tài liệu.
 
 ---
 

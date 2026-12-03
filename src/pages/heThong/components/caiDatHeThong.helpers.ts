@@ -9,9 +9,6 @@ import {
   Server,
   Layers,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
-import type { SystemConfigItem } from '@/services/cauHinhHeThong.api';
 
 export interface GroupMeta {
   label: string;
@@ -175,11 +172,6 @@ export function formatDateTimeVN(isoStr?: string): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const sanitizeExcelCell = (value: unknown): string => {
-  const str = String(value ?? '');
-  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-};
-
 export const getVietnamDateSlug = (): string =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -187,57 +179,3 @@ export const getVietnamDateSlug = (): string =>
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
-
-export function exportSystemConfigExcel(
-  configs: SystemConfigItem[],
-  draftValues: Record<string, any>
-) {
-  const exportableConfigs = configs.filter(
-    (c) => !HIDDEN_dedicated_AI_KEYS.has(String(c.khoa_cau_hinh || '').toUpperCase())
-  );
-  if (exportableConfigs.length === 0) {
-    toast.error('Không có dữ liệu cấu hình để xuất file Excel.');
-    return;
-  }
-
-  try {
-    const dataRows = exportableConfigs.map((c, idx) => {
-      const val = draftValues[c.khoa_cau_hinh] !== undefined ? draftValues[c.khoa_cau_hinh] : c.gia_tri;
-      const groupMeta = (c.nhom ? GROUP_METAS[c.nhom] : undefined) || GROUP_METAS.SYSTEM;
-      const valString = typeof val === 'object' ? JSON.stringify(val) : String(val ?? '');
-
-      return {
-        'STT': idx + 1,
-        'Mã Cấu Hình': sanitizeExcelCell(c.khoa_cau_hinh),
-        'Nhóm Tham Số': sanitizeExcelCell(groupMeta.label),
-        'Mô Tả / Ý Nghĩa': sanitizeExcelCell(c.mo_ta || '--'),
-        'Giá Trị Thiết Lập': sanitizeExcelCell(valString),
-        'Kiểu Dữ Liệu': typeof val === 'object' ? (Array.isArray(val) ? 'Mảng (Array)' : 'Đối tượng (Object)') : typeof val,
-        'Người Cập Nhật': sanitizeExcelCell((c as any).nguoi_cap_nhat?.ho_ten || 'Quản trị hệ thống'),
-        'Thời Điểm Cập Nhật': c.cap_nhat_luc ? formatDateTimeVN(c.cap_nhat_luc) : '--',
-      };
-    });
-
-    const ws = XLSX.utils.json_to_sheet(dataRows);
-    ws['!cols'] = [
-      { wch: 6 },
-      { wch: 28 },
-      { wch: 24 },
-      { wch: 35 },
-      { wch: 45 },
-      { wch: 18 },
-      { wch: 24 },
-      { wch: 22 },
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Tham Số Cấu Hình');
-
-    const fileName = `Cau_Hinh_He_Thong_NTU_${getVietnamDateSlug()}.xlsx`;
-    XLSX.writeFile(wb, fileName);
-    toast.success('Đã xuất Báo cáo Cấu hình (.xlsx) thành công!');
-  } catch (err) {
-    console.error('Lỗi khi xuất file Excel:', err);
-    toast.error('Không thể xuất file báo cáo cấu hình.');
-  }
-}

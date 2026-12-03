@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 import { attendanceApi, AttendancePunchResult, AttendanceHistoryItem } from '@/services/chamCong.api';
-import { faceApi } from '@/services/khuonMat.api';
 import { audioFeedback } from '@/utils/amThanh';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { canPersonalCheckIn, canOperateAttendanceKiosk } from '@/utils/phanQuyen';
@@ -38,15 +37,12 @@ export function useTrangChamCongKhuonMat() {
     return 'face';
   });
   const [actionType, setActionType] = useState<'check_in' | 'check_out'>('check_in');
-  const [isAutoScan, setIsAutoScan] = useState<boolean>(true);
   const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
-  const [isMuted, setIsMuted] = useState<boolean>(audioFeedback.getIsMuted());
 
   // Kết quả & Lịch sử
   const [lastResult, setLastResult] = useState<AttendancePunchResult | null>(null);
   const [capturedPreview, setCapturedPreview] = useState<string | null>(null);
   const [recentPunches, setRecentPunches] = useState<AttendanceHistoryItem[]>([]);
-  const [serviceHealth, setServiceHealth] = useState<{ status: string; ready?: boolean } | null>(null);
   // C1: Khối ca hôm nay
   const [khoiHomNay, setKhoiHomNay] = useState<{
     co_the_check_in: boolean; trang_thai: string; thong_bao?: string;
@@ -69,16 +65,6 @@ export function useTrangChamCongKhuonMat() {
       const d = await attendanceApi.getKhoiHomNay();
       if (isMountedRef.current) setKhoiHomNay(d);
     } catch (_) {}
-  };
-
-  // Kiểm tra trạng thái kết nối dịch vụ Face AI
-  const loadAiHealth = async () => {
-    try {
-      const h = await faceApi.getHealth();
-      if (isMountedRef.current) setServiceHealth(h);
-    } catch (_) {
-      if (isMountedRef.current) setServiceHealth({ status: 'offline' });
-    }
   };
 
   // Tải danh sách lượt quét hôm nay của chính tài khoản đang đăng nhập
@@ -140,7 +126,6 @@ export function useTrangChamCongKhuonMat() {
       setAttendanceMethod('qr');
     }
     loadRecentHistory();
-    loadAiHealth();
     loadKhoiHomNay();
 
     return () => {
@@ -237,9 +222,9 @@ export function useTrangChamCongKhuonMat() {
     });
   };
 
-  // 4. Thực hiện Chấm công (Dùng chung cho cả Tự Động & Nút Bấm Thủ Công)
+  // 4. Thực hiện Chấm công
   const executePunch = useCallback(
-    async (isAutoTrigger = false) => {
+    async () => {
       if (!isCameraActive || isProcessing || cooldownRemaining > 0) return;
 
       setIsProcessing(true);
@@ -252,7 +237,7 @@ export function useTrangChamCongKhuonMat() {
       try {
         const capture = await captureFrameBlob();
         if (!capture) {
-          if (!isAutoTrigger) toast.error('Camera chưa sẵn sàng, vui lòng thử lại.');
+          toast.error('Camera chưa sẵn sàng, vui lòng thử lại.');
           setScanStatus({
             type: 'error',
             message: 'Camera chưa sẵn sàng',
@@ -397,7 +382,7 @@ export function useTrangChamCongKhuonMat() {
         setScanStatus({
           type: 'idle',
           message: 'Hệ thống đã sẵn sàng',
-          detail: isAutoScan ? 'Nhìn thẳng vào khung hình để hệ thống tự động điểm danh' : 'Nhấn nút Điểm Danh Ngay hoặc phím Space',
+          detail: 'Nhấn nút Điểm Danh Ngay hoặc phím Space',
         });
       }
       return;
@@ -406,27 +391,14 @@ export function useTrangChamCongKhuonMat() {
       setCooldownRemaining((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  }, [cooldownRemaining, isAutoScan, isProcessing, scanStatus.type]);
+  }, [cooldownRemaining, isProcessing, scanStatus.type]);
 
-  // 6. Vòng lặp TỰ ĐỘNG QUÉT (Mỗi 2 giây thử quét 1 lần)
-  useEffect(() => {
-    if (!isAutoScan || !isCameraActive) return;
-
-    const autoScanTimer = setInterval(() => {
-      if (isCameraActive && !isProcessing && cooldownRemaining === 0) {
-        executePunch(true);
-      }
-    }, 2000);
-
-    return () => clearInterval(autoScanTimer);
-  }, [cooldownRemaining, executePunch, isAutoScan, isCameraActive, isProcessing]);
-
-  // 7. Phím tắt Space để chụp thủ công
+  // 6. Phím tắt Space để chụp thủ công
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && isCameraActive && !isProcessing) {
         e.preventDefault();
-        executePunch(false);
+        executePunch();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -449,21 +421,15 @@ export function useTrangChamCongKhuonMat() {
     setAttendanceMethod,
     actionType,
     setActionType,
-    isAutoScan,
-    setIsAutoScan,
     cooldownRemaining,
-    isMuted,
-    setIsMuted,
     lastResult,
     setLastResult,
     capturedPreview,
     setCapturedPreview,
     recentPunches,
-    serviceHealth,
     khoiHomNay,
     scanStatus,
     loadKhoiHomNay,
-    loadAiHealth,
     loadRecentHistory,
     startCamera,
     stopCamera,

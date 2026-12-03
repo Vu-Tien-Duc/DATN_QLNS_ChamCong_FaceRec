@@ -79,7 +79,7 @@ const getStatusLabel = (status) => {
     case 'excused_absence':
       return 'Nghỉ có phép';
     case 'thieu_check_out':
-      return 'Thiếu check-out';
+      return 'Thiếu giờ ra';
     default:
       return status || '--';
   }
@@ -119,7 +119,7 @@ const getLeaveTypeLabel = (type) => {
     case 'giai_trinh_cong':
       return 'Giải trình công';
     case 'giai_trinh_thieu_check_out':
-      return 'Giải trình thiếu check-out';
+      return 'Giải trình thiếu giờ ra';
     default:
       return type || '--';
   }

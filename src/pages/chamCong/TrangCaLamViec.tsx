@@ -7,7 +7,6 @@ import {
   Trash2,
   Eye,
   Timer,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { SearchInput } from '../../components/chung/OTimKiem';
 import { PageHeader } from '../../components/chung/TieuDeTrang';
@@ -54,7 +53,6 @@ export const Shifts: React.FC = () => {
     kpis,
     fetchShifts,
     handleResetFilters,
-    handleExportExcel,
     openCreateModal,
     openEditModal,
     handleFormSubmit,
@@ -77,16 +75,6 @@ export const Shifts: React.FC = () => {
               type="button"
             >
               Làm mới
-            </Button>
-            <Button
-              onClick={handleExportExcel}
-              variant="outline"
-              size="sm"
-              leftIcon={<FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-              title="Xuất danh mục ca làm việc ra file Excel (.xlsx)"
-              type="button"
-            >
-              Xuất Excel
             </Button>
             {canManage && (
               <Button

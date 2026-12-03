@@ -8,7 +8,7 @@ import {
 } from '../../../../types/index';
 
 export type { ScheduleType, ScheduleExceptionStatus };
-export type ViewMode = 'matrix' | 'lecturer' | 'table' | 'calendar';
+export type ViewMode = 'matrix' | 'table';
 
 export interface WeekDaySlot {
   date: Date;
@@ -20,15 +20,6 @@ export interface WeekDaySlot {
   shortLabel: string;
   short: string;
   isToday: boolean;
-}
-
-export interface CalendarDaySlot {
-  date: Date;
-  isoDate: string;
-  dayNumber: number;
-  isCurrentMonth: boolean;
-  isToday: boolean;
-  weekday: number;
 }
 
 export function getShiftCardStyle(shiftName: string) {

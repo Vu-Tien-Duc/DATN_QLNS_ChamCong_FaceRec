@@ -66,6 +66,7 @@ export const Holidays: React.FC = () => {
     paginatedHolidays,
     kpis,
     handleExportCSV,
+    hasActiveFilters,
     handleResetFilters,
     openAddModal,
     openEditModal,
@@ -187,7 +188,7 @@ export const Holidays: React.FC = () => {
           >
             <option value="all">Tất cả năm</option>
             {availableYears.map((yr) => (
-              <option key={yr} value={yr}>
+              <option key={yr} value={String(yr)}>
                 Năm {yr}
               </option>
             ))}
@@ -247,7 +248,7 @@ export const Holidays: React.FC = () => {
             </button>
           </div>
 
-          {(selectedYear !== 'all' || selectedPaid !== '' || selectedTiming !== '' || searchKeyword) && (
+          {hasActiveFilters && (
             <button
               onClick={handleResetFilters}
               className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline cursor-pointer px-1"

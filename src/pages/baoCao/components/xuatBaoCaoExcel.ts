@@ -1,6 +1,11 @@
 import toast from 'react-hot-toast';
-import * as XLSX from 'xlsx';
-import type { ExportReportDataResponse } from '@/services/baoCao.api';
+import type {
+  ExportReportDataResponse,
+  ExportStaffAttendanceRow,
+} from '@/services/baoCao.api';
+
+type ExcelCellValue = string | number | boolean | null | undefined;
+type ExcelRow = Record<string, ExcelCellValue>;
 
 export const REPORT_CHART_COLORS = {
   onTime: '#10b981', // emerald-500
@@ -12,27 +17,45 @@ export const REPORT_CHART_COLORS = {
 };
 
 // Kiểm tra vai trò kỹ thuật Admin / BGH theo mã vai trò chuẩn
-export const isSystemAdminUser = (u: any): boolean => {
+export const isSystemAdminUser = (
+  u: Pick<ExportStaffAttendanceRow, 'vai_tro_chinh'> | null | undefined
+): boolean => {
   if (!u) return false;
   const role = String(u.vai_tro_chinh || '').trim().toLowerCase();
   return role === 'admin' || role === 'bgh';
 };
 
 // Chống Excel Formula Injection ở client cho các ô chuỗi
-const sanitizeExcelCell = (value: any): any => {
+const sanitizeExcelCell = (value: ExcelCellValue): ExcelCellValue => {
   if (typeof value !== 'string') return value;
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 };
 
-const sanitizeExcelRowClient = (row: Record<string, any>): Record<string, any> => {
-  const out: Record<string, any> = {};
+const sanitizeExcelRowClient = (row: ExcelRow): ExcelRow => {
+  const out: ExcelRow = {};
   for (const [k, v] of Object.entries(row)) {
     out[k] = sanitizeExcelCell(v);
   }
   return out;
 };
 
-export function exportFullReportExcel(params: {
+const createJsonWorksheet = (
+  XLSX: typeof import('xlsx'),
+  rows: ExcelRow[],
+  headers: readonly string[]
+) => {
+  const worksheet = XLSX.utils.aoa_to_sheet([[...headers]]);
+  if (rows.length > 0) {
+    XLSX.utils.sheet_add_json(worksheet, rows, {
+      header: [...headers],
+      skipHeader: true,
+      origin: 'A2',
+    });
+  }
+  return worksheet;
+};
+
+export async function exportFullReportExcel(params: {
   exportData: ExportReportDataResponse | null;
   selectedMonth: number;
   selectedYear: number;
@@ -46,6 +69,7 @@ export function exportFullReportExcel(params: {
 
   setIsExporting(true);
   try {
+    const XLSX = await import('xlsx');
     const { tong_quan, nhat_ky_cham_cong, don_nghi_phep, thong_ke_nhan_su, thong_ke_theo_ngay } = exportData;
 
     // 1. SHEET 1: BÁO CÁO TỔNG QUAN
@@ -63,7 +87,7 @@ export function exportFullReportExcel(params: {
       ['Số ca về sớm', tong_quan.so_lan_ve_som],
       ['Số ca vắng mặt không phép', tong_quan.so_lan_vang_mat],
       ['Số ca nghỉ có phép hợp lệ', tong_quan.so_lan_co_phep],
-      ['Số ca thiếu check-out', tong_quan.so_lan_thieu_check_out ?? 0],
+      ['Số ca thiếu giờ ra', tong_quan.so_lan_thieu_check_out ?? 0],
       ['Số ca cảnh báo gian lận', tong_quan.so_lan_gian_lan ?? 0],
       ['Tỷ lệ chuyên cần chung (%)', `${tong_quan.ty_le_chuyen_can}%`],
       ['Tổng số ngày nghỉ phép đã duyệt', `${tong_quan.so_ngay_nghi_phep_da_duyet} ngày`],
@@ -74,7 +98,7 @@ export function exportFullReportExcel(params: {
 
     // 2. SHEET 2: BẢNG TỔNG HỢP CÔNG THEO NHÂN SỰ (Loại trừ Admin kỹ thuật)
     const cleanStaff = (thong_ke_nhan_su || []).filter((s: any) => !isSystemAdminUser(s));
-    const staffRows = cleanStaff.map((s: any, idx: number) =>
+    const staffRows = cleanStaff.map((s, idx) =>
       sanitizeExcelRowClient({
         'STT': idx + 1,
         'Mã Cán Bộ': s.ma_can_bo || '',
@@ -88,12 +112,28 @@ export function exportFullReportExcel(params: {
         'Về Sớm': s.so_lan_ve_som || 0,
         'Vắng Mặt': s.so_lan_vang_mat || 0,
         'Nghỉ Phép': s.so_lan_co_phep || 0,
-        'Thiếu Check-out': s.so_lan_thieu_check_out || 0,
+        'Thiếu Giờ Ra': s.so_lan_thieu_check_out || 0,
         'Gian Lận': s.so_lan_gian_lan || 0,
         'Tỷ Lệ Chuyên Cần (%)': `${s.ty_le_chuyen_can || 0}%`,
       })
     );
-    const wsStaff = XLSX.utils.json_to_sheet(staffRows);
+    const wsStaff = createJsonWorksheet(XLSX, staffRows, [
+      'STT',
+      'Mã Cán Bộ',
+      'Họ Và Tên',
+      'Email',
+      'Khoa / Đơn Vị',
+      'Chức Vụ / Vai Trò',
+      'Tổng Số Ca',
+      'Đúng Giờ',
+      'Đi Muộn',
+      'Về Sớm',
+      'Vắng Mặt',
+      'Nghỉ Phép',
+      'Thiếu Giờ Ra',
+      'Gian Lận',
+      'Tỷ Lệ Chuyên Cần (%)',
+    ]);
     wsStaff['!cols'] = [
       { wch: 6 },
       { wch: 14 },
@@ -113,7 +153,7 @@ export function exportFullReportExcel(params: {
     ];
 
     // 3. SHEET 3: CHI TIẾT NHẬT KÝ ĐIỂM DANH FACE ID
-    const logsRows = (nhat_ky_cham_cong || []).map((l: any, idx: number) =>
+    const logsRows = (nhat_ky_cham_cong || []).map((l, idx) =>
       sanitizeExcelRowClient({
         'STT': l.stt || idx + 1,
         'Mã Cán Bộ': l.ma_can_bo || '',
@@ -123,8 +163,8 @@ export function exportFullReportExcel(params: {
         'Thứ': l.thu || '',
         'Ca Làm Việc': l.ten_ca || '',
         'Khung Giờ Chuẩn': l.khung_gio_chuan || '',
-        'Giờ Check-in': l.thoi_gian_vao || '',
-        'Giờ Check-out': l.thoi_gian_ra || '',
+        'Giờ Vào': l.thoi_gian_vao || '',
+        'Giờ Ra': l.thoi_gian_ra || '',
         'Trạng Thái': l.trang_thai || '',
         'Cảnh Báo Gian Lận': l.co_gian_lan || '',
         'Độ Lệch Phút': l.so_phut_lech || 0,
@@ -133,7 +173,24 @@ export function exportFullReportExcel(params: {
         'Ghi Chú': l.ghi_chu || '',
       })
     );
-    const wsLogs = XLSX.utils.json_to_sheet(logsRows);
+    const wsLogs = createJsonWorksheet(XLSX, logsRows, [
+      'STT',
+      'Mã Cán Bộ',
+      'Họ Và Tên',
+      'Khoa / Đơn Vị',
+      'Ngày',
+      'Thứ',
+      'Ca Làm Việc',
+      'Khung Giờ Chuẩn',
+      'Giờ Vào',
+      'Giờ Ra',
+      'Trạng Thái',
+      'Cảnh Báo Gian Lận',
+      'Độ Lệch Phút',
+      'Phương Thức',
+      'Tọa Độ GPS',
+      'Ghi Chú',
+    ]);
     wsLogs['!cols'] = [
       { wch: 6 },
       { wch: 14 },
@@ -154,7 +211,7 @@ export function exportFullReportExcel(params: {
     ];
 
     // 4. SHEET 4: CHI TIẾT ĐƠN NGHỈ PHÉP VÀ DẠY BÙ
-    const leavesRows = (don_nghi_phep || []).map((r: any, idx: number) =>
+    const leavesRows = (don_nghi_phep || []).map((r, idx) =>
       sanitizeExcelRowClient({
         'STT': r.stt || idx + 1,
         'Mã Đơn': r.ma_don || '',
@@ -170,7 +227,20 @@ export function exportFullReportExcel(params: {
         'Ghi Chú Phê Duyệt': r.ghi_chu_duyet || '',
       })
     );
-    const wsLeaves = XLSX.utils.json_to_sheet(leavesRows);
+    const wsLeaves = createJsonWorksheet(XLSX, leavesRows, [
+      'STT',
+      'Mã Đơn',
+      'Họ Và Tên',
+      'Khoa / Đơn Vị',
+      'Loại Đơn',
+      'Từ Ngày',
+      'Đến Ngày',
+      'Số Ngày',
+      'Lý Do',
+      'Trạng Thái',
+      'Người Phê Duyệt',
+      'Ghi Chú Phê Duyệt',
+    ]);
     wsLeaves['!cols'] = [
       { wch: 6 },
       { wch: 14 },
@@ -187,7 +257,7 @@ export function exportFullReportExcel(params: {
     ];
 
     // 5. SHEET 5: THỐNG KÊ CHUYÊN CẦN THEO TỪNG NGÀY TRONG THÁNG
-    const dailyRows = (thong_ke_theo_ngay || []).map((d: any, idx: number) =>
+    const dailyRows = (thong_ke_theo_ngay || []).map((d, idx) =>
       sanitizeExcelRowClient({
         'STT': d.stt || idx + 1,
         'Ngày': d.ngay || '',
@@ -198,12 +268,25 @@ export function exportFullReportExcel(params: {
         'Về Sớm': d.so_lan_ve_som || 0,
         'Vắng Mặt': d.so_lan_vang_mat || 0,
         'Nghỉ Phép': d.so_lan_co_phep || 0,
-        'Thiếu Check-out': d.so_lan_thieu_check_out || 0,
+        'Thiếu Giờ Ra': d.so_lan_thieu_check_out || 0,
         'Gian Lận': d.so_lan_gian_lan || 0,
         'Tỷ Lệ Đạt (%)': `${d.ty_le_chuyen_can || 0}%`,
       })
     );
-    const wsDaily = XLSX.utils.json_to_sheet(dailyRows);
+    const wsDaily = createJsonWorksheet(XLSX, dailyRows, [
+      'STT',
+      'Ngày',
+      'Thứ',
+      'Tổng Ca',
+      'Đúng Giờ',
+      'Đi Muộn',
+      'Về Sớm',
+      'Vắng Mặt',
+      'Nghỉ Phép',
+      'Thiếu Giờ Ra',
+      'Gian Lận',
+      'Tỷ Lệ Đạt (%)',
+    ]);
     wsDaily['!cols'] = [
       { wch: 6 },
       { wch: 14 },
@@ -219,17 +302,17 @@ export function exportFullReportExcel(params: {
       { wch: 16 },
     ];
 
-    // TẠO WORKBOOK & ĐÍNH KÈM ĐỦ 5 SHEETS
+    // Tạo workbook và đính kèm đủ 5 trang tính
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, wsOverview, 'Tổng Quan');
     XLSX.utils.book_append_sheet(wb, wsStaff, 'Tổng Hợp Nhân Sự');
-    XLSX.utils.book_append_sheet(wb, wsLogs, 'Nhật Ký FaceID');
+    XLSX.utils.book_append_sheet(wb, wsLogs, 'Nhật Ký Nhận Diện Khuôn Mặt');
     XLSX.utils.book_append_sheet(wb, wsLeaves, 'Đơn Phép & Dạy Bù');
     XLSX.utils.book_append_sheet(wb, wsDaily, 'Chuyên Cần Theo Ngày');
 
     XLSX.writeFile(wb, `Bao_Cao_Tong_Hop_Thang_${selectedMonth}_${selectedYear}.xlsx`);
 
-    toast.success('Đã xuất báo cáo trích xuất Excel (.xlsx) 5 Sheets thành công!');
+    toast.success('Đã xuất báo cáo Excel (.xlsx) gồm 5 trang tính thành công!');
   } catch (err) {
     console.error('Lỗi khi xuất báo cáo Excel:', err);
     toast.error('Lỗi khi đóng gói tệp báo cáo Excel.');

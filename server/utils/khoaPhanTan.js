@@ -157,6 +157,8 @@ const withDistributedLock = async (lockKey, ttlSeconds, taskFn, options = {}) =>
     if (options.throwOnBusy) {
       const err = new Error(`Khóa phân tán '${lockKey}' đang được tiến trình khác xử lý.`);
       err.code = 'DISTRIBUTED_LOCK_BUSY';
+      err.statusCode = 409;
+      err.errorCode = 'DISTRIBUTED_LOCK_BUSY';
       throw err;
     }
     console.log(`${prefix} Khóa '${lockKey}' đang được tiến trình khác xử lý hoặc chưa hết hạn TTL. Bỏ qua lượt chạy này.`);

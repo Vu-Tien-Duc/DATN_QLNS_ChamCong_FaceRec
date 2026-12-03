@@ -45,7 +45,7 @@ export const Reports: React.FC = () => {
       {/* 1. PAGE HEADER + ACTIONS */}
       <PageHeader
         title="Báo Cáo & Thống Kê Chuyên Sâu"
-        subtitle={`Tháng ${String(selectedMonth).padStart(2, '0')}/${selectedYear} • Tổng hợp chuyên cần, đi muộn, nghỉ phép và xuất Excel 5 Sheets.`}
+        subtitle={`Tháng ${String(selectedMonth).padStart(2, '0')}/${selectedYear} • Tổng hợp chuyên cần, đi muộn, nghỉ phép và xuất Excel gồm 5 trang tính.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -115,7 +115,7 @@ export const Reports: React.FC = () => {
               disabled={isExporting || isLoading}
               leftIcon={<FileSpreadsheet className={`w-3.5 h-3.5 ${isExporting ? 'animate-bounce' : ''}`} />}
             >
-              {isExporting ? 'Đang xuất Excel...' : 'Xuất Excel (5 Sheets)'}
+              {isExporting ? 'Đang xuất Excel...' : 'Xuất Excel (5 trang tính)'}
             </Button>
           </div>
         }

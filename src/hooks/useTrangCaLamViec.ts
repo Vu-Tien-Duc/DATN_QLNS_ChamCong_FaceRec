@@ -3,10 +3,7 @@ import toast from 'react-hot-toast';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { shiftApi, ShiftItem, CreateShiftPayload } from '../services/caLamViec.api';
 import { hasRole } from '../utils/phanQuyen';
-import {
-  getShiftPeriodType,
-  exportShiftsToExcel,
-} from '../pages/chamCong/components/caLamViec/caLamViec.helpers';
+import { getShiftPeriodType } from '../pages/chamCong/components/caLamViec/caLamViec.helpers';
 
 export interface ShiftFormState {
   ten_ca: string;
@@ -130,10 +127,6 @@ export function useTrangCaLamViec() {
     setSelectedStatus('');
     setCurrentPage(1);
     toast.success('Đã làm mới bộ lọc');
-  };
-
-  const handleExportExcel = () => {
-    exportShiftsToExcel(filteredShifts);
   };
 
   const openCreateModal = () => {
@@ -276,7 +269,6 @@ export function useTrangCaLamViec() {
     kpis,
     fetchShifts,
     handleResetFilters,
-    handleExportExcel,
     openCreateModal,
     openEditModal,
     handleFormSubmit,

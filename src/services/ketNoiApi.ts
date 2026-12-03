@@ -16,7 +16,7 @@ const resolvedApiBaseUrl =
 
 export const apiClient = axios.create({
   baseURL: resolvedApiBaseUrl,
-  timeout: 30000,
+  timeout: 15000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -168,10 +168,10 @@ apiClient.interceptors.response.use(
       originalRequest &&
       method === 'get' &&
       isTransientProxyOrNetworkError &&
-      (originalRequest._getRetryCount ?? 0) < 2
+      (originalRequest._getRetryCount ?? 0) < 1
     ) {
       originalRequest._getRetryCount = (originalRequest._getRetryCount ?? 0) + 1;
-      await new Promise((resolve) => setTimeout(resolve, 800 * (originalRequest._getRetryCount ?? 1)));
+      await new Promise((resolve) => setTimeout(resolve, 300 * (originalRequest._getRetryCount ?? 1)));
       return apiClient(originalRequest);
     }
 

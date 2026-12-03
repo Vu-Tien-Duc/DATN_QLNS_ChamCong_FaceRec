@@ -4,7 +4,6 @@ import { useAuthStore } from '@/stores/useXacThucStore';
 import { attendanceApi, AttendanceHistoryItem } from '@/services/chamCong.api';
 import { leaveRequestApi } from '@/services/donNghiPhep.api';
 import { STATUS_CONFIG } from '@/pages/chamCong/components/chamCongCaNhan/chamCongCaNhan.helpers';
-import { exportPersonalAttendanceExcel } from '@/pages/chamCong/components/chamCongCaNhan/xuatChamCongCaNhanExcel';
 
 export function useTrangChamCongCaNhan() {
   const { user } = useAuthStore();
@@ -378,14 +377,6 @@ export function useTrangChamCongCaNhan() {
     }
   };
 
-  const handleExportExcel = () =>
-    exportPersonalAttendanceExcel({
-      records,
-      selectedMonth,
-      selectedYear,
-      fullName: user?.ho_ten,
-    });
-
   const handlePrint = () => {
     window.print();
   };
@@ -519,7 +510,6 @@ export function useTrangChamCongCaNhan() {
     handleManualPunch,
     handleScanQrSubmit,
     handleSubmitGiaiTrinh,
-    handleExportExcel,
     handlePrint,
     calendarDays,
   };

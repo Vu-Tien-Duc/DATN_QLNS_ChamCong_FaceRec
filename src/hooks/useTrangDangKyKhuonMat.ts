@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { faceApi, RegistrationStatusResponse } from '../services/khuonMat.api';
 import { apiClient } from '../services/ketNoiApi';
@@ -8,12 +7,11 @@ import { DepartmentItem } from '../components/chung/ChonDonVi';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { hasRole, isAdmin } from '../utils/phanQuyen';
 import {
-  formatNameAndTitle,
   getEmpDepartmentId,
   getEmpDepartmentName as resolveEmpDepartmentName,
 } from '../pages/khuonMat/components/dangKyKhuonMat.helpers';
 
-export type FaceViewMode = 'table' | 'grid' | 'compact' | 'department';
+export type FaceViewMode = 'table' | 'department';
 
 export function useTrangDangKyKhuonMat() {
   const { user: authUser, fetchMe } = useAuthStore();
@@ -21,11 +19,6 @@ export function useTrangDangKyKhuonMat() {
   const [, setStatus] = useState<RegistrationStatusResponse['data'] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState<boolean>(false);
-  const [serviceHealth, setServiceHealth] = useState<{
-    status: string;
-    ready?: boolean;
-    face_service?: any;
-  } | null>(null);
 
   const [selectedEmployee, setSelectedEmployee] = useState<any>(null);
   const [detailEmployee, setDetailEmployee] = useState<any>(null);
@@ -114,7 +107,8 @@ export function useTrangDangKyKhuonMat() {
 
   const [viewMode, setViewMode] = useState<FaceViewMode>(() => {
     try {
-      return (localStorage.getItem('face_reg_view_mode') as FaceViewMode) || 'table';
+      const saved = localStorage.getItem('face_reg_view_mode');
+      return saved === 'department' ? 'department' : 'table';
     } catch (_) {
       return 'table';
     }
@@ -165,15 +159,6 @@ export function useTrangDangKyKhuonMat() {
     }
   };
 
-  const loadHealth = async () => {
-    try {
-      const h = await faceApi.getHealth();
-      setServiceHealth(h);
-    } catch (_) {
-      setServiceHealth({ status: 'offline' });
-    }
-  };
-
   const searchSeqRef = useRef(0);
 
   const searchEmployees = async (keyword = '') => {
@@ -215,7 +200,6 @@ export function useTrangDangKyKhuonMat() {
 
   useEffect(() => {
     loadStatus();
-    loadHealth();
     if (canManageOthers) {
       userApi
         .getDepartments()
@@ -408,81 +392,10 @@ export function useTrangDangKyKhuonMat() {
     return employeeList.filter((e) => Boolean(e.da_dang_ky_face)).length;
   }, [employeeList]);
 
-  const handleExportFaceExcel = () => {
-    if (!filteredEmployees.length) {
-      toast.error('Không có dữ liệu nhân sự để xuất file Excel');
-      return;
-    }
-    try {
-      const sanitizeExcelCell = (val: unknown): string | number => {
-        if (typeof val === 'number') return val;
-        if (val === null || val === undefined) return '';
-        const str = String(val);
-        return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-      };
-
-      const dataRows = filteredEmployees.map((emp, i) => {
-        const { name } = formatNameAndTitle(emp.ho_ten || '');
-        const deptName = getEmpDepartmentName(emp);
-        const isReg = Boolean(emp.da_dang_ky_face);
-        const posesCount = emp.so_luong_mau ?? (isReg ? 5 : 0);
-        const registeredAt = emp.ngay_dang_ky_face
-          ? new Date(emp.ngay_dang_ky_face).toLocaleDateString('vi-VN')
-          : isReg
-            ? 'Đã lưu mẫu'
-            : '--';
-
-        return {
-          STT: i + 1,
-          'Mã Cán Bộ': sanitizeExcelCell(emp.ma_can_bo || '--'),
-          'Họ Và Tên': sanitizeExcelCell(name),
-          'Khoa / Phòng Ban': sanitizeExcelCell(deptName),
-          'Chức Vụ': sanitizeExcelCell(emp.chuc_vu || '--'),
-          'Email Công Vụ': sanitizeExcelCell(emp.email || '--'),
-          'Số Điện Thoại': sanitizeExcelCell(emp.so_dien_thoai || '--'),
-          'Trạng Thái Face ID': isReg ? 'Đã kích hoạt' : 'Chưa đăng ký',
-          'Số Góc Mặt Đã Thu Thập': isReg ? `${posesCount}/5 góc` : '0/5 góc',
-          'Chuẩn Trích Xuất': isReg ? 'InsightFace 512D' : '--',
-          'Ngày Đăng Ký Mẫu': sanitizeExcelCell(registeredAt),
-          'Trạng Thái Tài Khoản': emp.kich_hoat !== false ? 'Đang hoạt động' : 'Đã khóa',
-        };
-      });
-
-      const ws = XLSX.utils.json_to_sheet(dataRows);
-      ws['!cols'] = [
-        { wch: 6 },
-        { wch: 14 },
-        { wch: 26 },
-        { wch: 28 },
-        { wch: 20 },
-        { wch: 28 },
-        { wch: 15 },
-        { wch: 20 },
-        { wch: 24 },
-        { wch: 18 },
-        { wch: 18 },
-        { wch: 20 },
-      ];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Danh Sách Face ID');
-
-      const now = new Date();
-      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      XLSX.writeFile(wb, `Danh_Sach_Face_ID_NTU_${todayIso}.xlsx`);
-      toast.success('Đã xuất Danh sách Face ID (.xlsx) thành công!');
-    } catch (err) {
-      console.error('Lỗi khi xuất Danh sách Face ID:', err);
-      toast.error('Lỗi khi đóng gói tệp Excel.');
-    }
-  };
-
   const totalEmployeesCount = employeeList.length || 0;
   const unregisteredCount = Math.max(0, totalEmployeesCount - totalRegisteredCount);
   const coveragePercent =
     totalEmployeesCount > 0 ? Math.round((totalRegisteredCount / totalEmployeesCount) * 100) : 0;
-  const isAiReady = serviceHealth?.status === 'ok' && serviceHealth?.ready !== false;
-  const isAiStarting = serviceHealth?.status === 'ok' && serviceHealth?.ready === false;
 
   return {
     authUser,
@@ -518,7 +431,6 @@ export function useTrangDangKyKhuonMat() {
     toggleDeptCollapse,
     canManageOthers,
     loadStatus,
-    loadHealth,
     searchEmployees,
     handleTogglePageSizeMenu,
     handleOpenEmployeeEnroll,
@@ -531,11 +443,8 @@ export function useTrangDangKyKhuonMat() {
     paginatedEmployees,
     paginatedDepartmentGroups,
     totalRegisteredCount,
-    handleExportFaceExcel,
     totalEmployeesCount,
     unregisteredCount,
     coveragePercent,
-    isAiReady,
-    isAiStarting,
   };
 }

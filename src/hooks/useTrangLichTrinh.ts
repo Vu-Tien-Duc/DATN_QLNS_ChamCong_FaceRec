@@ -22,7 +22,6 @@ import {
   sortShiftsByPeriod,
   buildHierarchicalDeptOptions,
   computeWeekDaysList,
-  computeCalendarDays,
   filterSchedulesList,
   buildScheduleSearchIndexMap,
   filterFormLecturersList,
@@ -91,7 +90,6 @@ export function useTrangLichTrinh() {
   const [formSubjectDeptFilter, setFormSubjectDeptFilter] = useState<string>('');
 
   const [weekRefDate, setWeekRefDate] = useState<Date>(() => new Date());
-  const [calendarMonthDate, setCalendarMonthDate] = useState<Date>(() => new Date());
   const [tablePage, setTablePage] = useState<number>(1);
   const [tablePageSize, setTablePageSize] = useState<number>(10);
 
@@ -329,17 +327,6 @@ export function useTrangLichTrinh() {
   };
 
   const handleTodayWeek = () => setWeekRefDate(new Date());
-
-  const calendarDays = useMemo(
-    () => computeCalendarDays(calendarMonthDate),
-    [calendarMonthDate]
-  );
-
-  const handlePrevMonth = () =>
-    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-  const handleNextMonth = () =>
-    setCalendarMonthDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
-  const handleTodayMonth = () => setCalendarMonthDate(new Date());
 
   const resetFormModalState = () => {
     setConflictError(null);
@@ -582,7 +569,6 @@ export function useTrangLichTrinh() {
     formSubjectSearch, setFormSubjectSearch,
     formSubjectDeptFilter, setFormSubjectDeptFilter,
     weekRefDate, setWeekRefDate,
-    calendarMonthDate,
     tablePage, setTablePage,
     tablePageSize, setTablePageSize,
     shifts, subjects, lecturers, departments,
@@ -616,8 +602,6 @@ export function useTrangLichTrinh() {
     weekDaysList,
     displayedDays,
     handlePrevWeek, handleNextWeek, handleTodayWeek,
-    calendarDays,
-    handlePrevMonth, handleNextMonth, handleTodayMonth,
     openCreateModal, openEditModal, openDetailModal, openExceptionModal,
     isSubjectRequired,
     isAdministrativeScheduleForm,

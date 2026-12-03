@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { departmentApi } from '../services/phongBan.api';
@@ -10,11 +9,6 @@ import {
   CreateSubjectPayload,
 } from '../services/monHoc.api';
 import { hasRole, canManageSubjects } from '../utils/phanQuyen';
-
-const sanitizeExcelCell = (value: unknown): string => {
-  const str = String(value ?? '');
-  return /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-};
 
 export function useTrangMonHoc() {
   const { user } = useAuthStore();
@@ -164,54 +158,6 @@ export function useTrangMonHoc() {
     [departments]
   );
 
-  const handleExportExcel = () => {
-    if (displayedSubjects.length === 0) {
-      toast.error('Không có dữ liệu môn học để xuất file Excel.');
-      return;
-    }
-
-    try {
-      const dataRows = displayedSubjects.map((s, idx) => ({
-        STT: idx + 1,
-        'Mã Môn Học': sanitizeExcelCell(s.ma_mon || '--'),
-        'Tên Môn Học': sanitizeExcelCell(s.ten_mon || '--'),
-        'Số Tín Chỉ': s.so_tin_chi || 0,
-        'Định Mức Giờ Chuẩn': `${(s.so_tin_chi || 0) * 15} tiết chuẩn`,
-        'Khoa / Bộ Môn Phụ Trách': sanitizeExcelCell(getDepartmentName(s.phong_ban_id)),
-        'Trạng Thái Giảng Dạy': s.kich_hoat ? 'Đang giảng dạy' : 'Tạm ngưng',
-        'Mô Tả / Đề Cương': sanitizeExcelCell(s.mo_ta || ''),
-      }));
-
-      const ws = XLSX.utils.json_to_sheet(dataRows);
-      ws['!cols'] = [
-        { wch: 6 },
-        { wch: 15 },
-        { wch: 32 },
-        { wch: 12 },
-        { wch: 22 },
-        { wch: 28 },
-        { wch: 22 },
-        { wch: 35 },
-      ];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Danh Mục Môn Học');
-
-      const vnDateSlug = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Ho_Chi_Minh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date());
-      const fileName = `Danh_Muc_Mon_Hoc_NTU_${vnDateSlug}.xlsx`;
-      XLSX.writeFile(wb, fileName);
-      toast.success('Đã xuất Danh mục môn học (.xlsx) thành công!');
-    } catch (err) {
-      console.error('Lỗi khi xuất file Excel:', err);
-      toast.error('Không thể xuất file danh mục môn học.');
-    }
-  };
-
   const openCreateModal = () => {
     setFormData({
       ma_mon: '',
@@ -339,7 +285,6 @@ export function useTrangMonHoc() {
     kpis,
     handleResetFilters,
     getDepartmentName,
-    handleExportExcel,
     openCreateModal,
     openEditModal,
     handleFormSubmit,
