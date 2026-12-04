@@ -248,25 +248,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   switchDemoRole: async (role: UserRoleLegacy) => {
-    const roleEmails: Partial<Record<UserRoleLegacy, string>> = {
-      admin: 'admin@ntu.edu.vn',
-      bgh: 'hieutruong@ntu.edu.vn',
-      truong_khoa: 'truongkhoa.cntt@ntu.edu.vn',
-      pho_khoa: 'phokhoa.cntt@ntu.edu.vn',
-      truong_bo_mon: 'truongbomon.cnpm@ntu.edu.vn',
-      giang_vien: 'ducvt.gv@ntu.edu.vn',
-      tccb: 'tccb@ntu.edu.vn',
-      dao_tao: 'daotao@ntu.edu.vn',
-      ke_toan: 'ketoan@ntu.edu.vn',
+    const roleLoginIds: Partial<Record<UserRoleLegacy, string>> = {
+      admin: 'ADMIN01',
+      bgh: 'BGH01',
+      truong_khoa: 'TK_CNTT01',
+      pho_khoa: 'PK_CNTT01',
+      truong_bo_mon: 'TBM_CNPM01',
+      giang_vien: 'GV_CNTT01',
+      tccb: 'TCCB01',
+      dao_tao: 'DAOTAO01',
+      ke_toan: 'KT01',
     };
 
-    const targetEmail = roleEmails[role];
-    if (!targetEmail) {
+    const targetLoginId = roleLoginIds[role];
+    if (!targetLoginId) {
       toast.error(`Không tìm thấy tài khoản thử nghiệm cho vai trò ${role}.`);
       return;
     }
 
-    const ok = await get().login({ email: targetEmail, mat_khau: '123456' });
+    const ok = await get().login({ email: targetLoginId, mat_khau: '123456' });
     if (ok) {
       toast.success(`Đã đăng nhập xác thực thành công vai trò: ${role.toUpperCase()}`);
     }

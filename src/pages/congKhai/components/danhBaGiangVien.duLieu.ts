@@ -85,15 +85,15 @@ export const NEWS_LIST: NewsItem[] = [
   {
     id: 'news-1',
     title:
-      'Trường Đại học Nguyễn Trãi đẩy mạnh chuyển đổi số trong quản trị đại học và đào tạo ứng dụng năm 2026',
+      'Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự',
     date: '14/11/2026',
     category: 'Tin tiêu điểm',
     summary:
-      'Nhà trường triển khai đồng bộ hệ thống quản trị nhân sự, lịch giảng dạy và điểm danh sinh trắc học kết hợp cổng thông tin học thuật công khai.',
+      'Nền tảng quản lý nhân sự, lịch trình và chấm công bằng nhận diện khuôn mặt.',
     content: [
-      'Trong chiến lược phát triển giai đoạn 2025 - 2030, Trường Đại học Nguyễn Trãi (NTU) tập trung hiện đại hóa hạ tầng công nghệ thông tin phục vụ công tác giảng dạy và quản trị đại học.',
-      'Hệ thống tích hợp cơ sở dữ liệu cán bộ giảng viên, lịch trình giảng dạy và nhận diện khuôn mặt hỗ trợ tự động hóa quy trình chấm công, minh bạch hóa dữ liệu học thuật.',
-      'Sinh viên và giảng viên có thể tra cứu trực tiếp danh bạ học thuật, thông tin bộ môn và các hướng nghiên cứu ngay trên cổng thông tin điện tử của Nhà trường.',
+      'Hệ thống ứng dụng thị giác máy tính để nhận diện khuôn mặt, hỗ trợ tự động hóa quy trình chấm công nhân sự.',
+      'Nền tảng tích hợp dữ liệu nhân sự, lịch trình, đơn từ và báo cáo trong một giao diện thống nhất.',
+      'Người dùng có thể theo dõi thông tin chấm công và tra cứu danh bạ trực tiếp trên hệ thống.',
     ],
     image:
       'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1000&q=80',
@@ -130,14 +130,13 @@ export const NEWS_LIST: NewsItem[] = [
   },
   {
     id: 'news-4',
-    title: 'Thông báo Tuyển sinh Đại học Chính quy năm 2026 và Chính sách Học bổng Nguyễn Trãi',
+    title: 'Cập nhật tính năng quản lý nhân sự và chấm công',
     date: '01/11/2026',
     category: 'Tuyển sinh',
-    summary:
-      'Công bố các phương thức xét tuyển đại học chính quy năm 2026 cùng quỹ học bổng khuyến khích tài năng dành cho tân sinh viên.',
+    summary: 'Thông tin các chức năng hỗ trợ quản lý hồ sơ nhân sự và theo dõi chấm công.',
     content: [
-      'Nhà trường xét tuyển theo kết quả kỳ thi tốt nghiệp THPT, xét tuyển học bạ THPT và xét tuyển kết hợp chứng chỉ quốc tế.',
-      'Thí sinh có thể đăng ký tư vấn trực tuyến ngay trên cổng thông tin tuyển sinh của trường.',
+      'Hệ thống hỗ trợ quản lý hồ sơ nhân sự, lịch trình công tác và dữ liệu chấm công.',
+      'Báo cáo được tổng hợp để hỗ trợ theo dõi và tra cứu thông tin.',
     ],
     image:
       'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=600&q=80',
@@ -149,13 +148,13 @@ export const UPCOMING_EVENTS = [
     day: '20',
     month: 'Th11',
     title: 'Lễ kỷ niệm Ngày Nhà giáo Việt Nam 20/11 & Vinh danh Giảng viên tiêu biểu',
-    location: 'Hội trường lớn - Cơ sở 28A Lê Trọng Tấn',
+    location: 'Hội trường lớn',
   },
   {
     day: '28',
     month: 'Th11',
-    title: 'Ngày hội Việc làm & Kết nối Doanh nghiệp NTU Career Fair 2026',
-    location: 'Khuôn viên Trung tâm ĐH Nguyễn Trãi',
+    title: 'Tổng quan hệ thống chấm công nhân sự',
+    location: 'Ứng dụng trực tuyến',
   },
   {
     day: '05',

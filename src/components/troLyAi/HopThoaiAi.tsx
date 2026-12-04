@@ -84,7 +84,7 @@ export const AiChatBox: React.FC = () => {
                 setIsOpen(true);
               }
             }}
-            aria-label="Mở Trợ lý AI NTU Pug Mascot"
+            aria-label="Mở Trợ lý AI"
           >
             {/* Mascot Character with shadow & pulse indicator */}
             <div className="relative filter drop-shadow-2xl scale-[0.82] sm:scale-100 origin-bottom-right">
@@ -92,7 +92,7 @@ export const AiChatBox: React.FC = () => {
                 directions="/mascots/pug-directions.webp"
                 reactions="/mascots/pug-reactions.webp"
                 size={88}
-                label="Trợ lý AI NTU Pug Mascot"
+                label="Trợ lý AI"
               />
               <span className="absolute top-1 right-2 flex h-3.5 w-3.5 pointer-events-none">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
@@ -103,7 +103,7 @@ export const AiChatBox: React.FC = () => {
             {/* Tooltip khi chưa mở (ẩn trên màn hình chạm mobile) */}
             <div className="hidden sm:flex absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Trợ lý AI NTU • Nhấn để trò chuyện!</span>
+              <span>Trợ lý AI • Nhấn để trò chuyện!</span>
             </div>
           </div>
         </div>
@@ -126,13 +126,13 @@ export const AiChatBox: React.FC = () => {
                   directions="/mascots/pug-directions.webp"
                   reactions="/mascots/pug-reactions.webp"
                   size={40}
-                  label="Trợ lý AI NTU Pug Mascot"
+                  label="Trợ lý AI"
                 />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   <h3 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
-                    Trợ Lý AI NTU
+                    Trợ Lý AI
                   </h3>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30 text-[10px] font-semibold shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />

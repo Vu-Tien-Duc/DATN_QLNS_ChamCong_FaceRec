@@ -27,6 +27,7 @@ export const KhungDiemDanhTrucTuyenVaQr: React.FC<KhungDiemDanhTrucTuyenVaQrProp
     authUser,
     now,
     campus,
+    campusConfigError,
     coords,
     gpsLoading,
     gpsError,
@@ -70,6 +71,17 @@ export const KhungDiemDanhTrucTuyenVaQr: React.FC<KhungDiemDanhTrucTuyenVaQrProp
     onSuccess,
   });
 
+  if (mode === 'qr' && !allowPersonalCheckIn && !allowKioskQrDisplay) {
+    return (
+      <div
+        role="alert"
+        className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+      >
+        Bạn không có quyền sử dụng chức năng điểm danh QR.
+      </div>
+    );
+  }
+
   if (mode === 'online') {
     return (
       <KhungDiemDanhGps
@@ -79,6 +91,7 @@ export const KhungDiemDanhTrucTuyenVaQr: React.FC<KhungDiemDanhTrucTuyenVaQrProp
         now={now}
         authUser={authUser}
         campus={campus}
+        campusConfigError={campusConfigError}
         coords={coords}
         gpsLoading={gpsLoading}
         gpsError={gpsError}

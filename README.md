@@ -1,6 +1,6 @@
-# Quản lý nhân sự và chấm công nhận diện khuôn mặt
+# Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
 
-Ứng dụng quản lý nhân sự, lịch trình, nghỉ phép, tiền lương và chấm công cho Đại học Nguyễn Trãi. Hệ thống gồm frontend React, REST API Node.js và dịch vụ nhận diện khuôn mặt Python.
+Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự. Hệ thống gồm frontend React, REST API Node.js và dịch vụ nhận diện khuôn mặt Python.
 
 ## Kiến trúc và công nghệ
 
@@ -72,7 +72,28 @@ docs/               Tài liệu kỹ thuật và nghiệp vụ
 
    Lệnh này khởi chạy API, Vite và Face Service. Có thể chạy riêng bằng `npm run dev:server`, `npm run dev:client` hoặc `npm run dev:face`.
 
-Docker Compose được cung cấp tại `docker-compose.yml`; cần cấu hình secrets và database trước khi dùng ngoài môi trường local.
+## Chạy bằng Docker Compose
+
+1. Tạo file cấu hình riêng và thay tất cả giá trị `replace_with_*` bằng secrets ngẫu nhiên:
+
+   ```powershell
+   Copy-Item .env.docker.example .env
+   ```
+
+2. Tạo database SQL Server, áp dụng schema `docs/schema_3nf_sqlserver.sql` và tạo SQL login riêng cho ứng dụng. Cấp cho login đúng quyền cần thiết trên database; không dùng tài khoản `sa` cho backend.
+3. Trong MinIO, tạo bucket theo `MINIO_BUCKET_NAME` và tạo user ứng dụng riêng với policy chỉ cho phép liệt kê bucket cùng đọc/ghi/xóa object trong bucket đó. Không cấu hình `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` làm credentials của web app.
+4. Chọn `MSSQL_PID` theo giấy phép SQL Server. Không dùng Developer Edition trong production. Giữ `BIOMETRIC_ENCRYPTION_KEY` ổn định và sao lưu an toàn; thay khóa sẽ khiến dữ liệu sinh trắc đã mã hóa không thể giải mã.
+5. Kiểm tra cấu hình và khởi động:
+
+   ```powershell
+   docker compose config --quiet
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   Web mặc định chỉ bind `127.0.0.1:5000`, phù hợp đặt sau reverse proxy có HTTPS. MinIO API/console chỉ bind loopback (`127.0.0.1:9002`/`9003`) để quản trị trên host hoặc qua SSH tunnel; SQL Server, Redis và Face Service không publish cổng host. Nếu không dùng reverse proxy, đặt `WEB_BIND_ADDRESS=0.0.0.0` và cấu hình firewall/TLS ở hạ tầng triển khai.
+
+Compose không tự tạo database/schema hay login ứng dụng. Các volume Docker hiện có cho database, Redis, MinIO và model Face Service được giữ nguyên tên để tiếp tục dùng dữ liệu hiện tại; uploads tiếp tục dùng thư mục `./uploads`. Sao lưu các volume và thư mục này định kỳ.
 
 ## Kiểm tra chất lượng
 

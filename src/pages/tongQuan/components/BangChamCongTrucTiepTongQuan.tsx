@@ -176,7 +176,7 @@ export const TongQuanLivePunchTable: React.FC<TongQuanLivePunchTableProps> = ({
                           {userObj?.ho_ten || 'Cán bộ'}
                         </span>
                         <span className="text-[10px] font-mono text-slate-400 truncate">
-                          {userObj?.ma_can_bo || 'NTU-CB'} • {roleLabel}
+                          {userObj?.ma_can_bo || 'CB'} • {roleLabel}
                         </span>
                       </div>
                     </div>
@@ -280,7 +280,7 @@ export const TongQuanLivePunchTable: React.FC<TongQuanLivePunchTableProps> = ({
                               {userObj?.ho_ten || 'Cán bộ'}
                             </span>
                             <span className="text-[10px] font-mono text-slate-400 truncate block">
-                              {userObj?.ma_can_bo || 'NTU'} • {roleLabel}
+                              {userObj?.ma_can_bo || 'CB'} • {roleLabel}
                             </span>
                           </div>
                         </div>

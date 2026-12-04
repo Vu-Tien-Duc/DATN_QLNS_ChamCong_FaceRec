@@ -10,37 +10,37 @@ export const PublicFooter: React.FC = () => {
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded bg-white p-1 flex items-center justify-center shrink-0">
-              <img src="/logo.png" alt="NTU Logo" className="w-full h-full object-contain" />
+              <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white uppercase">
-                TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI
+              <h3 className="text-sm font-bold text-white">
+                ỨNG DỤNG THỊ GIÁC MÁY TÍNH XÂY DỰNG HỆ THỐNG CHẤM CÔNG NHÂN SỰ
               </h3>
               <p className="text-xs text-[#f37021] font-semibold">
-                NGUYEN TRAI UNIVERSITY
+                HỆ THỐNG CHẤM CÔNG NHÂN SỰ
               </p>
             </div>
           </div>
           <div className="space-y-2 text-xs text-slate-300 pt-2">
             <p className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-[#f37021] shrink-0 mt-0.5" />
-              <span>Số 28A Lê Trọng Tấn, Quận Hà Đông, TP. Hà Nội</span>
+              <span>Quản lý nhân sự và chấm công bằng thị giác máy tính</span>
             </p>
             <p className="flex items-center gap-2">
               <Phone className="w-4 h-4 text-[#f37021] shrink-0" />
-              <span>(024) 3748 1830 - Hotline: 0981 922 641</span>
+              <span>Hệ thống hỗ trợ chấm công nhận diện khuôn mặt</span>
             </p>
             <p className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-[#f37021] shrink-0" />
-              <span>daihocnguyentrai@gmail.com</span>
+              <span>Hỗ trợ hệ thống chấm công nhân sự</span>
             </p>
           </div>
         </div>
 
-        {/* Cột 2: Về Đại học Nguyễn Trãi */}
+        {/* Cột 2: Thông tin hệ thống */}
         <div className="space-y-3">
           <h4 className="text-xs font-bold text-white uppercase tracking-wider border-b border-white/15 pb-2">
-            Về Đại học Nguyễn Trãi
+            Về hệ thống
           </h4>
           <ul className="space-y-2 text-xs text-slate-300">
             <li>
@@ -125,8 +125,7 @@ export const PublicFooter: React.FC = () => {
       {/* Bản quyền */}
       <div className="bg-[#001f42] py-4 px-4 text-center text-xs text-slate-400 border-t border-white/10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>© 2026 Trường Đại học Nguyễn Trãi (Nguyen Trai University - NTU).</span>
-          <span>Đồ án Tốt nghiệp • Vũ Tiến Đức (2310900023)</span>
+          <span>Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự</span>
         </div>
       </div>
     </footer>

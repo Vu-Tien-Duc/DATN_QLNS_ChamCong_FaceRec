@@ -21,7 +21,8 @@ interface KhungDiemDanhGpsProps {
   onChangeActionType: (next: 'check_in' | 'check_out') => void;
   now: Date;
   authUser: UserProfile | null;
-  campus: CampusConfig;
+  campus: CampusConfig | null;
+  campusConfigError: string;
   coords: { lat: number; lng: number; accuracy?: number } | null;
   gpsLoading: boolean;
   gpsError: string;
@@ -42,6 +43,7 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
   now,
   authUser,
   campus,
+  campusConfigError,
   coords,
   gpsLoading,
   gpsError,
@@ -135,14 +137,30 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
           >
             <MapPin className="w-4 h-4" />
           </div>
-          <div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              Xác thực vị trí khuôn viên ({campus.name})
+          {campus ? (
+            <div>
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Xác thực vị trí khuôn viên ({campus.name})
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Bán kính hợp lệ: <strong>{campus.radiusMeters} m</strong>
+              </div>
+              {campus.isFallback && (
+                <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                  Đang dùng cấu hình dự phòng của máy chủ; cần xác minh tọa độ môi trường.
+                </div>
+              )}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Bán kính hợp lệ: <strong>{campus.radiusMeters} m</strong>
+          ) : (
+            <div>
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Chưa có cấu hình cơ sở
+              </div>
+              <div className="text-[11px] text-amber-700 dark:text-amber-300">
+                {campusConfigError || 'Đang tải cấu hình cơ sở...'}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <button

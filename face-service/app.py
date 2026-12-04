@@ -2,7 +2,6 @@
 =============================================================================
 HỆ THỐNG ĐIỂM DANH & QUẢN LÝ NHÂN SỰ - THỊ GIÁC MÁY TÍNH
 Module AI: FastAPI InsightFace Microservice (Lightweight & High-Performance)
-Tác giả đồ án: Vũ Tiến Đức - MSV: 2310900023
 Kiến trúc: Chuẩn RESTful Face AI Đa Nhiệm Vụ (Tách module routers & services:
 Health, 3D Pose, Enrollment, Recognition 1:N, Verify 1:1, In-Memory RAM Index, Anti-Spoofing)
 =============================================================================
@@ -59,7 +58,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Face Recognition & Attendance Service (InsightFace)",
-    description="Dịch vụ nhận diện khuôn mặt chấm công & thị giác máy tính - Đồ án tốt nghiệp Vũ Tiến Đức (2310900023)",
+    description="Dịch vụ nhận diện khuôn mặt chấm công và xử lý thị giác máy tính.",
     version="2.5.0",
     lifespan=lifespan,
 )

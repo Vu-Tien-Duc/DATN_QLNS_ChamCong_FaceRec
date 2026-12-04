@@ -21,6 +21,7 @@ export const FacultyDirectory: React.FC = () => {
   const [stats, setStats] = useState<FacultyStats | null>(null);
   const [departments, setDepartments] = useState<DepartmentSummary[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
@@ -61,6 +62,7 @@ export const FacultyDirectory: React.FC = () => {
 
   const fetchFaculty = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const isAcademicRank = selectedDegree === 'giao_su' || selectedDegree === 'pho_giao_su';
       const res = await publicFacultyApi.getList({
@@ -78,6 +80,7 @@ export const FacultyDirectory: React.FC = () => {
       }
     } catch {
       setItems([]);
+      setLoadError('Không thể kết nối máy chủ để tải danh bạ giảng viên.');
     } finally {
       setLoading(false);
     }
@@ -155,7 +158,7 @@ export const FacultyDirectory: React.FC = () => {
               CƠ SỞ DỮ LIỆU HỌC THUẬT CÔNG KHAI
             </span>
             <h2 className="text-2xl font-bold text-[#002b5c] mt-0.5">
-              Đội ngũ Cán bộ &amp; Giảng viên Trường Đại học Nguyễn Trãi
+              Danh bạ nhân sự
             </h2>
           </div>
 
@@ -227,6 +230,17 @@ export const FacultyDirectory: React.FC = () => {
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div key={n} className="h-56 bg-white rounded border border-slate-200 p-5 animate-pulse" />
               ))}
+            </div>
+          ) : loadError ? (
+            <div className="bg-white rounded border border-rose-200 p-10 text-center space-y-3">
+              <p className="text-sm font-semibold text-rose-600">{loadError}</p>
+              <button
+                type="button"
+                onClick={fetchFaculty}
+                className="px-4 py-2 bg-[#002b5c] text-white text-xs font-bold rounded cursor-pointer"
+              >
+                Thử lại
+              </button>
             </div>
           ) : items.length === 0 ? (
             <div className="bg-white rounded border border-slate-200 p-10 text-center space-y-3">

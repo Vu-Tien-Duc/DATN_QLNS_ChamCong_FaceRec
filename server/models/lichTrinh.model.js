@@ -55,6 +55,18 @@ LichTrinh.init(
         if (this.gio_bat_dau && this.gio_ket_thuc && this.gio_ket_thuc <= this.gio_bat_dau) {
           throw new Error('Giờ kết thúc phải sau giờ bắt đầu');
         }
+        if (this.loai_lich === 'day_bu') {
+          if (this.lap_lai_hang_tuan !== false) {
+            throw new Error('Lịch dạy bù không được phép lặp lại hàng tuần');
+          }
+          if (
+            this.ngay_bat_dau &&
+            this.ngay_ket_thuc &&
+            String(this.ngay_bat_dau).slice(0, 10) !== String(this.ngay_ket_thuc).slice(0, 10)
+          ) {
+            throw new Error('Lịch dạy bù chỉ được phép diễn ra trong một ngày duy nhất');
+          }
+        }
       },
     },
     indexes: [

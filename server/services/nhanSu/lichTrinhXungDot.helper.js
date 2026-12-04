@@ -12,6 +12,7 @@ const {
   NgayNghiLe,
 } = require('../../models');
 const { resolveSingleOccurrenceTimestamp } = require('../../utils/ngayLichTrinh.utils');
+const { getVietnamTime } = require('../../utils/thoiGianChamCong.utils');
 const { isUserInDeanScope } = require('../../utils/phamViTruongKhoa');
 const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
@@ -154,26 +155,66 @@ const ADMIN_STAFF_ROLES = new Set([
   ROLES.NHAN_VIEN,
 ]);
 
+const TEACHING_CAPABLE_ROLES = new Set([
+  ROLES.GIANG_VIEN,
+  ROLES.TRUONG_KHOA,
+  ROLES.PHO_KHOA,
+  ROLES.TRUONG_BO_MON,
+  ROLES.PHO_BO_MON,
+]);
+
 const isAdminShiftName = (shiftName = '') => {
   const normalized = String(shiftName || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd');
-  return normalized.includes('hanh chinh');
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized || /\btiet\s*\d/.test(normalized)) return false;
+  return /(hanh chinh|van phong|ca ngay|truc hanh chinh)/.test(normalized);
 };
 
-// Giảng viên (không phải nhân viên hành chính / Ca Hành chính) bắt buộc phải chọn Môn học
+const extractPeriodRangeFromShiftName = (shiftName = '') => {
+  const normalized = String(shiftName || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+  const match = normalized.match(/tiet\s*(\d+)\s*[-–]\s*(\d+)/);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) return null;
+  return { startPeriod: start, endPeriod: end, maxPeriods: end - start + 1 };
+};
+
+const isTeachingCapableUser = (userDoc) => {
+  if (!userDoc) return false;
+  const role = String(userDoc.vai_tro_chinh || '').trim().toLowerCase();
+  const staffType = String(userDoc.ho_so?.loai_nhan_su || userDoc.loai_nhan_su || '').trim().toLowerCase();
+  if (ADMIN_STAFF_ROLES.has(role) && staffType !== 'giang_vien') return false;
+  return staffType === 'giang_vien' || TEACHING_CAPABLE_ROLES.has(role);
+};
+
+// Chặn xếp nhân sự hành chính thuần (chấm công tự động theo Ca Hành chính T2-T6) vào Thời khóa biểu giảng dạy
+const assertTeachingCapableTarget = (userDoc) => {
+  if (!isTeachingCapableUser(userDoc)) {
+    throw new ServiceError(
+      'Nhân sự khối hành chính chấm công tự động theo Ca Hành chính (Thứ 2 – Thứ 6), không xếp vào Thời khóa biểu giảng dạy.',
+      400,
+      'SCHEDULE_NON_TEACHING_STAFF_FORBIDDEN'
+    );
+  }
+};
+
+// Giảng viên và lãnh đạo khoa/bộ môn khi xếp ca giảng dạy (không phải Ca Hành chính) bắt buộc phải chọn Môn học
 const assertSubjectRequiredIfLecturer = ({ userDoc, shiftDoc, mon_hoc_id }) => {
   if (!userDoc || mon_hoc_id) return;
   if (isAdminShiftName(shiftDoc?.ten_ca)) return;
-  const role = String(userDoc.vai_tro_chinh || '').trim().toLowerCase();
-  if (!role || ADMIN_STAFF_ROLES.has(role)) return;
-  const staffType = String(userDoc.ho_so?.loai_nhan_su || userDoc.loai_nhan_su || '').trim().toLowerCase();
-  if (staffType && staffType !== 'giang_vien') return;
-  if (role === ROLES.GIANG_VIEN) {
+  if (isTeachingCapableUser(userDoc)) {
     throw new ServiceError(
-      'Phân công lịch cho Giảng viên bắt buộc phải chọn Môn học (không được để trống trừ Ca Hành chính).',
+      'Phân công ca giảng dạy cho Giảng viên / Lãnh đạo chuyên môn bắt buộc phải chọn Môn học (chỉ được bỏ trống khi xếp Ca Hành chính).',
       400,
       'SCHEDULE_SUBJECT_REQUIRED'
     );
@@ -254,6 +295,50 @@ const validateHolidayForScheduleDate = async (dateStr) => {
       'SCHEDULE_HOLIDAY_CONFLICT'
     );
   }
+};
+
+// Khóa cứng quy tắc lịch dạy bù: chỉ diễn ra 1 ngày duy nhất, không lặp lại hàng tuần, không trùng ngày lễ
+const validateAndResolveMakeupSchedule = async ({
+  ngay_day_bu,
+  ngay_bat_dau,
+  ngay_ket_thuc,
+  rawLapLaiHangTuan,
+}) => {
+  if (rawLapLaiHangTuan === true || rawLapLaiHangTuan === 'true' || rawLapLaiHangTuan === 1) {
+    throw new ServiceError(
+      'Lịch dạy bù không được phép lặp lại hàng tuần.',
+      400,
+      'SCHEDULE_MAKEUP_RECURRING_FORBIDDEN'
+    );
+  }
+  const startStr = ngay_bat_dau ? String(ngay_bat_dau).slice(0, 10) : '';
+  const endStr = ngay_ket_thuc ? String(ngay_ket_thuc).slice(0, 10) : '';
+  if (startStr && endStr && startStr !== endStr) {
+    throw new ServiceError(
+      'Lịch dạy bù chỉ được phép diễn ra trong một ngày duy nhất (Ngày bắt đầu phải trùng Ngày kết thúc).',
+      400,
+      'SCHEDULE_MAKEUP_MULTI_DAY_FORBIDDEN'
+    );
+  }
+  const makeupStr = String(ngay_day_bu || startStr).slice(0, 10);
+  if (!isValidCalendarDate(makeupStr)) {
+    throw new ServiceError('Ngày dạy bù không hợp lệ (yêu cầu YYYY-MM-DD).', 400);
+  }
+  if (ngay_day_bu && startStr && String(ngay_day_bu).slice(0, 10) !== startStr) {
+    throw new ServiceError(
+      'Ngày dạy bù phải trùng với Ngày bắt đầu / Ngày kết thúc.',
+      400,
+      'SCHEDULE_MAKEUP_DATE_MISMATCH'
+    );
+  }
+  await validateHolidayForScheduleDate(makeupStr);
+  return {
+    ngay_bat_dau: makeupStr,
+    ngay_ket_thuc: makeupStr,
+    thu_trong_tuan: getVietnamTime(`${makeupStr}T08:00:00+07:00`).getDay(),
+    lap_lai_hang_tuan: false,
+    danh_sach_tuan: [1],
+  };
 };
 
 // Kiểm tra xung đột trùng giảng viên hoặc trùng phòng học vật lý (xét theo ngày lịch thực, ngoại lệ dạy bù & đơn đổi ca)
@@ -494,6 +579,7 @@ const validateScheduleTimeAndDates = ({
   ngay_bat_dau,
   ngay_ket_thuc,
   ban_kinh_met,
+  shiftDoc = null,
 }) => {
   const weekday = Number(thu_trong_tuan);
   if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
@@ -506,10 +592,14 @@ const validateScheduleTimeAndDates = ({
     throw new ServiceError('Ngày bắt đầu không được lớn hơn ngày kết thúc.', 400);
   }
   const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
-  if (!timeRegex.test(String(gio_bat_dau || '').trim()) || !timeRegex.test(String(gio_ket_thuc || '').trim())) {
+  const cleanStartTime = String(gio_bat_dau || '').trim();
+  const cleanEndTime = String(gio_ket_thuc || '').trim();
+  if (!timeRegex.test(cleanStartTime) || !timeRegex.test(cleanEndTime)) {
     throw new ServiceError('Giờ bắt đầu và giờ kết thúc phải có định dạng HH:mm.', 400);
   }
-  if (timeStringToMinutes(String(gio_ket_thuc).trim()) <= timeStringToMinutes(String(gio_bat_dau).trim())) {
+  const startMin = timeStringToMinutes(cleanStartTime);
+  const endMin = timeStringToMinutes(cleanEndTime);
+  if (endMin <= startMin) {
     throw new ServiceError('Giờ kết thúc phải sau giờ bắt đầu.', 400);
   }
   if (!Number.isFinite(Number(tiet_bat_dau)) || Number(tiet_bat_dau) < 1) {
@@ -520,6 +610,72 @@ const validateScheduleTimeAndDates = ({
   }
   if (ban_kinh_met !== undefined && (!Number.isFinite(Number(ban_kinh_met)) || Number(ban_kinh_met) < 1)) {
     throw new ServiceError('Bán kính điểm danh (ban_kinh_met) phải lớn hơn hoặc bằng 1 mét.', 400);
+  }
+
+  if (shiftDoc) {
+    const shiftStart = String(shiftDoc.gio_bat_dau || '').slice(0, 5);
+    const shiftEnd = String(shiftDoc.gio_ket_thuc || '').slice(0, 5);
+    if (timeRegex.test(shiftStart) && timeRegex.test(shiftEnd)) {
+      const shiftStartMin = timeStringToMinutes(shiftStart);
+      const shiftEndMin = timeStringToMinutes(shiftEnd);
+      if (shiftEndMin > shiftStartMin && (startMin < shiftStartMin || endMin > shiftEndMin)) {
+        throw new ServiceError(
+          `Khung giờ (${cleanStartTime} - ${cleanEndTime}) phải nằm trong khung giờ của ca "${shiftDoc.ten_ca}" (${shiftStart} - ${shiftEnd}).`,
+          400,
+          'SCHEDULE_TIME_OUTSIDE_SHIFT'
+        );
+      }
+    }
+
+    if (!isAdminShiftName(shiftDoc.ten_ca)) {
+      const periodRange = extractPeriodRangeFromShiftName(shiftDoc.ten_ca);
+      if (periodRange) {
+        const pStart = Number(tiet_bat_dau);
+        const pEnd = pStart + Number(so_tiet) - 1;
+        if (pStart < periodRange.startPeriod || pEnd > periodRange.endPeriod) {
+          throw new ServiceError(
+            `Tiết học (Tiết ${pStart}-${pEnd}) phải nằm trong khung tiết của ca "${shiftDoc.ten_ca}" (Tiết ${periodRange.startPeriod}-${periodRange.endPeriod}).`,
+            400,
+            'SCHEDULE_PERIOD_OUTSIDE_SHIFT'
+          );
+        }
+      }
+    }
+  }
+};
+
+// Khóa cứng định dạng Năm học (YYYY-YYYY) và đối chiếu Học kỳ với khoảng ngày hiệu lực
+const validateAcademicYearAndSemester = ({ nam_hoc, hoc_ky, ngay_bat_dau, ngay_ket_thuc }) => {
+  const cleanYear = String(nam_hoc || '').trim();
+  const match = cleanYear.match(/^(\d{4})-(\d{4})$/);
+  if (!match) {
+    throw new ServiceError('Năm học phải đúng định dạng YYYY-YYYY (ví dụ: 2026-2027).', 400, 'SCHEDULE_ACADEMIC_YEAR_INVALID');
+  }
+  const y1 = Number(match[1]);
+  const y2 = Number(match[2]);
+  if (y2 !== y1 + 1) {
+    throw new ServiceError('Năm học không hợp lệ (năm kết thúc phải bằng năm bắt đầu + 1).', 400, 'SCHEDULE_ACADEMIC_YEAR_INVALID');
+  }
+
+  const sem = Number(hoc_ky);
+  if (![1, 2, 3].includes(sem)) {
+    throw new ServiceError('Học kỳ phải là 1 (HK1), 2 (HK2) hoặc 3 (HK Hè).', 400, 'SCHEDULE_SEMESTER_INVALID');
+  }
+
+  const startIso = String(ngay_bat_dau || '').slice(0, 10);
+  const endIso = String(ngay_ket_thuc || startIso).slice(0, 10);
+  const semesterWindows = {
+    1: { minStart: `${y1}-08-01`, maxStart: `${y2}-01-31`, maxEnd: `${y2}-03-31`, label: `Học kỳ 1 (${cleanYear})` },
+    2: { minStart: `${y2}-01-01`, maxStart: `${y2}-06-30`, maxEnd: `${y2}-07-31`, label: `Học kỳ 2 (${cleanYear})` },
+    3: { minStart: `${y2}-06-01`, maxStart: `${y2}-08-31`, maxEnd: `${y2}-08-31`, label: `Học kỳ Hè (${cleanYear})` },
+  };
+  const win = semesterWindows[sem];
+  if (startIso < win.minStart || startIso > win.maxStart || endIso > win.maxEnd) {
+    throw new ServiceError(
+      `Khoảng ngày hiệu lực (${startIso} đến ${endIso}) không khớp với ${win.label} (chỉ hợp lệ từ ${win.minStart} đến ${win.maxEnd}).`,
+      400,
+      'SCHEDULE_SEMESTER_DATE_MISMATCH'
+    );
   }
 };
 
@@ -571,11 +727,16 @@ module.exports = {
   hasCommonWeek,
   toUtcDayMs,
   isAdminShiftName,
+  extractPeriodRangeFromShiftName,
+  isTeachingCapableUser,
+  assertTeachingCapableTarget,
   assertSubjectRequiredIfLecturer,
   resolveNonRecurringSingleDate,
   getEffectiveCalendarDates,
   validateHolidayForScheduleDate,
+  validateAndResolveMakeupSchedule,
   detectScheduleConflicts,
   applyLecturerAndSubstituteFilter,
   validateScheduleTimeAndDates,
+  validateAcademicYearAndSemester,
 };

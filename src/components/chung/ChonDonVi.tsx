@@ -212,7 +212,7 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
     const isAdmin = r === 'admin';
 
     // 1. Nhóm Ban Giám Hiệu:
-    // Hiển thị cho BGH, Admin (Quản trị viên toàn trường NTU) hoặc chưa chọn role
+    // Hiển thị cho BGH, Admin hoặc người dùng chưa chọn vai trò
     const allowBgh = isBGH || isAdmin || r === '';
     const bghList = allowBgh
       ? allBgh.filter((d) => {

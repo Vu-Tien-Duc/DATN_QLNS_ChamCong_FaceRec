@@ -114,7 +114,7 @@ export const BangDanhSachDonNghiPhep: React.FC<BangDanhSachDonNghiPhepProps> = (
                 const parenMatch = rawName.match(/^(.*?)\s*\((.*?)\)$/);
                 const displayName = parenMatch ? parenMatch[1].trim() : rawName;
                 const deptTitle = applicant?.don_vi_chinh?.ten_phong_ban || resolveDeptName(applicant?.don_vi_chinh_id);
-                const staffCodeDisplay = applicant?.ma_can_bo || 'NTU-CB';
+                const staffCodeDisplay = applicant?.ma_can_bo || 'CB';
 
                 const canApprove = canApproveRequest(item);
                 const canCancel = canCancelRequest(item);

@@ -380,7 +380,7 @@ export const LeaveRequests: React.FC = () => {
             </span>
             <div className="flex flex-col">
               <span className="text-xs text-slate-900 dark:text-slate-100 font-semibold">
-                Quy định phê duyệt đơn nghỉ phép - Trường ĐH Nguyễn Trãi (Ban hành 2024)
+                Quy định phê duyệt đơn nghỉ phép (Ban hành 2024)
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
                 Đơn có thời gian nghỉ từ 3 ngày trở xuống do Trưởng đơn vị xét duyệt hoàn tất; đơn trên 3 ngày được trình Ban Giám hiệu phê chuẩn sau khi Trưởng đơn vị thông qua.

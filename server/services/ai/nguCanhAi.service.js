@@ -261,7 +261,7 @@ const getLecturerContextData = async (userId) => {
         cac_vai_tro: activeRoles,
         don_vi_chinh_id: user.don_vi_chinh_id ? String(user.don_vi_chinh_id) : null,
         danh_sach_vai_tro: user.danh_sach_vai_tro || [],
-        don_vi: user.don_vi_chinh?.ten_phong_ban || 'Trường Đại học Nguyễn Trãi',
+        don_vi: user.don_vi_chinh?.ten_phong_ban || 'Chưa xác định đơn vị',
         hoc_vi: user.ho_so?.hoc_vi || 'Cử nhân',
       },
       todayDate: todayStr,
@@ -381,8 +381,8 @@ ${scheduleInfo}
     'Nguyên tắc trả lời: Đi thẳng vào nội dung chính, ngắn gọn, chính xác, trình bày bằng Markdown rõ ràng. KHÔNG chào hỏi mở đầu, KHÔNG khen ngợi câu hỏi, KHÔNG tự giới thiệu vai trò và KHÔNG thêm câu mời chào xã giao ở cuối.';
 
   if (selectedMode === 'hr_work') {
-    systemInstruction = `Bạn là Trợ lý Tra cứu Công tác & Nhân sự Đại học Nguyễn Trãi (NTU).
-Bám sát số liệu hồ sơ công tác và quy chế được cung cấp dưới đây. Nếu dữ liệu không có, chỉ rõ thiếu thông tin và gợi ý liên hệ Phòng Đào tạo hoặc Phòng Tổ chức - Hành chính.
+    systemInstruction = `Bạn là trợ lý của Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự.
+Bám sát số liệu hồ sơ công tác và quy định nội bộ được cung cấp dưới đây. Nếu dữ liệu không có, chỉ rõ thiếu thông tin và gợi ý liên hệ quản trị viên hệ thống.
 ${DIRECT_STYLE_RULE}`;
   } else if (selectedMode === 'research') {
     systemInstruction = `Bạn là Trợ lý Học thuật & Nghiên cứu Khoa học.
@@ -439,8 +439,8 @@ ${formattedChunks}
 </tai_lieu_tham_khao>`;
   } else if (ragMissingEvidence) {
     systemInstruction += `\n\n--- CẢNH BÁO THIẾU CĂN CỨ TÀI LIỆU NỘI BỘ (RAG) ---
-Hệ thống đã tìm kiếm trong Kho tài liệu RAG của trường nhưng KHÔNG tìm thấy quy chế/tài liệu phù hợp với câu hỏi này.
-Quy tắc bắt buộc: Tuyệt đối KHÔNG tự bịa đặt hoặc lấy kiến thức bên ngoài để khẳng định đó là quy định của Trường Đại học Nguyễn Trãi. Nếu không có dữ liệu CSDL liên quan kèm theo, hãy nói rõ ràng là hiện chưa tìm thấy căn cứ trong tài liệu nội bộ (Kho RAG) của trường và gợi ý liên hệ Phòng Tổ chức - Hành chính hoặc Phòng Đào tạo để xác minh.`;
+Hệ thống đã tìm kiếm trong Kho tài liệu RAG nhưng KHÔNG tìm thấy quy định/tài liệu phù hợp với câu hỏi này.
+Quy tắc bắt buộc: Tuyệt đối KHÔNG tự bịa đặt hoặc lấy kiến thức bên ngoài để khẳng định đó là quy định nội bộ. Nếu không có dữ liệu CSDL liên quan kèm theo, hãy nói rõ hiện chưa tìm thấy căn cứ trong tài liệu nội bộ và gợi ý liên hệ quản trị viên hệ thống để xác minh.`;
   }
 
   // Bổ sung hướng dẫn xử lý Ảnh / OCR Vision / PDF scan

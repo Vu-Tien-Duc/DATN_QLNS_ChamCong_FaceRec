@@ -240,7 +240,7 @@ export function useTrangPhieuLuong() {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, `Bảng Lương T${selectedMonth}_${selectedYear}`);
 
-      const fileName = `Bang_Luong_NTU_T${selectedMonth}_${selectedYear}.xlsx`;
+      const fileName = `Bang_Luong_T${selectedMonth}_${selectedYear}.xlsx`;
       XLSX.writeFile(wb, fileName);
       toast.success('Đã xuất Bảng lương (.xlsx) thành công!');
     } catch (err: any) {

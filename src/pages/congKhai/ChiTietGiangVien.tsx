@@ -55,9 +55,9 @@ export const FacultyDetail: React.FC = () => {
         faculty.danh_hieu && faculty.danh_hieu !== 'GV' && !hasTitlePrefix
           ? `${faculty.danh_hieu} ${rawName}`
           : rawName;
-      document.title = `${displayTitle} - Hồ sơ khoa học | ĐH Nguyễn Trãi (NTU)`;
+      document.title = 'Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự';
     } else {
-      document.title = 'Hồ sơ Giảng viên & Nhà khoa học | ĐH Nguyễn Trãi (NTU)';
+      document.title = 'Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự';
     }
   }, [faculty]);
 
@@ -181,7 +181,7 @@ export const FacultyDetail: React.FC = () => {
                     Phòng Làm Việc
                   </span>
                   <span className="font-medium text-slate-700">
-                    {faculty.phong_lam_viec || 'Tòa nhà A1, ĐH Nguyễn Trãi (NTU)'}
+                    {faculty.phong_lam_viec || 'Chưa cập nhật'}
                   </span>
                 </div>
               </div>
@@ -282,7 +282,7 @@ export const FacultyDetail: React.FC = () => {
                     </h3>
                     <p className="text-sm text-slate-600 leading-relaxed bg-slate-50/70 p-5 rounded-2xl border border-slate-100">
                       {faculty.tieu_su ||
-                        `${faculty.ho_ten} là giảng viên giàu kinh nghiệm tại ${faculty.khoa}, Trường Đại học Nguyễn Trãi (NTU). Thầy/Cô tích cực tham gia các dự án nghiên cứu khoa học công nghệ, ứng dụng chuyển đổi số và hướng dẫn sinh viên, học viên cao học đạt nhiều thành tích xuất sắc.`}
+                        `${faculty.ho_ten} là nhân sự thuộc ${faculty.khoa}.`}
                     </p>
                   </div>
 
@@ -344,7 +344,7 @@ export const FacultyDetail: React.FC = () => {
                       Định Hướng Đề Tài & Hướng Dẫn Nghiên Cứu
                     </h4>
                     <p className="text-xs text-slate-600 leading-relaxed">
-                      Sẵn sàng tiếp nhận sinh viên đam mê NCKH, học viên Cao học và Nghiên cứu sinh tham gia vào các nhóm nghiên cứu mạnh của Trường Đại học Nguyễn Trãi (NTU) trong các lĩnh vực AI, IoT, Công nghệ phần mềm và Quản trị thông minh.
+                      Thông tin nhân sự và chuyên môn được quản lý tập trung trên Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự.
                     </p>
                   </div>
                 </div>

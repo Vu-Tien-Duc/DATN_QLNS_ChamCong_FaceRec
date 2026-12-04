@@ -8,6 +8,8 @@ import {
   WEEKDAYS,
   computeSingleOccurrenceIso,
   isAdminShiftName,
+  extractPeriodRangeFromShiftName,
+  getDefaultAcademicContext,
 } from './lichTrinh.helpers';
 import {
   ChonNhanSuLichTrinh,
@@ -173,10 +175,25 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                   onChange={(e) => {
                     const sh = shifts.find((s) => s.id === e.target.value);
                     const isAdm = Boolean(sh && isAdminShiftName(sh.ten_ca));
+                    const periodRange = !isAdm ? extractPeriodRangeFromShiftName(sh?.ten_ca) : null;
+                    const academic = getDefaultAcademicContext();
                     setFormData({
                       ...formData,
                       ca_id: e.target.value,
                       mon_hoc_id: isAdm ? '' : formData.mon_hoc_id,
+                      la_truc_tuyen: isAdm ? false : formData.la_truc_tuyen,
+                      tiet_bat_dau: isAdm
+                        ? ''
+                        : periodRange
+                          ? periodRange.tiet_bat_dau
+                          : formData.tiet_bat_dau,
+                      so_tiet: isAdm
+                        ? ''
+                        : periodRange
+                          ? periodRange.so_tiet
+                          : formData.so_tiet,
+                      nam_hoc: formData.nam_hoc || academic.nam_hoc,
+                      hoc_ky: formData.hoc_ky || academic.hoc_ky,
                       gio_bat_dau: sh?.gio_bat_dau || formData.gio_bat_dau,
                       gio_ket_thuc: sh?.gio_ket_thuc || formData.gio_ket_thuc,
                     });
@@ -277,6 +294,7 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
               setFormData={setFormData}
               isLocatingGps={isLocatingGps}
               isAdministrativeScheduleForm={isAdministrativeScheduleForm}
+              selectedShift={shifts.find((s) => s.id === formData.ca_id) || null}
               onLocateGps={onLocateGps}
             />
 

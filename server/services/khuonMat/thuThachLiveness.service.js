@@ -1,6 +1,6 @@
 // Tạo, ký HMAC và xác thực thử thách Liveness 3D chống giả mạo ảnh tĩnh
 const crypto = require('crypto');
-const { redisGet, redisSet } = require('../../config/redis');
+const { isRedisReady, redisGet, redisSetIfAbsent } = require('../../config/redis');
 const { detectFacePose } = require('./ketNoiDichVuKhuonMat');
 const { ServiceError } = require('../../utils/thoiGianChamCong.utils');
 
@@ -15,6 +15,16 @@ const POSE_SYNONYMS = {
 };
 
 const getLivenessSecret = () => process.env.JWT_SECRET || process.env.QR_SECRET || FALLBACK_LIVENESS_SECRET;
+
+const assertLivenessStorageAvailable = () => {
+  if (process.env.NODE_ENV === 'production' && !isRedisReady()) {
+    throw new ServiceError(
+      'Dịch vụ lưu trữ xác thực Liveness chưa sẵn sàng. Vui lòng thử lại sau.',
+      503,
+      'LIVENESS_STORAGE_UNAVAILABLE'
+    );
+  }
+};
 
 const signPayload = (payloadObj) => {
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
@@ -59,6 +69,7 @@ const normalizePoseMatchesChallenge = (challenge, poseRes) => {
 
 // Phát hành thử thách Liveness ngẫu nhiên gắn nguoi_dung_id (hạn 120 giây)
 const issueLivenessChallenge = (nguoi_dung_id) => {
+  assertLivenessStorageAvailable();
   const challenge = LIVENESS_CHALLENGES[Math.floor(Math.random() * LIVENESS_CHALLENGES.length)];
   const nonce = crypto.randomBytes(12).toString('hex');
   const exp = Date.now() + 120 * 1000;
@@ -71,53 +82,85 @@ const issueLivenessChallenge = (nguoi_dung_id) => {
   return { challenge, challengeToken, expiresInSeconds: 120 };
 };
 
-// Xác thực ảnh người dùng thực hiện đúng thử thách Liveness và cấp vé tạm thời gắn nguoi_dung_id
-const verifyLivenessChallenge = async ({ challengeToken, nguoi_dung_id, imageBuffer }) => {
+// Xác thực ảnh nhìn thẳng và ảnh thực hiện thử thách trước khi cấp vé Liveness
+const verifyLivenessChallenge = async ({ challengeToken, nguoi_dung_id, baselineImageBuffer, imageBuffer }) => {
+  assertLivenessStorageAvailable();
   const tokenPayload = verifySignedPayload(
     String(challengeToken || '').trim(),
-    'Thiếu hoặc sai định dạng challengeToken xác thực Liveness.'
+    'Thiếu hoặc sai định dạng challengeToken xác thực Liveness.',
+    'LIVENESS_CHALLENGE_INVALID'
   );
 
   if (tokenPayload?.nguoi_dung_id && String(tokenPayload.nguoi_dung_id) !== String(nguoi_dung_id || '')) {
     throw new ServiceError('Thử thách Liveness không thuộc về tài khoản hiện tại.', 403, 'LIVENESS_USER_MISMATCH');
   }
   if (!tokenPayload?.exp || Date.now() > Number(tokenPayload.exp)) {
-    throw new ServiceError('Thử thách Liveness đã hết hạn. Vui lòng lấy thử thách mới.', 400);
+    throw new ServiceError(
+      'Thử thách Liveness đã hết hạn. Vui lòng lấy thử thách mới.',
+      400,
+      'LIVENESS_CHALLENGE_EXPIRED'
+    );
+  }
+  if (!baselineImageBuffer || !imageBuffer) {
+    throw new ServiceError(
+      'Vui lòng cung cấp ảnh nhìn thẳng và ảnh thực hiện thử thách Liveness.',
+      400,
+      'LIVENESS_IMAGES_REQUIRED'
+    );
   }
 
   const nonceKey = `liveness_nonce:${tokenPayload.nonce}`;
-  if (await redisGet(nonceKey)) {
-    throw new ServiceError('Thử thách Liveness đã được sử dụng. Vui lòng lấy thử thách mới.', 409);
-  }
-  await redisSet(nonceKey, '1', 150);
-
-  if (!imageBuffer) {
-    throw new ServiceError('Vui lòng cung cấp ảnh để xác thực Liveness.', 400);
+  if (!(await redisSetIfAbsent(nonceKey, '1', 150))) {
+    throw new ServiceError(
+      'Thử thách Liveness đã được sử dụng. Vui lòng lấy thử thách mới.',
+      409,
+      'LIVENESS_CHALLENGE_REPLAY'
+    );
   }
 
   const expectedChallenge = String(tokenPayload.challenge || '').toUpperCase();
+  const baselinePoseRes = await detectFacePose({ imageBuffer: baselineImageBuffer });
   const poseRes = await detectFacePose({ imageBuffer });
+  const baselineDetectedPose =
+    typeof baselinePoseRes?.pose === 'object'
+      ? baselinePoseRes.pose.pose_en || baselinePoseRes.pose.pose || ''
+      : baselinePoseRes?.detectedPose || baselinePoseRes?.pose || baselinePoseRes?.data?.pose || '';
   const detectedPose =
     typeof poseRes?.pose === 'object'
       ? poseRes.pose.pose_en || poseRes.pose.pose || ''
       : poseRes?.detectedPose || poseRes?.pose || poseRes?.data?.pose || '';
 
-  const faceDetected = poseRes?.status ? poseRes.status === 'face_detected' : Boolean(poseRes?.face_detected ?? true);
-  const passed = faceDetected && normalizePoseMatchesChallenge(expectedChallenge, poseRes);
+  const hasSingleFace = (poseResult) =>
+    poseResult?.status === 'face_detected' && Number(poseResult.faceCount) === 1;
+  const baselinePassed =
+    hasSingleFace(baselinePoseRes) && normalizePoseMatchesChallenge('STRAIGHT', baselinePoseRes);
+  const passed =
+    baselinePassed &&
+    hasSingleFace(poseRes) &&
+    normalizePoseMatchesChallenge(expectedChallenge, poseRes);
 
   let livenessTicket = null;
   if (passed && nguoi_dung_id) {
     const ticketNonce = crypto.randomBytes(12).toString('hex');
-    livenessTicket = signPayload({
+    const ticketPayload = {
       nonce: ticketNonce,
       nguoi_dung_id: String(nguoi_dung_id),
       exp: Date.now() + 120 * 1000,
-    });
-    await redisSet(`liveness_ticket:${ticketNonce}`, String(nguoi_dung_id), 150).catch(() => {});
+    };
+    if (!(await redisSetIfAbsent(`liveness_ticket:${ticketNonce}`, String(nguoi_dung_id), 150))) {
+      throw new ServiceError(
+        'Không thể cấp vé xác thực Liveness. Vui lòng thực hiện lại thử thách.',
+        503,
+        'LIVENESS_TICKET_STORAGE_FAILED'
+      );
+    }
+    livenessTicket = signPayload(ticketPayload);
   }
 
   return {
     passed,
+    baselinePassed,
+    baselinePose: String(baselineDetectedPose || '').toUpperCase(),
     detectedPose: String(detectedPose || '').toUpperCase(),
     expectedChallenge,
     ...(livenessTicket ? { livenessTicket } : {}),
@@ -143,6 +186,7 @@ const consumeLivenessTicket = async (livenessTicket, nguoi_dung_id, options = {}
     return;
   }
 
+  assertLivenessStorageAvailable();
   const ticketData = verifySignedPayload(ticket, 'Vé xác thực Liveness không hợp lệ.', 'INVALID_LIVENESS_TICKET');
   if (!ticketData?.exp || Date.now() > Number(ticketData.exp)) {
     throw new ServiceError('Vé xác thực Liveness đã hết hạn.', 400, 'LIVENESS_TICKET_EXPIRED');
@@ -153,13 +197,12 @@ const consumeLivenessTicket = async (livenessTicket, nguoi_dung_id, options = {}
 
   const ticketRedisKey = `liveness_ticket:${ticketData.nonce}`;
   const storedTicketOwner = await redisGet(ticketRedisKey);
-  if (storedTicketOwner && String(storedTicketOwner) !== String(nguoi_dung_id)) {
+  if (String(storedTicketOwner || '') !== String(nguoi_dung_id)) {
     throw new ServiceError('Vé Liveness đã bị sử dụng hoặc không hợp lệ.', 409, 'LIVENESS_TICKET_REPLAY');
   }
-  if (storedTicketOwner === 'USED') {
+  if (!(await redisSetIfAbsent(`liveness_ticket_used:${ticketData.nonce}`, 'USED', 150))) {
     throw new ServiceError('Vé Liveness đã được sử dụng.', 409, 'LIVENESS_TICKET_REPLAY');
   }
-  await redisSet(ticketRedisKey, 'USED', 150).catch(() => {});
 };
 
 module.exports = {

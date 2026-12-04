@@ -7,6 +7,7 @@ import { audioFeedback } from '@/utils/amThanh';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { canPersonalCheckIn, canOperateAttendanceKiosk } from '@/utils/phanQuyen';
 import { cameraManager } from '@/utils/quanLyCamera';
+import { getReliableAttendanceLocation } from '@/utils/attendanceGps';
 
 export function useTrangChamCongKhuonMat() {
   const { user: authUser } = useAuthStore();
@@ -248,33 +249,7 @@ export function useTrangChamCongKhuonMat() {
 
         setCapturedPreview(capture.dataUrl);
 
-        let coords: { lat: number; lng: number } | null = null;
-        if (typeof navigator !== 'undefined' && navigator.geolocation) {
-          try {
-            const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-              navigator.geolocation.getCurrentPosition(resolve, reject, {
-                timeout: 2500,
-                enableHighAccuracy: true,
-                maximumAge: 60000,
-              });
-            });
-            coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          } catch {
-            // Fallback sang cấu hình khuôn viên từ Backend
-          }
-        }
-        if (!coords) {
-          try {
-            const cfg = await attendanceApi.getCampusConfig();
-            const cfgLat = cfg?.lat ?? cfg?.vi_do;
-            const cfgLng = cfg?.lng ?? cfg?.kinh_do;
-            if (typeof cfgLat === 'number' && typeof cfgLng === 'number') {
-              coords = { lat: cfgLat, lng: cfgLng };
-            }
-          } catch {
-            coords = { lat: 20.9752, lng: 105.7628 };
-          }
-        }
+        const { location: coords } = await getReliableAttendanceLocation();
 
         const LIVENESS_LABELS: Record<string, string> = {
           LOOK_UP: 'ngẩng mặt lên',
@@ -282,6 +257,19 @@ export function useTrangChamCongKhuonMat() {
           TURN_LEFT: 'quay mặt sang trái',
           TURN_RIGHT: 'quay mặt sang phải',
         };
+        const baselineInstruction = 'Nhìn thẳng vào camera để bắt đầu xác thực';
+        setScanStatus({
+          type: 'scanning',
+          message: 'Xác thực người thật (Liveness)...',
+          detail: baselineInstruction,
+        });
+        toast(baselineInstruction, { id: 'face-liveness-toast', icon: '🧑‍💻', duration: 2500 });
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const baselineCapture = await captureFrameBlob();
+        if (!baselineCapture) {
+          throw new Error('Không thể chụp ảnh nhìn thẳng để xác thực Liveness.');
+        }
+
         const { challenge, challengeToken } = await attendanceApi.getLivenessChallenge();
         const instruction = `Vui lòng ${LIVENESS_LABELS[challenge] || 'thực hiện tư thế yêu cầu'}`;
         setScanStatus({
@@ -295,7 +283,14 @@ export function useTrangChamCongKhuonMat() {
         if (!livenessCapture) {
           throw new Error('Không thể chụp khung hình xác thực Liveness.');
         }
-        const livenessRes = await attendanceApi.verifyLivenessChallenge(livenessCapture.blob, challengeToken);
+        const livenessRes = await attendanceApi.verifyLivenessChallenge(
+          baselineCapture.blob,
+          livenessCapture.blob,
+          challengeToken
+        );
+        if (livenessRes && !livenessRes.baselinePassed) {
+          throw new Error('Ảnh đầu tiên chưa ở tư thế nhìn thẳng. Vui lòng giữ mặt thẳng và thử lại.');
+        }
         if (!livenessRes?.passed || !livenessRes?.livenessTicket) {
           throw new Error(`Chưa thực hiện đúng thử thách: ${instruction.toLowerCase()}. Vui lòng thử lại.`);
         }

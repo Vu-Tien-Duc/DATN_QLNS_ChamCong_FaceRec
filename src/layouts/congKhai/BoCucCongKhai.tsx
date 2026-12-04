@@ -6,7 +6,7 @@ import { PublicFooter } from './ChanTrangCongKhai';
 export const PublicLayout: React.FC = () => {
   return (
     <div className="min-h-screen w-full overflow-x-hidden flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
-      {/* Cổng Header Đại học Nguyễn Trãi (Khung chuẩn Phenikaa) */}
+      {/* Header hệ thống */}
       <PublicHeader />
 
       {/* Main Content Area */}

@@ -75,7 +75,7 @@ export async function exportFullReportExcel(params: {
     // 1. SHEET 1: BÁO CÁO TỔNG QUAN
     const overviewRows = [
       ['BÁO CÁO TỔNG QUAN CHẤM CÔNG VÀ CHUYÊN CẦN'],
-      ['Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự - Đại Học Nguyễn Trãi (NTU)'],
+      ['Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự'],
       [],
       ['CHỈ TIÊU BÁO CÁO', 'GIÁ TRỊ'],
       ['Kỳ báo cáo', sanitizeExcelCell(tong_quan.ky_bao_cao || `Tháng ${selectedMonth}/${selectedYear}`)],

@@ -13,7 +13,7 @@ export interface AccentPaletteMeta {
 export const ACCENT_PALETTES: AccentPaletteMeta[] = [
   {
     id: 'indigo',
-    label: 'Chàm NTU',
+    label: 'Chàm Mặc Định',
     swatchHex: '#4f46e5',
     shades: {
       50: '238 242 255',
@@ -175,7 +175,7 @@ export const THEME_PRESETS: ThemePresetMeta[] = [
   {
     id: 'light',
     label: 'Sáng Chuẩn',
-    desc: 'Nền trắng xanh NTU',
+    desc: 'Nền trắng xanh tiêu chuẩn',
     isDark: false,
     accent: 'indigo',
     pageBg: '#F8F9FC',

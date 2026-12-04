@@ -1,7 +1,12 @@
 // Xử lý quét mã QR động điểm danh (Check-in / Check-out) kèm xác thực vị trí GPS và lưu SQL Server 3NF
 const { Op } = require('sequelize');
 const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec, NguoiDung, NhatKyKiemToan } = require('../../models');
-const { validateGeofence, verifyDynamicQRCode, resolveUserGeofenceTargets } = require('../../utils/hoTroChamCong');
+const {
+  validateGeofence,
+  verifyDynamicQRCode,
+  resolveUserGeofenceTargets,
+  assertReliableGpsAccuracy,
+} = require('../../utils/hoTroChamCong');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
@@ -139,7 +144,7 @@ const processScanQRCode = async ({
     }
   }
 
-  // 3. Kiểm tra GPS chống gian lận quét QR từ xa (bỏ qua nếu lịch trực tuyến; nới 1.5× khi check-out)
+  // 3. Kiểm tra GPS chống gian lận quét QR từ xa (bỏ qua nếu lịch trực tuyến)
   const isCheckOutAction = !isCheckInAction;
   let isFraud = false;
   let fraudReason = null;
@@ -181,20 +186,29 @@ const processScanQRCode = async ({
       'ATTENDANCE_GPS_REQUIRED'
     );
   }
+  if (!isOnlineSchedule) {
+    assertReliableGpsAccuracy(acc, {
+      phase: isCheckOutAction ? 'check_out' : 'check_in',
+      required: true,
+    });
+  }
   const geoTargets = isOnlineSchedule ? null : await resolveUserGeofenceTargets(nguoi_dung_id, targetScheduleId);
   const geofenceResult = isOnlineSchedule
     ? { valid: true, isSuspicious: false, distance: 0, fraudReason: null, suspiciousReason: null }
     : validateGeofence(
         { lat, lng, accuracy: acc },
         geoTargets,
-        isCheckOutAction ? { radiusMultiplier: 1.5 } : null,
+        null,
         dia_chi_ip
       );
   if (!geofenceResult.valid) {
-    isFraud = true;
-    fraudReason =
+    throw new ServiceError(
       geofenceResult.fraudReason ||
-      `Quét mã QR nhưng GPS nằm ngoài khuôn viên trường (${Math.round(geofenceResult.distance || 0)}m).`;
+        `Vị trí GPS nằm ngoài khu vực chấm công cho phép (${Math.round(geofenceResult.distance || 0)}m).`,
+      403,
+      'OUTSIDE_GEOFENCE',
+      { distanceMeters: geofenceResult.distance, allowedRadiusMeters: geofenceResult.allowedRadius }
+    );
   }
 
   // TRƯỜNG HỢP 1: CHECK-IN BẰNG QR (chưa check-in hoặc đã sang khối ca giảng dạy mới)

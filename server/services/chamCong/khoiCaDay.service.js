@@ -8,7 +8,9 @@ const {
   gomKhoiCaDay,
   NGUONG_GOP_KHOI_MAC_DINH_PHUT,
   LOAI_GIANG_DAY,
+  LOAI_HANH_CHINH,
 } = require('../../utils/gomKhoiCaDay.utils');
+const { isAdminShiftName } = require('../nhanSu/lichTrinhXungDot.helper');
 
 // Lấy khối ca dạy chứa lịch trình lich_trinh_id vào ngày ngay_cong (YYYY-MM-DD); trả về null nếu không xác định được
 const layKhoiTheoLichTrinh = async (nguoi_dung_id, lich_trinh_id, ngay_cong) => {
@@ -20,6 +22,7 @@ const layKhoiTheoLichTrinh = async (nguoi_dung_id, lich_trinh_id, ngay_cong) => 
 
   const scheduleIncludes = [
     { model: NgoaiLeLichTrinh, as: 'ngoai_le' },
+    { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca'] },
   ];
 
   const [rows, exceptionRows] = await Promise.all([
@@ -65,6 +68,7 @@ const layKhoiTheoLichTrinh = async (nguoi_dung_id, lich_trinh_id, ngay_cong) => 
     plain._isSubstituteOverride = true;
     if (ex.ca_thay_the) {
       plain.ca_id = ex.ca_thay_the.id;
+      plain.ca = ex.ca_thay_the.toJSON ? ex.ca_thay_the.toJSON() : ex.ca_thay_the;
       plain.gio_bat_dau = ex.ca_thay_the.gio_bat_dau;
       plain.gio_ket_thuc = ex.ca_thay_the.gio_ket_thuc;
     }
@@ -75,7 +79,7 @@ const layKhoiTheoLichTrinh = async (nguoi_dung_id, lich_trinh_id, ngay_cong) => 
 
   const donViList = Array.from(scheduleMap.values()).map((row) => ({
     id: String(row.id),
-    loai: LOAI_GIANG_DAY,
+    loai: !row.mon_hoc_id && isAdminShiftName(row.ca?.ten_ca) ? LOAI_HANH_CHINH : LOAI_GIANG_DAY,
     ca_id: row.ca_id,
     gio_bat_dau: row.gio_bat_dau,
     gio_ket_thuc: row.gio_ket_thuc,

@@ -139,13 +139,20 @@ const performCheckOut = async ({
       );
     }
     if (finalMethod === 'gps_mobile' || hasCoordinates) {
-      assertReliableGpsAccuracy(acc, { phase: 'check_out' });
+      assertReliableGpsAccuracy(acc, { phase: 'check_out', required: !allowManual });
       if (hasCoordinates) {
         const geoTargets = await resolveUserGeofenceTargets(nguoi_dung_id, openLog.lich_trinh_id);
-        // Check-out: nới rộng bán kính 1.5× qua radiusMultiplier
-        const geofenceResult = validateGeofence({ lat, lng, accuracy: acc }, geoTargets, { radiusMultiplier: 1.5 }, dia_chi_ip);
+        const geofenceResult = validateGeofence({ lat, lng, accuracy: acc }, geoTargets, null, dia_chi_ip);
         geofenceMeta = geofenceResult;
         if (!geofenceResult.valid) {
+          if (!allowManual) {
+            throw new ServiceError(
+              geofenceResult.fraudReason || 'Bạn đang ở ngoài khu vực chấm công cho phép.',
+              403,
+              'OUTSIDE_GEOFENCE',
+              { distanceMeters: geofenceResult.distance, allowedRadiusMeters: geofenceResult.allowedRadius }
+            );
+          }
           isFraud = true;
           fraudReason = geofenceResult.fraudReason || `Tọa độ GPS check-out nằm ngoài bán kính cho phép (${Math.round(geofenceResult.distance)}m so với tâm trường).`;
         }

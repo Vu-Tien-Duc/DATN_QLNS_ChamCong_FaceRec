@@ -1,4 +1,4 @@
-// Xử lý nhập hàng loạt tài khoản nhân sự từ file Excel và tự động sinh mã cán bộ chuẩn NTU.
+// Xử lý nhập hàng loạt tài khoản nhân sự từ file Excel và tự động sinh mã cán bộ.
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { NguoiDung, NhatKyKiemToan } = require('../../models');

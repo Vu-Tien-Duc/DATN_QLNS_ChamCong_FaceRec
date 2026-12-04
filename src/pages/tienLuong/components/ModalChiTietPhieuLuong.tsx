@@ -56,7 +56,7 @@ export const ModalChiTietPhieuLuong: React.FC<ModalChiTietPhieuLuongProps> = ({
           <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-950/50 shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs">
-                NTU
+                HR
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">

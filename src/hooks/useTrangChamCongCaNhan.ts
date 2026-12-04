@@ -37,7 +37,7 @@ export function useTrangChamCongCaNhan() {
   const [isSubmittingManual, setIsSubmittingManual] = useState<boolean>(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [campusDistance, setCampusDistance] = useState<number | null>(null);
-  const [campusName, setCampusName] = useState<string>('Trường Đại học Nguyễn Trãi (NTU)');
+  const [campusName, setCampusName] = useState<string>('Cơ sở chấm công');
 
   // State modal giải trình thiếu check-out
   const [giaiTrinhModal, setGiaiTrinhModal] = useState<{ open: boolean; nhat_ky_id: string; ngay: string }>({

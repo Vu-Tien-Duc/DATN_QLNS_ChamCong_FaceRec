@@ -53,7 +53,7 @@ export const TongQuanCoCauDonVi: React.FC<TongQuanCoCauDonViProps> = ({
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Cơ Cấu Tổ Chức Trường Đại Học Nguyễn Trãi
+                Cơ cấu tổ chức đơn vị
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Tổng số <strong>{totalCampusStaff}</strong> cán bộ/giảng viên đang hoạt động trực thuộc các đơn vị ({departments.length} đơn vị).

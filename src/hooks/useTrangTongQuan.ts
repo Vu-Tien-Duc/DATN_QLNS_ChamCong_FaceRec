@@ -39,11 +39,13 @@ export function useTrangTongQuan() {
 
   // Loading & Modal states
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [scannerMode, setScannerMode] = useState<'check-in' | 'check-out' | null>(null);
   const [isApprovingId, setIsApprovingId] = useState<string | null>(null);
 
   // Real backend metrics
   const [allUsersList, setAllUsersList] = useState<any[]>([]);
+  const [totalActiveAccounts, setTotalActiveAccounts] = useState<number>(0);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [totalDepartments, setTotalDepartments] = useState<number>(0);
@@ -92,6 +94,7 @@ export function useTrangTongQuan() {
     const isSilent = Boolean(opts?.silent);
     if (!isSilent) {
       setIsLoading(true);
+      setLoadError(null);
     }
     try {
       const now = new Date();
@@ -135,9 +138,13 @@ export function useTrangTongQuan() {
 
       if (usersSettled.status === 'fulfilled') {
         const rawUsersList = extractArray(usersSettled.value.data);
-        const usersList = rawUsersList.filter(
+        const activeUsers = rawUsersList.filter(
+          (u: any) => u?.kich_hoat !== false && u?.trang_thai_lam_viec !== 'da_nghi_viec'
+        );
+        const usersList = activeUsers.filter(
           (u: any) => !['admin', 'bgh'].includes(String(u.vai_tro_chinh || '').trim().toLowerCase())
         );
+        setTotalActiveAccounts(activeUsers.length);
         setAllUsersList(usersList);
       }
       if (deptsSettled.status === 'fulfilled') {
@@ -147,7 +154,8 @@ export function useTrangTongQuan() {
       }
       if (campusSettled.status === 'fulfilled' && campusSettled.value) {
         setCampusInfo({
-          name: campusSettled.value.name || 'Cơ sở chính Trường Đại học Nguyễn Trãi',
+          name:
+            campusSettled.value.name || 'Cơ sở chấm công',
           radiusMeters: Number(campusSettled.value.radiusMeters ?? 150),
         });
       }
@@ -215,10 +223,27 @@ export function useTrangTongQuan() {
       } else {
         setKhoiHomNay(null);
       }
+
+      const coreChecks: PromiseSettledResult<unknown>[] = [deptsSettled, todaySettled, sevenDaysSettled, schedSettled];
+      if (canViewUsers) {
+        coreChecks.push(usersSettled);
+      }
+      const rejectedCoreCount = coreChecks.filter((item) => item.status === 'rejected').length;
+      if (rejectedCoreCount === coreChecks.length || (todaySettled.status === 'rejected' && sevenDaysSettled.status === 'rejected')) {
+        const msg = 'Không thể tải dữ liệu từ máy chủ. Vui lòng kiểm tra kết nối Backend/CSDL và thử lại.';
+        setLoadError(msg);
+        if (!isSilent) {
+          toast.error(msg, { id: 'dashboard-load-error' });
+        }
+      } else {
+        setLoadError(null);
+      }
     } catch (err: any) {
       console.error('Lỗi khi tải dữ liệu Dashboard:', err);
+      const msg = 'Không thể đồng bộ toàn bộ dữ liệu Dashboard.';
+      setLoadError(msg);
       if (!isSilent) {
-        toast.error('Không thể đồng bộ toàn bộ dữ liệu Dashboard.');
+        toast.error(msg, { id: 'dashboard-load-error' });
       }
     } finally {
       if (!isSilent) {
@@ -571,6 +596,7 @@ export function useTrangTongQuan() {
     isPersonalView,
     canApproveAny,
     isLoading,
+    loadError,
     scannerMode,
     setScannerMode,
     isApprovingId,
@@ -597,6 +623,7 @@ export function useTrangTongQuan() {
     fetchDashboardData,
     handleQuickApproveLeave,
     totalStaff,
+    totalActiveAccounts,
     faceRegisteredCount,
     isMyOpenShift,
     canTriggerAttendanceModal,

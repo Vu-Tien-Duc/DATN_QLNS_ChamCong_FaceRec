@@ -55,9 +55,26 @@ NhatKyChamCong.init(
     updatedAt: 'cap_nhat_luc',
     validate: {
       thoiGianHopLe() {
-        if (this.thoi_gian_vao && this.thoi_gian_ra
-          && new Date(this.thoi_gian_ra).getTime() < new Date(this.thoi_gian_vao).getTime()) {
-          throw new Error('Thời điểm ra không thể trước thời điểm vào');
+        const trangThai = this.trang_thai;
+        const vaoMs = this.thoi_gian_vao ? new Date(this.thoi_gian_vao).getTime() : null;
+        const raMs = this.thoi_gian_ra ? new Date(this.thoi_gian_ra).getTime() : null;
+
+        if (vaoMs !== null && raMs !== null) {
+          if (raMs < vaoMs) {
+            throw new Error('Thời điểm ra không thể trước thời điểm vào');
+          }
+          if (raMs - vaoMs > 24 * 60 * 60 * 1000) {
+            throw new Error('Khoảng thời gian giữa check-in và check-out không thể vượt quá 24 giờ');
+          }
+        }
+
+        const laTrangThaiCoMat = ['on_time', 'late', 'early_leave', 'thieu_check_out'].includes(trangThai);
+        if (laTrangThaiCoMat && vaoMs === null && !this.don_tu_id && !this.nguoi_ghi_de_id) {
+          throw new Error('Bản ghi chấm công có mặt bắt buộc phải có thời điểm vào hoặc căn cứ đơn từ / ghi đè hợp lệ');
+        }
+
+        if ((trangThai === 'absent' || trangThai === 'excused_absence') && (vaoMs !== null || raMs !== null)) {
+          throw new Error('Bản ghi vắng mặt không được chứa thời điểm vào hoặc thời điểm ra');
         }
       },
     },

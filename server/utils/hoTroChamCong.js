@@ -4,22 +4,11 @@ const net = require('net');
 const User = require('../models/nguoiDung.model');
 const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
 const ServiceError = require('./loiNghiepVu');
-
-// Ngưỡng sai số GPS tối đa cho phép (500m để hỗ trợ định vị Wi-Fi trên laptop/web, vẫn chặn sai số IP đa km)
-const MAX_GPS_ACCURACY_METERS = 500;
-
-const assertReliableGpsAccuracy = (accuracy, { phase = 'check_in', maxAccuracyMeters = MAX_GPS_ACCURACY_METERS } = {}) => {
-  if (accuracy === null || accuracy === undefined || !Number.isFinite(accuracy)) return;
-  if (accuracy > maxAccuracyMeters) {
-    const label = phase === 'check_out' ? ' khi check-out' : '';
-    throw new ServiceError(
-      `Độ chính xác GPS không đủ tin cậy${label} (sai số ${Math.round(accuracy)}m vượt ngưỡng cho phép <= ${maxAccuracyMeters}m). Vui lòng di chuyển ra nơi thoáng hoặc dùng điện thoại có GPS.`,
-      400,
-      'GPS_ACCURACY_UNRELIABLE',
-      { accuracy }
-    );
-  }
-};
+const {
+  MAX_GPS_ACCURACY_METERS,
+  assertValidGpsCoordinates,
+  assertReliableGpsAccuracy,
+} = require('./chamCongDauVao.utils');
 
 const {
   euclideanDistance,
@@ -139,15 +128,23 @@ const resolveCachedCampus = () => {
       lat: Number(geofenceTruong.toa_do[1]),
       lng: Number(geofenceTruong.toa_do[0]),
       radiusMeters: Number(geofenceTruong.ban_kinh_met) || CAMPUS_CONFIG.radiusMeters,
+      isFallback: false,
     };
   }
 
-  return { ...CAMPUS_CONFIG };
+  return { ...CAMPUS_CONFIG, isFallback: true };
 };
 
 // Kiểm tra vị trí GPS và IP có nằm trong phạm vi trường hoặc đơn vị hay không
 const validateGeofence = (clientLocation, targetLocation = null, maxRadius = null, clientIp = null) => {
   const activeCampus = resolveCachedCampus();
+  const hasClientCoordinates =
+    clientLocation &&
+    ((clientLocation.lat !== null && clientLocation.lat !== undefined) ||
+      (clientLocation.lng !== null && clientLocation.lng !== undefined));
+  if (hasClientCoordinates) {
+    assertValidGpsCoordinates(clientLocation.lat, clientLocation.lng);
+  }
 
   const cachedRadius = systemConfigService.getConfigSync('CAMPUS_GPS_RADIUS_METERS');
   // Hỗ trợ maxRadius là số hoặc object { radiusMultiplier }
@@ -163,8 +160,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
     resolvedRadius = maxRadius;
   }
   const allowedRadius = resolvedRadius || cachedRadius || activeCampus.radiusMeters;
-  const accuracyTolerance = Math.min(Number(clientLocation?.accuracy) || 0, 100);
-  const effectiveRadius = allowedRadius + accuracyTolerance;
+  const effectiveRadius = allowedRadius;
 
   const campusTarget = {
     name: activeCampus.name,
@@ -198,34 +194,13 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       : allowedRadius;
   const primaryFallbackEffectiveRadius =
     enforceOffCampusSchedule && Number.isFinite(Number(primaryFallbackTarget?.radiusMeters)) && Number(primaryFallbackTarget?.radiusMeters) > 0
-      ? Math.round(Number(primaryFallbackTarget.radiusMeters) * radiusMultiplier) + accuracyTolerance
+      ? Math.round(Number(primaryFallbackTarget.radiusMeters) * radiusMultiplier)
       : effectiveRadius;
 
   const netCheck = clientIp ? verifyCampusNetwork(clientIp) : null;
 
-  if (!clientLocation || clientLocation.lat === undefined || clientLocation.lng === undefined) {
-    // Trường hợp không có GPS nhưng đang quẹt từ máy tính/thiết bị nối mạng nội bộ trường (không áp dụng khi lịch ở cơ sở phụ)
-    if (!enforceOffCampusSchedule && netCheck && netCheck.isCampusIp) {
-      return {
-        valid: true,
-        isInside: true,
-        distance: 0,
-        distanceMeters: 0,
-        allowedRadius,
-        effectiveRadius,
-        target: campusTarget,
-        closest: campusTarget,
-        isFraud: false,
-        fraudReason: null,
-        isSuspicious: false,
-        suspiciousReason: null,
-        clientIp: netCheck.ip,
-        isCampusNetwork: true,
-        verificationMethod: 'CAMPUS_IP_ONLY',
-        confidence: 'HIGH',
-      };
-    }
-
+  if (!clientLocation || clientLocation.lat === undefined || clientLocation.lat === null ||
+      clientLocation.lng === undefined || clientLocation.lng === null) {
     return {
       valid: false,
       isInside: false,
@@ -238,7 +213,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       isFraud: true,
       fraudReason: enforceOffCampusSchedule
         ? `Lịch giảng dạy tại ${primaryFallbackTarget?.name || 'cơ sở phụ'} bắt buộc phải gửi tọa độ GPS hợp lệ tại đúng địa điểm dạy.`
-        : 'Không tìm thấy dữ liệu tọa độ GPS từ thiết bị và IP không thuộc mạng trường.',
+        : 'Không thể xác định vị trí của bạn. Vui lòng bật GPS và cấp quyền truy cập vị trí để tiếp tục chấm công.',
       clientIp: netCheck?.ip || null,
       isCampusNetwork: Boolean(netCheck?.isCampusIp),
       isSuspicious: false,
@@ -282,7 +257,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       const hasCustomRadius = Number.isFinite(Number(target?.radiusMeters)) && Number(target?.radiusMeters) > 0;
       const targetAllowedRadius = hasCustomRadius ? Number(target.radiusMeters) : allowedRadius;
       const targetEffectiveRadius = hasCustomRadius
-        ? Math.round(targetAllowedRadius * radiusMultiplier) + accuracyTolerance
+        ? Math.round(targetAllowedRadius * radiusMultiplier)
         : effectiveRadius;
 
       if (distance <= targetEffectiveRadius) {
@@ -338,31 +313,6 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
     };
   }
 
-  // Chỉ cho phép Campus IP bù sai số GPS khi vị trí GPS ở vùng lân cận khuôn viên chính (không áp dụng khi lịch ở cơ sở phụ).
-  // Nếu GPS báo cách quá xa (> max(effectiveRadius * 2, 500m)), vẫn coi là nghi vấn/không hợp lệ để chống VPN/Proxy giả mạo.
-  const maxDriftAllowance = Math.max(closestEffectiveRadius * 2, 500);
-  if (!enforceOffCampusSchedule && netCheck && netCheck.isCampusIp && roundedDistance <= maxDriftAllowance) {
-    return {
-      valid: true,
-      isInside: true,
-      distance: roundedDistance,
-      distanceMeters: roundedDistance,
-      allowedRadius: closestAllowedRadius,
-      effectiveRadius: closestEffectiveRadius,
-      target: closestTarget,
-      closest: closestTarget,
-      isFraud: false,
-      fraudReason: null,
-      isSuspicious: false,
-      suspiciousReason: null,
-      networkVerified: true,
-      clientIp: netCheck.ip,
-      isCampusNetwork: true,
-      verificationMethod: 'CAMPUS_IP_OVERRIDE',
-      confidence: 'HIGH',
-    };
-  }
-
   return {
     valid: false,
     isInside: false,
@@ -391,6 +341,7 @@ const getCampusConfig = () => {
     vi_do: campus.lat,
     kinh_do: campus.lng,
     ban_kinh_met: campus.radiusMeters,
+    la_du_phong: campus.isFallback,
   };
 };
 

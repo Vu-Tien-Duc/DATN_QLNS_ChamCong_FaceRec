@@ -1,12 +1,18 @@
 import React from 'react';
 import { MapPin, Loader2, LocateFixed } from 'lucide-react';
-import { ScheduleFormData, toMinutesOfDay } from './lichTrinh.helpers';
+import { ShiftItem } from '../../../../types/index';
+import {
+  ScheduleFormData,
+  toMinutesOfDay,
+  extractPeriodRangeFromShiftName,
+} from './lichTrinh.helpers';
 
 interface KhungGpsVaThoiGianLichTrinhProps {
   formData: ScheduleFormData;
   setFormData: React.Dispatch<React.SetStateAction<ScheduleFormData>>;
   isLocatingGps: boolean;
   isAdministrativeScheduleForm: boolean;
+  selectedShift?: ShiftItem | null;
   onLocateGps: () => void;
 }
 
@@ -15,34 +21,43 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
   setFormData,
   isLocatingGps,
   isAdministrativeScheduleForm,
+  selectedShift,
   onLocateGps,
-}) => (
+}) => {
+  const periodRange = !isAdministrativeScheduleForm
+    ? extractPeriodRangeFromShiftName(selectedShift?.ten_ca)
+    : null;
+  const maxPeriodEnd = periodRange ? periodRange.tiet_bat_dau + periodRange.so_tiet - 1 : 20;
+
+  return (
   <>
-    <div className="flex items-center gap-2.5 py-1">
-      <input
-        type="checkbox"
-        id="la_truc_tuyen_cb"
-        checked={Boolean(formData.la_truc_tuyen)}
-        onChange={(e) => setFormData({ ...formData, la_truc_tuyen: e.target.checked })}
-        className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
-      />
-      <label
-        htmlFor="la_truc_tuyen_cb"
-        className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none"
-      >
-        Lịch dạy trực tuyến (online) – bỏ qua kiểm tra GPS khi chấm công
-      </label>
-    </div>
+    {!isAdministrativeScheduleForm && (
+      <div className="flex items-center gap-2.5 py-1">
+        <input
+          type="checkbox"
+          id="la_truc_tuyen_cb"
+          checked={Boolean(formData.la_truc_tuyen)}
+          onChange={(e) => setFormData({ ...formData, la_truc_tuyen: e.target.checked })}
+          className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+        />
+        <label
+          htmlFor="la_truc_tuyen_cb"
+          className="text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none"
+        >
+          Lịch dạy trực tuyến (online) – bỏ qua kiểm tra GPS khi chấm công
+        </label>
+      </div>
+    )}
 
     <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-rose-500" />
-          <span>Tọa độ GPS &amp; Bán kính điểm danh (Geofence NTU)</span>
+          <span>Tọa độ GPS &amp; Bán kính điểm danh (Geofence)</span>
         </label>
         <div className="flex items-center gap-2">
           <span className="text-[10px] text-slate-400">
-            Mặc định: 28A Lê Trọng Tấn, Hà Đông
+            Mặc định theo cấu hình hệ thống
           </span>
           <button
             type="button"
@@ -105,6 +120,8 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
         </label>
         <input
           type="time"
+          min={selectedShift?.gio_bat_dau || undefined}
+          max={selectedShift?.gio_ket_thuc || undefined}
           value={formData.gio_bat_dau}
           onChange={(e) => setFormData({ ...formData, gio_bat_dau: e.target.value })}
           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
@@ -117,6 +134,8 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
         </label>
         <input
           type="time"
+          min={selectedShift?.gio_bat_dau || undefined}
+          max={selectedShift?.gio_ket_thuc || undefined}
           value={formData.gio_ket_thuc}
           onChange={(e) => setFormData({ ...formData, gio_ket_thuc: e.target.value })}
           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
@@ -131,8 +150,8 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
             </label>
             <input
               type="number"
-              min={1}
-              max={20}
+              min={periodRange ? periodRange.tiet_bat_dau : 1}
+              max={maxPeriodEnd}
               placeholder="VD: 1"
               value={formData.tiet_bat_dau}
               onChange={(e) =>
@@ -152,7 +171,7 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
             <input
               type="number"
               min={1}
-              max={15}
+              max={periodRange ? periodRange.so_tiet : 15}
               placeholder="VD: 3"
               value={formData.so_tiet}
               onChange={(e) =>
@@ -226,4 +245,5 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
       </div>
     )}
   </>
-);
+  );
+};

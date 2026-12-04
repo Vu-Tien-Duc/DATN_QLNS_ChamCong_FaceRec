@@ -85,7 +85,7 @@ export function exportUsersToExcel(filteredUsers: UserProfile[], departments: De
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Danh Sách Cán Bộ');
-    XLSX.writeFile(wb, `Danh_Sach_Nhan_Su_NTU_${getTodayVietnamIso()}.xlsx`);
+    XLSX.writeFile(wb, `Danh_Sach_Nhan_Su_${getTodayVietnamIso()}.xlsx`);
     toast.success('Đã xuất Danh sách nhân sự (.xlsx) thành công!');
   } catch (err) {
     console.error('Lỗi khi xuất Danh sách nhân sự:', err);

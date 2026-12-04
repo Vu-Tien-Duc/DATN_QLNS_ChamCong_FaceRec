@@ -10,7 +10,15 @@ const {
 } = require('../../models');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
-const { validateGeofence, resolveUserGeofenceTargets } = require('../../utils/hoTroChamCong');
+const {
+  validateGeofence,
+  resolveUserGeofenceTargets,
+  assertReliableGpsAccuracy,
+} = require('../../utils/hoTroChamCong');
+const {
+  assertValidGpsCoordinates,
+  normalizeAttendanceAction,
+} = require('../../utils/chamCongDauVao.utils');
 const {
   ServiceError,
   normalizeAttendanceMethod,
@@ -72,7 +80,7 @@ const preparePunchContext = async ({
   const effectivePunchTime = punchTime ? new Date(punchTime) : new Date();
   const { openLog, workDateStr } = await findOpenAttendanceLog(nguoi_dung_id, effectivePunchTime);
 
-  let actionType = requestedAction || null;
+  let actionType = normalizeAttendanceAction(requestedAction);
 
   // Đồng bộ khối ca: đang có openLog nhưng đã tới giờ check-in khối giảng dạy mới hoặc ca hành chính song song
   let nextBlockEval = null;
@@ -160,9 +168,28 @@ const preparePunchContext = async ({
   }
 
   const geoTargets = isOnlineSchedule ? null : await resolveUserGeofenceTargets(nguoi_dung_id, targetScheduleId);
+  if (!isOnlineSchedule) {
+    if (!location) {
+      throw makeError(
+        'Không thể xác định vị trí của bạn. Vui lòng bật GPS và cấp quyền truy cập vị trí để tiếp tục chấm công.',
+        400,
+        'ATTENDANCE_GPS_REQUIRED'
+      );
+    }
+    assertValidGpsCoordinates(location.lat, location.lng);
+    assertReliableGpsAccuracy(location.accuracy, { phase: actionType, required: true });
+  }
   const geoCheck = isOnlineSchedule
     ? { valid: true, isFraud: false, isSuspicious: false, distance: 0, fraudReason: null, suspiciousReason: null }
-    : validateGeofence(location, geoTargets, actionType === 'check_out' ? { radiusMultiplier: 1.5 } : null, dia_chi_ip);
+    : validateGeofence(location, geoTargets, null, dia_chi_ip);
+  if (!geoCheck.valid) {
+    throw makeError(
+      geoCheck.fraudReason || 'Bạn đang ở ngoài khu vực chấm công cho phép.',
+      403,
+      'OUTSIDE_GEOFENCE',
+      { distanceMeters: geoCheck.distance, allowedRadiusMeters: geoCheck.allowedRadius }
+    );
+  }
 
   return {
     actionType,

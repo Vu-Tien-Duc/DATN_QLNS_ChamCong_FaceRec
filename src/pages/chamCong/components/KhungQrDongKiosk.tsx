@@ -154,6 +154,7 @@ export const KhungPhatQrKiosk: React.FC<KhungPhatQrKioskProps> = ({
       <select
         value={selectedRoom}
         onChange={(e) => setSelectedRoom(e.target.value)}
+        disabled={loadingDynamicQr}
         className="w-full h-9 px-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
       >
         <option value="">Trạm điểm danh chung (Sảnh chính)</option>

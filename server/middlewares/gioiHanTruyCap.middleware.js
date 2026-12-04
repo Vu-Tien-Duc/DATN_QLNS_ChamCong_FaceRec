@@ -260,7 +260,10 @@ const passwordResetLimiter = rateLimit({
 const apiGeneralLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 3000 : 300),
-  skip: (req) => req.path === '/khuon-mat/phat-hien-tu-the',
+  skip: (req) =>
+    req.path === '/khuon-mat/phat-hien-tu-the' ||
+    req.path === '/health' ||
+    req.path === '/suc-khoe',
   standardHeaders: true,
   legacyHeaders: false,
   passOnStoreError: true,

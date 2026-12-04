@@ -76,15 +76,15 @@ export const PublicHeader: React.FC = () => {
           <div className="flex items-center gap-5 overflow-hidden">
             <span className="flex items-center gap-1.5 text-slate-200 truncate">
               <MapPin className="w-3.5 h-3.5 text-[#f37021] shrink-0" />
-              <span>28A Lê Trọng Tấn, Hà Đông, Hà Nội</span>
+              <span>Hệ thống quản lý nhân sự và chấm công</span>
             </span>
             <span className="hidden md:flex items-center gap-1.5 text-slate-200">
               <Phone className="w-3.5 h-3.5 text-[#f37021] shrink-0" />
-              <span>(024) 3748 1830 - 0981 922 641</span>
+              <span>Nhận diện khuôn mặt bằng thị giác máy tính</span>
             </span>
             <span className="hidden lg:flex items-center gap-1.5 text-slate-200">
               <Mail className="w-3.5 h-3.5 text-[#f37021] shrink-0" />
-              <span>daihocnguyentrai@gmail.com</span>
+              <span>Hệ thống chấm công nhân sự</span>
             </span>
           </div>
 
@@ -135,19 +135,19 @@ export const PublicHeader: React.FC = () => {
           className="flex items-center gap-2.5 shrink-0"
         >
           <img
-            src="/logo.png"
-            alt="Logo Đại học Nguyễn Trãi"
+            src="/logo.svg"
+            alt="Biểu tượng hệ thống"
             className="w-11 h-11 object-contain shrink-0"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = 'none';
             }}
           />
           <div className="flex flex-col">
-            <span className="text-sm sm:text-base font-bold text-[#002b5c] uppercase leading-tight tracking-tight whitespace-nowrap">
-              TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI
+            <span className="text-sm sm:text-base font-bold text-[#002b5c] leading-tight tracking-tight whitespace-nowrap">
+              ỨNG DỤNG THỊ GIÁC MÁY TÍNH XÂY DỰNG HỆ THỐNG CHẤM CÔNG NHÂN SỰ
             </span>
-            <span className="text-[10px] sm:text-[11px] font-semibold text-[#f37021] uppercase tracking-wider whitespace-nowrap mt-0.5">
-              NGUYEN TRAI UNIVERSITY
+            <span className="text-[10px] sm:text-[11px] font-semibold text-[#f37021] tracking-wider whitespace-nowrap mt-0.5">
+              HỆ THỐNG CHẤM CÔNG NHÂN SỰ
             </span>
           </div>
         </Link>

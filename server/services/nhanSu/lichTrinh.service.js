@@ -27,11 +27,16 @@ const {
   formatScheduleOutput,
   timeStringToMinutes,
   assertSubjectRequiredIfLecturer,
+  assertTeachingCapableTarget,
+  isAdminShiftName,
+  extractPeriodRangeFromShiftName,
   resolveNonRecurringSingleDate,
   validateHolidayForScheduleDate,
+  validateAndResolveMakeupSchedule,
   detectScheduleConflicts,
   applyLecturerAndSubstituteFilter,
   validateScheduleTimeAndDates,
+  validateAcademicYearAndSemester,
 } = require('./lichTrinhXungDot.helper');
 const { addScheduleException, fetchTodaySchedules } = require('./lichTrinhNgoaiLe.helper');
 
@@ -118,6 +123,13 @@ const fetchSchedules = async (params = {}) => {
 };
 
 // Tạo mới lịch trình giảng dạy kèm danh sách tuần học và kiểm tra chống trùng lịch (có khóa phân tán)
+const getDefaultAcademicYear = (refDateStr = null) => {
+  const vnNow = refDateStr ? getVietnamTime(`${String(refDateStr).slice(0, 10)}T08:00:00+07:00`) : getVietnamTime();
+  const y = vnNow.getFullYear();
+  const m = vnNow.getMonth() + 1;
+  return m >= 8 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+};
+
 const createNewSchedule = async (data, currentUser) => {
   if (!canManageSchedules(currentUser)) {
     throw new ServiceError('Tài khoản Giảng viên / Nhân viên không có quyền phân công lịch trình.', 403);
@@ -144,9 +156,11 @@ const createNewSchedule = async (data, currentUser) => {
     loai_lich = 'chinh_khoa',
     ngay_day_bu,
     danh_sach_tuan = [],
-    nam_hoc = '2025-2026',
+    nam_hoc,
     hoc_ky = 1,
   } = data;
+
+  const resolvedAcademicYear = String(nam_hoc || '').trim() || getDefaultAcademicYear(ngay_day_bu || ngay_bat_dau);
 
   if (!nguoi_dung_id || !ca_id || thu_trong_tuan === undefined || !ngay_bat_dau || !ngay_ket_thuc) {
     throw new ServiceError('Vui lòng điền đầy đủ Giảng viên, Ca làm việc, Thứ trong tuần, Ngày bắt đầu và Ngày kết thúc.', 400);
@@ -183,6 +197,7 @@ const createNewSchedule = async (data, currentUser) => {
       'SCHEDULE_ADMIN_EXEMPT'
     );
   }
+  assertTeachingCapableTarget(lecturerDoc);
   if (!shiftDoc) {
     throw new ServiceError('Không tìm thấy ca làm việc được chọn.', 404);
   }
@@ -207,16 +222,17 @@ const createNewSchedule = async (data, currentUser) => {
   let effectiveWeeks = Array.isArray(danh_sach_tuan) ? danh_sach_tuan : [];
 
   if (loai_lich === 'day_bu') {
-    const makeupStr = String(ngay_day_bu || ngay_bat_dau).slice(0, 10);
-    if (!isValidCalendarDate(makeupStr)) {
-      throw new ServiceError('Ngày dạy bù không hợp lệ (yêu cầu YYYY-MM-DD).', 400);
-    }
-    await validateHolidayForScheduleDate(makeupStr);
-    effectiveStartDate = makeupStr;
-    effectiveEndDate = makeupStr;
-    effectiveWeekday = getVietnamTime(`${makeupStr}T08:00:00+07:00`).getDay();
-    effectiveRecurring = false;
-    effectiveWeeks = [1];
+    const resolvedMakeup = await validateAndResolveMakeupSchedule({
+      ngay_day_bu,
+      ngay_bat_dau: effectiveStartDate,
+      ngay_ket_thuc: effectiveEndDate,
+      rawLapLaiHangTuan: data.lap_lai_hang_tuan,
+    });
+    effectiveStartDate = resolvedMakeup.ngay_bat_dau;
+    effectiveEndDate = resolvedMakeup.ngay_ket_thuc;
+    effectiveWeekday = resolvedMakeup.thu_trong_tuan;
+    effectiveRecurring = resolvedMakeup.lap_lai_hang_tuan;
+    effectiveWeeks = resolvedMakeup.danh_sach_tuan;
   } else if (!effectiveRecurring) {
     // Tắt lặp lại hàng tuần: thu gọn khoảng hiệu lực về đúng 1 buổi duy nhất khớp Thứ đã chọn
     const singleDate = resolveNonRecurringSingleDate(effectiveStartDate, effectiveEndDate, effectiveWeekday);
@@ -230,8 +246,11 @@ const createNewSchedule = async (data, currentUser) => {
     mon_hoc_id,
   });
 
-  const resolvedStartPeriod = Number(tiet_bat_dau) || 1;
-  const resolvedPeriodCount = Number(so_tiet) || 3;
+  const shiftPeriodRange = !isAdminShiftName(shiftDoc.ten_ca)
+    ? extractPeriodRangeFromShiftName(shiftDoc.ten_ca)
+    : null;
+  const resolvedStartPeriod = Number(tiet_bat_dau) || (shiftPeriodRange ? shiftPeriodRange.startPeriod : 1);
+  const resolvedPeriodCount = Number(so_tiet) || (shiftPeriodRange ? shiftPeriodRange.maxPeriods : 3);
   const resolvedStartTime = String(gio_bat_dau || shiftDoc.gio_bat_dau || '07:00').slice(0, 5);
   const resolvedEndTime = String(gio_ket_thuc || shiftDoc.gio_ket_thuc || '11:30').slice(0, 5);
 
@@ -244,7 +263,17 @@ const createNewSchedule = async (data, currentUser) => {
     ngay_bat_dau: effectiveStartDate,
     ngay_ket_thuc: effectiveEndDate,
     ban_kinh_met,
+    shiftDoc,
   });
+
+  if (mon_hoc_id || !isAdminShiftName(shiftDoc.ten_ca)) {
+    validateAcademicYearAndSemester({
+      nam_hoc: resolvedAcademicYear,
+      hoc_ky,
+      ngay_bat_dau: effectiveStartDate,
+      ngay_ket_thuc: effectiveEndDate,
+    });
+  }
 
   let createdId = null;
   await withDistributedLock(`schedule_write_lock`, 15, async () => {
@@ -262,7 +291,7 @@ const createNewSchedule = async (data, currentUser) => {
       danh_sach_tuan: effectiveWeeks,
       lap_lai_hang_tuan: effectiveRecurring,
       loai_lich,
-      nam_hoc,
+      nam_hoc: resolvedAcademicYear,
       hoc_ky,
     });
 
@@ -287,7 +316,7 @@ const createNewSchedule = async (data, currentUser) => {
           ngay_bat_dau: effectiveStartDate,
           ngay_ket_thuc: effectiveEndDate,
           loai_lich,
-          nam_hoc,
+          nam_hoc: resolvedAcademicYear,
           hoc_ky: Number(hoc_ky) || 1,
         },
         { transaction }
@@ -355,6 +384,7 @@ const updateExistingSchedule = async (id, data, currentUser) => {
         'SCHEDULE_ADMIN_EXEMPT'
       );
     }
+    assertTeachingCapableTarget(targetLecturerDoc);
   }
 
   let nextShiftDoc = null;
@@ -381,6 +411,13 @@ const updateExistingSchedule = async (id, data, currentUser) => {
     }
   }
 
+  let effectiveShiftDoc = nextShiftDoc;
+  if (!effectiveShiftDoc && schedule.ca_id) {
+    effectiveShiftDoc = await CaLamViec.findByPk(schedule.ca_id, {
+      attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc'],
+    });
+  }
+
   const nextSubjectId = data.mon_hoc_id !== undefined ? data.mon_hoc_id : schedule.mon_hoc_id;
   if (!nextSubjectId) {
     if (!targetLecturerDoc) {
@@ -388,10 +425,6 @@ const updateExistingSchedule = async (id, data, currentUser) => {
         attributes: ['id', 'vai_tro_chinh'],
         include: INCLUDE_USER_SCHEDULE_CHECK,
       });
-    }
-    let effectiveShiftDoc = nextShiftDoc;
-    if (!effectiveShiftDoc && schedule.ca_id) {
-      effectiveShiftDoc = await CaLamViec.findByPk(schedule.ca_id, { attributes: ['id', 'ten_ca'] });
     }
     assertSubjectRequiredIfLecturer({
       userDoc: targetLecturerDoc,
@@ -421,14 +454,15 @@ const updateExistingSchedule = async (id, data, currentUser) => {
   const nextRecurring = data.lap_lai_hang_tuan !== undefined ? Boolean(data.lap_lai_hang_tuan) : schedule.lap_lai_hang_tuan !== false;
 
   if (nextLoaiLich === 'day_bu') {
-    const makeupStr = String(data.ngay_day_bu || nextStartDate).slice(0, 10);
-    if (!isValidCalendarDate(makeupStr)) {
-      throw new ServiceError('Ngày dạy bù không hợp lệ (yêu cầu YYYY-MM-DD).', 400);
-    }
-    await validateHolidayForScheduleDate(makeupStr);
-    nextStartDate = makeupStr;
-    nextEndDate = makeupStr;
-    nextWeekday = getVietnamTime(`${makeupStr}T08:00:00+07:00`).getDay();
+    const resolvedMakeup = await validateAndResolveMakeupSchedule({
+      ngay_day_bu: data.ngay_day_bu,
+      ngay_bat_dau: nextStartDate,
+      ngay_ket_thuc: nextEndDate,
+      rawLapLaiHangTuan: data.lap_lai_hang_tuan,
+    });
+    nextStartDate = resolvedMakeup.ngay_bat_dau;
+    nextEndDate = resolvedMakeup.ngay_ket_thuc;
+    nextWeekday = resolvedMakeup.thu_trong_tuan;
     data = { ...data, lap_lai_hang_tuan: false };
   } else if (!nextRecurring) {
     const singleDate = resolveNonRecurringSingleDate(nextStartDate, nextEndDate, nextWeekday);
@@ -445,7 +479,17 @@ const updateExistingSchedule = async (id, data, currentUser) => {
     ngay_bat_dau: nextStartDate,
     ngay_ket_thuc: nextEndDate,
     ban_kinh_met: data.ban_kinh_met !== undefined ? data.ban_kinh_met : schedule.ban_kinh_met,
+    shiftDoc: effectiveShiftDoc,
   });
+
+  if (nextSubjectId || !isAdminShiftName(effectiveShiftDoc?.ten_ca)) {
+    validateAcademicYearAndSemester({
+      nam_hoc: nextAcademicYear,
+      hoc_ky: nextSemester,
+      ngay_bat_dau: nextStartDate,
+      ngay_ket_thuc: nextEndDate,
+    });
+  }
 
   await withDistributedLock('schedule_write_lock', 15, async () => {
     await detectScheduleConflicts({

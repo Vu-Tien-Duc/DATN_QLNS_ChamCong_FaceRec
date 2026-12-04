@@ -1,8 +1,7 @@
 -- =============================================================================
 -- CƠ SỞ DỮ LIỆU MICROSOFT SQL SERVER 2022 - CHUẨN HÓA DẠNG CHUẨN 3 (3NF) HOÀN CHỈNH
 -- PHIÊN BẢN CHỐT: TỐI ƯU HIỆU NĂNG (NEWSEQUENTIALID) & TOÀN VẸN DỮ LIỆU TUYỆT ĐỐI
--- ĐỀ TÀI: HỆ THỐNG QUẢN LÝ NHÂN SỰ & CHẤM CÔNG ỨNG DỤNG THỊ GIÁC MÁY TÍNH
--- SINH VIÊN THỰC HIỆN: VŨ TIẾN ĐỨC - MSV: 2310900023
+-- ĐỀ TÀI: ỨNG DỤNG THỊ GIÁC MÁY TÍNH XÂY DỰNG HỆ THỐNG CHẤM CÔNG NHÂN SỰ
 -- =============================================================================
 
 USE [DATN_QLNS_ChamCong_FaceRec];

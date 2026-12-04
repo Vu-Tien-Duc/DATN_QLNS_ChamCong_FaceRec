@@ -209,7 +209,7 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
             {pendingLeaveList.length > 0 ? (
               pendingLeaveList.slice(0, 4).map((reqItem: any) => {
                 const staffName = reqItem.nguoi_dung?.ho_ten || 'Cán bộ';
-                const staffCode = reqItem.nguoi_dung?.ma_can_bo || 'NTU';
+                const staffCode = reqItem.nguoi_dung?.ma_can_bo || 'CB';
                 const matchedUser = allUsersList.find((u: any) => String(u.id) === String(reqItem.nguoi_dung?.id || reqItem.nguoi_dung_id));
                 const staffAvatar = reqItem.nguoi_dung?.anh_dai_dien || matchedUser?.anh_dai_dien || null;
                 const isApproving = isApprovingId === reqItem.id;

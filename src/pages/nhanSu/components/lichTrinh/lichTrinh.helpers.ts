@@ -242,8 +242,81 @@ export function isAdminShiftName(shiftName?: string): boolean {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized || /\btiet\s*\d/.test(normalized)) return false;
+  return /(hanh chinh|van phong|ca ngay|truc hanh chinh)/.test(normalized);
+}
+
+export function extractPeriodRangeFromShiftName(
+  shiftName?: string
+): { tiet_bat_dau: number; so_tiet: number } | null {
+  const normalized = String(shiftName || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd');
-  return normalized.includes('hanh chinh');
+  const match = normalized.match(/tiet\s*(\d+)\s*[-–]\s*(\d+)/);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+    return null;
+  }
+  return { tiet_bat_dau: start, so_tiet: end - start + 1 };
+}
+
+export function getDefaultAcademicContext(refDate: Date = new Date()): {
+  nam_hoc: string;
+  hoc_ky: 1 | 2 | 3;
+} {
+  const y = refDate.getFullYear();
+  const m = refDate.getMonth() + 1;
+  if (m >= 8) return { nam_hoc: `${y}-${y + 1}`, hoc_ky: 1 };
+  if (m >= 6) return { nam_hoc: `${y - 1}-${y}`, hoc_ky: 3 };
+  return { nam_hoc: `${y - 1}-${y}`, hoc_ky: 2 };
+}
+
+export function validateAcademicYearAndSemester(params: {
+  nam_hoc: string;
+  hoc_ky: number | '';
+  ngay_bat_dau?: string;
+  ngay_ket_thuc?: string;
+}): string[] {
+  const errors: string[] = [];
+  const cleanYear = String(params.nam_hoc || '').trim();
+  const match = cleanYear.match(/^(\d{4})-(\d{4})$/);
+  if (!match) {
+    errors.push('Năm học phải đúng định dạng YYYY-YYYY (VD: 2026-2027)');
+    return errors;
+  }
+  const y1 = Number(match[1]);
+  const y2 = Number(match[2]);
+  if (y2 !== y1 + 1) {
+    errors.push('Năm học không hợp lệ (năm kết thúc phải bằng năm bắt đầu + 1)');
+    return errors;
+  }
+  const sem = Number(params.hoc_ky);
+  if (![1, 2, 3].includes(sem)) {
+    return errors;
+  }
+  const startIso = String(params.ngay_bat_dau || '').slice(0, 10);
+  const endIso = String(params.ngay_ket_thuc || startIso).slice(0, 10);
+  if (!startIso) return errors;
+
+  const windows: Record<number, { minStart: string; maxStart: string; maxEnd: string; label: string }> = {
+    1: { minStart: `${y1}-08-01`, maxStart: `${y2}-01-31`, maxEnd: `${y2}-03-31`, label: `Học kỳ 1 (${cleanYear})` },
+    2: { minStart: `${y2}-01-01`, maxStart: `${y2}-06-30`, maxEnd: `${y2}-07-31`, label: `Học kỳ 2 (${cleanYear})` },
+    3: { minStart: `${y2}-06-01`, maxStart: `${y2}-08-31`, maxEnd: `${y2}-08-31`, label: `Học kỳ Hè (${cleanYear})` },
+  };
+  const win = windows[sem];
+  if (startIso < win.minStart || startIso > win.maxStart || (endIso && endIso > win.maxEnd)) {
+    errors.push(
+      `Khoảng ngày (${startIso} – ${endIso || startIso}) không khớp với ${win.label} (${win.minStart} đến ${win.maxEnd})`
+    );
+  }
+  return errors;
 }
 
 const ADMIN_ROLES_SET = new Set([
@@ -257,19 +330,35 @@ const ADMIN_ROLES_SET = new Set([
   'nhan_vien',
 ]);
 
+const TEACHING_CAPABLE_ROLES_SET = new Set([
+  'giang_vien',
+  'truong_khoa',
+  'pho_khoa',
+  'truong_bo_mon',
+  'pho_bo_mon',
+]);
+
+export function isTeachingCapableUser(user?: UserProfile | any): boolean {
+  if (!user) return false;
+  const role = String(user.vai_tro_chinh || '').trim().toLowerCase();
+  const staffType = String(user?.ho_so?.loai_nhan_su || user?.loai_nhan_su || '')
+    .trim()
+    .toLowerCase();
+  if (ADMIN_ROLES_SET.has(role) && staffType !== 'giang_vien') return false;
+  return staffType === 'giang_vien' || TEACHING_CAPABLE_ROLES_SET.has(role);
+}
+
 export function isAdministrativeScheduleRecord(
   item: ScheduleItem,
   shifts: ShiftItem[],
   lecturers: UserProfile[]
 ): boolean {
+  if (item.mon_hoc || item.mon_hoc_id) return false;
   const sh = getScheduleShift(item, shifts);
   if (sh && isAdminShiftName(sh.ten_ca)) return true;
-  if (item.mon_hoc || item.mon_hoc_id) return false;
   const lec = getScheduleLecturer(item, lecturers);
-  const role = String(lec?.vai_tro_chinh || '').trim().toLowerCase();
-  const staffType = String(lec?.ho_so?.loai_nhan_su || lec?.loai_nhan_su || '').trim().toLowerCase();
-  if (staffType && staffType !== 'giang_vien') return true;
-  return ADMIN_ROLES_SET.has(role);
+  if (!lec) return false;
+  return !isTeachingCapableUser(lec);
 }
 
 export function getNoSubjectWorkLabel(
@@ -307,14 +396,7 @@ export function isSubjectRequiredForScheduleForm(
   if (selectedShift && isAdminShiftName(selectedShift.ten_ca)) return false;
   const selectedUser = lecturers.find((l) => l.id === userId);
   if (!selectedUser) return false;
-  const role = String(selectedUser.vai_tro_chinh || '').trim().toLowerCase();
-  const staffType = String(
-    (selectedUser as any)?.ho_so?.loai_nhan_su || (selectedUser as any)?.loai_nhan_su || ''
-  )
-    .trim()
-    .toLowerCase();
-  if (staffType && staffType !== 'giang_vien') return false;
-  return role === 'giang_vien';
+  return isTeachingCapableUser(selectedUser);
 }
 
 // Chỉ lấy các ngoại lệ thực sự diễn ra đúng vào ngày đang xem (tránh mang badge tuần trước sang tuần này)

@@ -1,6 +1,6 @@
 # Python Face Recognition Service (InsightFace Lightweight)
 
-Dịch vụ AI FastAPI nhận diện khuôn mặt chấm công và xử lý thị giác máy tính - Đồ án tốt nghiệp Vũ Tiến Đức (2310900023).
+Dịch vụ AI FastAPI nhận diện khuôn mặt chấm công và xử lý thị giác máy tính.
 
 ## Cải tiến & Tối ưu Siêu nhẹ (High-Performance & Lightweight)
 

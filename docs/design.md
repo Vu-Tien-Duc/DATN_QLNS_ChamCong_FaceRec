@@ -1,6 +1,5 @@
-# BẢN ĐẶC TẢ THIẾT KẾ TOÀN DIỆN HỆ THỐNG (DESIGN SPECIFICATION)
-## HỆ THỐNG QUẢN LÝ NHÂN SỰ & CHẤM CÔNG SINH TRẮC HỌC AI (FACE ID 512D)
-### TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI (NTU SMART HR & ATTENDANCE)
+# Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
+## Bản đặc tả thiết kế hệ thống
 
 ---
 
@@ -28,7 +27,7 @@
 ## 1. TỔNG QUAN DỰ ÁN & KIẾN TRÚC CÔNG NGHỆ
 
 ### 1.1. Mục Tiêu Dự Án
-Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông minh thế hệ mới dành riêng cho môi trường Giáo dục Đại học (Đại học Nguyễn Trãi). Hệ thống số hóa toàn diện quy trình quản lý giảng viên, phòng ban, thời khóa biểu và ứng dụng thị giác máy tính AI nhận diện khuôn mặt đa góc (512-dimension vector) kết hợp định vị GPS Geofence để chống gian lận chấm công.
+Xây dựng nền tảng Quản trị Nhân sự (HRM) và điểm danh thông minh dành cho môi trường giáo dục. Hệ thống số hóa quy trình quản lý nhân sự, phòng ban, thời khóa biểu và ứng dụng thị giác máy tính nhận diện khuôn mặt đa góc (512-dimension vector), kết hợp định vị GPS Geofence để hỗ trợ chấm công.
 
 ### 1.2. Tech Stack 3 Lớp (Three-Tier Enterprise Architecture)
 ```
@@ -53,7 +52,7 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
 ### 2.1. Brand Palette & Semantic Colors (Bảng Màu Nhận Diện)
 | Token | Màu / HEX Code | Ứng Dụng Trong Hệ Thống |
 | :--- | :--- | :--- |
-| **Brand Primary (Blue)** | `#0284c7` (brand-600) / `#0369a1` (brand-700) | Nhận diện thương hiệu ĐH Nguyễn Trãi, nút hành động chính (Primary Button), Active Sidebar, Tab tuyển chọn. |
+| **Brand Primary (Blue)** | `#0284c7` (brand-600) / `#0369a1` (brand-700) | Nhận diện thương hiệu hệ thống, nút hành động chính (Primary Button), Active Sidebar, Tab tuyển chọn. |
 | **Accent Indigo (Neon)** | `#6366f1` (indigo-500) / `#4f46e5` (indigo-600) | Nhận diện Khối Bộ môn, Tia quét AI Laser, Khung ngắm HUD camera đang phân tích, tính năng cao cấp. |
 | **Success Emerald** | `#10b981` (emerald-500) / `#059669` (emerald-600) | Nhận diện Khối Phòng ban, Trạng thái "Đúng giờ", "Điểm danh thành công", "Đã có Face ID", "Đã duyệt đơn". |
 | **Warning Amber** | `#f59e0b` (amber-500) / `#d97706` (amber-600) | Trạng thái "Đi muộn", "Về sớm", "Chờ duyệt giải trình", Thời gian giãn cách quét Cooldown (3s). |
@@ -89,7 +88,7 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
   - Chế độ Mở rộng (`w-64`) & Thu gọn (`w-20`) mượt mà qua CSS `transition-[width] 300ms`.
   - Lưu trạng thái thu gọn vào `localStorage` (`ntu_sidebar_collapsed`).
   - Danh mục menu cuộn độc lập bên trong với lớp tiện ích `.no-scrollbar` (ẩn hoàn toàn vạch cuộn thô xám).
-  - Logo chính thức NTU ở đỉnh thanh, khối định danh tài khoản và nút Đăng xuất ở chân thanh.
+  - Biểu tượng hệ thống ở đỉnh thanh, khối định danh tài khoản và nút Đăng xuất ở chân thanh.
 - **Mobile (`< lg`)**:
   - `fixed inset-y-0 left-0 z-50`: Menu trượt dạng ngăn kéo (Drawer) kèm lớp phủ mờ `bg-slate-900/60 backdrop-blur-sm`.
   - Khóa cuộn trang `body.overflow-hidden` khi menu mở trên điện thoại/máy tính bảng.
@@ -110,7 +109,7 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
 ### 4.1. BẢNG ĐIỀU KHIỂN TRUNG TÂM (DASHBOARD)
 - **Mục tiêu**: Trung tâm chỉ huy thông tin hiển thị tình hình quân số, tiến độ giảng dạy và nhật ký chấm công thời gian thực.
 - **Thành phần giao diện**:
-  1. *Hero Executive Banner*: Huy hiệu nhận diện ĐH Nguyễn Trãi, lời chào cá nhân hóa theo chức vụ, hiển thị thời gian số thực tế.
+  1. *Hero Executive Banner*: Nhận diện hệ thống, lời chào cá nhân hóa theo chức vụ, hiển thị thời gian số thực tế.
   2. *Bộ 4 Thẻ KPI Thời Gian Thực*:
      - Tổng quân số cán bộ / giảng viên.
      - Số nhân sự đang có mặt trong ca.
@@ -162,7 +161,7 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
 - **Kiến trúc Split-View 2 Cột**:
   - **Cột Trái (35% - Cây Thư Mục Tổ Chức)**:
     - Ô tìm kiếm nhanh đơn vị, nút Mở hết / Thu lại.
-    - *Gốc (Root)*: Ban Giám Hiệu • ĐH Nguyễn Trãi.
+    - *Gốc (Root)*: Đơn vị quản trị cấp cao nhất.
     - *Nhánh 1*: Khối Khoa Đào Tạo ➔ Các Khoa Cấp 1 ➔ Các Bộ Môn Cấp 2 nối cành chữ L (`└──`).
     - *Nhánh 2*: Khối Phòng Ban Chức Năng ➔ Các Phòng ban hành chính trực thuộc BGH.
     - Hiển thị đầy đủ số lượng nhân sự: Khoa (`X CB/GV`), Bộ môn (`Y GV`), Phòng ban (`Z CB`).
@@ -230,7 +229,7 @@ Xây dựng nền tảng Quản trị Nhân sự (HRM) và Điểm danh thông m
 - **Tuyến đường (Route)**: `/profile` (truy cập từ Header User Menu hoặc Sidebar User Block).
 - **Cấu trúc 3 Tab nghiệp vụ chuyên biệt**:
   1. **Tab 1: Thông Tin Cá Nhân & Công Tác (HRM Info)**:
-     - *Hồ sơ công tác cố định (Read-only HRM)*: Mã số cán bộ (`staffCode`), Khoa/Phòng ban trực thuộc (`departmentName`), Chức danh/Học hàm học vị, Email trường cấp (`@ntu.edu.vn`), Vai trò hệ thống (RBAC Role badge).
+     - *Hồ sơ công tác cố định (Read-only HRM)*: Mã số cán bộ (`staffCode`), Khoa/Phòng ban trực thuộc (`departmentName`), Chức danh/Học hàm học vị, Email công vụ, Vai trò hệ thống (RBAC Role badge).
      - *Thông tin cá nhân được phép chỉnh sửa*: Họ và tên (`fullName`), Số điện thoại di động (`phoneNumber`), Ngày sinh (`dateOfBirth`), Giới tính (`gender`: NAM / NU / KHAC), Địa chỉ thường trú (`address`).
      - *Luồng dữ liệu (Data Flow)*: Nhấn "Chỉnh Sửa Hồ Sơ" $\rightarrow$ Mở khóa các input $\rightarrow$ Nhấn "Lưu Thay Đổi" $\rightarrow$ Gửi payload `PUT /api/users/:id` $\rightarrow$ Tự động đồng bộ `fetchMe()` nạp dữ liệu mới vào `useAuthStore` toàn cục $\rightarrow$ Cập nhật tức thì trên Header và Sidebar.
   2. **Tab 2: Sinh Trắc Học Face ID (Biometric Face Data)**:

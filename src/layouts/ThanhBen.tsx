@@ -335,8 +335,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <div className="w-full h-full rounded-[14px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden p-1.5">
                 <img
-                  src="/logo.png"
-                  alt="NTU Logo"
+                  src="/logo.svg"
+                  alt="Biểu tượng hệ thống"
                   className="w-full h-full object-contain group-hover:scale-110 transition-transform"
                 />
               </div>
@@ -346,16 +346,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center gap-3 overflow-hidden min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 p-0.5 flex items-center justify-center shadow-sm shrink-0">
                   <div className="w-full h-full rounded-[10px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden p-1">
-                    <img src="/logo.png" alt="NTU Logo" className="w-full h-full object-contain" />
+                    <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
                   </div>
                 </div>
 
                 <div className="flex flex-col min-w-0">
-                  <span className="font-extrabold text-[15px] tracking-tight text-slate-900 dark:text-white truncate">
-                    NTU Smart HR
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
-                    HR & ATTENDANCE AI
+                  <span
+                    className="font-bold text-[11.5px] leading-tight tracking-tight text-slate-900 dark:text-white line-clamp-2"
+                    title="Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự"
+                  >
+                    Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
                   </span>
                 </div>
               </div>
@@ -610,7 +610,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                  CSDL v2.5 • NTU HR
+                  CSDL v2.5 • Thị giác máy tính
                 </span>
               </div>
 

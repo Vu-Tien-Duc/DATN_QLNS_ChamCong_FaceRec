@@ -66,4 +66,8 @@ module.exports = {
   detectImageSignature,
   uploadFaceImage: createFaceImageUpload(5 * 1024 * 1024, 1).single('image'),
   uploadFaceImages: createFaceImageUpload(5 * 1024 * 1024, 10).array('images', 10),
+  uploadLivenessImages: createFaceImageUpload(5 * 1024 * 1024, 2).fields([
+    { name: 'baseline_image', maxCount: 1 },
+    { name: 'image', maxCount: 1 },
+  ]),
 };

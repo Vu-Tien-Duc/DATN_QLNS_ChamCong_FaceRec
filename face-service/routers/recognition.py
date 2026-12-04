@@ -68,10 +68,14 @@ async def recognize_face(
     reasons: List[str] = []
 
     # 1. Kiểm tra Liveness
-    liveness_passed = True
-    liveness_score = float(meta["liveness"].get("score", 1.0))
-    if check_liveness and not meta["liveness"].get("is_live", True):
-        liveness_passed = False
+    liveness_metadata = meta.get("liveness")
+    liveness_score = (
+        float(liveness_metadata.get("score", 0.0))
+        if isinstance(liveness_metadata, dict)
+        else 0.0
+    )
+    liveness_passed = not check_liveness or LivenessChecker.is_live_metadata(meta)
+    if check_liveness and not liveness_passed:
         reasons.append(f"SPOOF_DETECTED: Phát hiện ảnh giả mạo hoặc màn hình (Score: {liveness_score})")
 
     # 2. Kiểm tra chất lượng ảnh khuôn mặt
@@ -188,10 +192,14 @@ async def verify_face(
     )
 
     reasons: List[str] = []
-    liveness_passed = True
-    liveness_score = float(meta["liveness"].get("score", 1.0))
-    if check_liveness and not meta["liveness"].get("is_live", True):
-        liveness_passed = False
+    liveness_metadata = meta.get("liveness")
+    liveness_score = (
+        float(liveness_metadata.get("score", 0.0))
+        if isinstance(liveness_metadata, dict)
+        else 0.0
+    )
+    liveness_passed = not check_liveness or LivenessChecker.is_live_metadata(meta)
+    if check_liveness and not liveness_passed:
         reasons.append("SPOOF_DETECTED: Phát hiện ảnh giả mạo.")
 
     query_emb = face_engine.get_embedding(face)

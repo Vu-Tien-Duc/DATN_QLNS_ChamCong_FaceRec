@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from config import MATCH_THRESHOLD
 from schemas import AddTemplateRequest, RemoveRequest, SyncRequest
 from services.face_engine import face_engine
+from services.liveness import LivenessChecker
 from services.vector_index import vector_index
 
 router = APIRouter(tags=["RAM Vector Index"])
@@ -111,7 +112,9 @@ async def identify_face_faiss(image: Annotated[UploadFile, File()]) -> Dict[str,
         }
 
     best = candidates[0]
-    matched = bool(best["similarity"] >= MATCH_THRESHOLD and meta["liveness"].get("is_live", True))
+    matched = bool(
+        best["similarity"] >= MATCH_THRESHOLD and LivenessChecker.is_live_metadata(meta)
+    )
 
     return {
         "status": "matched" if matched else "no_match",

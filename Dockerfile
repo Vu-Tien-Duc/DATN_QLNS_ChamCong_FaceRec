@@ -1,6 +1,5 @@
 # =============================================================================
 # Dockerfile Multi-Stage Build cho Hệ Thống Quản Lý Chấm Công Trường Đại Học
-# Đồ án tốt nghiệp: Vũ Tiến Đức - MSV: 2310900023
 # Giai đoạn 1: Biên dịch Frontend React + Vite + TailwindCSS
 # Giai đoạn 2: Máy chủ Node.js Express phục vụ API & Static Files
 # =============================================================================

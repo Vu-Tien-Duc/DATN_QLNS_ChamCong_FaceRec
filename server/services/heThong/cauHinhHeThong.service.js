@@ -247,7 +247,7 @@ const validateConfigValue = (key, value) => {
       const lat = assertFiniteNumberInRange(value.toa_do[1], -90, 90, 'GEOFENCE_TRUONG.toa_do[1] (vi_do)');
       const ban_kinh_met = assertFiniteNumberInRange(value.ban_kinh_met ?? 150, 10, 100000, 'GEOFENCE_TRUONG.ban_kinh_met', true);
       return {
-        ten_co_so: String(value.ten_co_so || 'Trường Đại học Nguyễn Trãi').trim(),
+        ten_co_so: String(value.ten_co_so || 'Cơ sở chấm công').trim(),
         toa_do: [lng, lat],
         ban_kinh_met,
       };

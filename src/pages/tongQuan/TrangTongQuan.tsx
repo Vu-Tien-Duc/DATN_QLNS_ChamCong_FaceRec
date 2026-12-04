@@ -13,6 +13,7 @@ import {
   Users,
   DollarSign,
   QrCode,
+  AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DepartmentSelect } from '@/components/chung/ChonDonVi';
@@ -38,6 +39,7 @@ export const Dashboard: React.FC = () => {
     isPersonalView,
     canApproveAny,
     isLoading,
+    loadError,
     scannerMode,
     setScannerMode,
     isApprovingId,
@@ -64,6 +66,7 @@ export const Dashboard: React.FC = () => {
     fetchDashboardData,
     handleQuickApproveLeave,
     totalStaff,
+    totalActiveAccounts,
     faceRegisteredCount,
     isMyOpenShift,
     canTriggerAttendanceModal,
@@ -84,6 +87,26 @@ export const Dashboard: React.FC = () => {
       {/* =====================================================================
           1. PAGE HEADER & ACTIONS
       ===================================================================== */}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            onClick={() => fetchDashboardData({ silent: false })}
+            variant="outline"
+            size="sm"
+            type="button"
+            disabled={isLoading}
+          >
+            Thử lại
+          </Button>
+        </div>
+      )}
       <PageHeader
         title={isPersonalView ? 'Trang Tổng Quan Cá Nhân' : 'Bảng Điều Khiển Giám Sát'}
         subtitle={
@@ -171,7 +194,7 @@ export const Dashboard: React.FC = () => {
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-100/80 dark:bg-white/15 backdrop-blur-md text-[11px] font-semibold text-brand-700 dark:text-indigo-100 mb-2">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300" />
-                <span>Hệ thống Nhân sự & Điểm danh Thông minh NTU</span>
+                <span>Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự</span>
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
                 {(() => {
@@ -284,7 +307,7 @@ export const Dashboard: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2">
               <div className="rounded-2xl bg-white/85 dark:bg-white/10 backdrop-blur-md border border-brand-200/60 dark:border-white/15 p-4 flex flex-col justify-between transition-transform hover:-translate-y-0.5 shadow-2xs dark:shadow-none">
                 <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-indigo-100">
-                  <span>{isUnitLeader && !isSchoolWideManager ? 'Nhân sự đơn vị' : 'Tổng nhân sự'}</span>
+                  <span>{isUnitLeader && !isSchoolWideManager ? 'Nhân sự đơn vị' : 'Nhân sự chấm công'}</span>
                   <Users className="w-4 h-4 text-brand-600 dark:text-indigo-200" />
                 </div>
                 <div className="mt-2">
@@ -294,7 +317,9 @@ export const Dashboard: React.FC = () => {
                   <div className="text-[11px] text-slate-500 dark:text-indigo-200 mt-1 truncate">
                     {isUnitLeader && !isSchoolWideManager
                       ? (user?.don_vi_chinh?.ten_phong_ban || 'Đơn vị trực thuộc')
-                      : `${totalDepartments} khoa & phòng ban`}
+                      : departmentFilter === 'ALL' && totalActiveAccounts > totalStaff
+                        ? `${totalDepartments} khoa & phòng ban • Trừ ${totalActiveAccounts - totalStaff} Admin/BGH`
+                        : `${totalDepartments} khoa & phòng ban`}
                   </div>
                 </div>
               </div>

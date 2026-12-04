@@ -21,6 +21,11 @@ const { runDailyAbsentCheck } = require('../services/heThong/tacVuDinhKy.service
 const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
 const { sendSuccess, sendError } = require('../utils/phanHoiHttp');
 const { ServiceError } = require('../utils/thoiGianChamCong.utils');
+const {
+  assertValidGpsCoordinates,
+  assertReliableGpsAccuracy,
+  normalizeAttendanceAction,
+} = require('../utils/chamCongDauVao.utils');
 const { isUserInDeanScope } = require('../utils/phamViTruongKhoa');
 const { hasAnyActiveRole, UNIT_LEADER_ROLES } = require('../utils/vaiTro.utils');
 
@@ -69,6 +74,16 @@ const parseCoordinatesFromBody = (body = {}) => {
   const lat = rawLat !== undefined && rawLat !== null ? Number(rawLat) : undefined;
   const lng = rawLng !== undefined && rawLng !== null ? Number(rawLng) : undefined;
   const accuracy = rawAcc !== undefined && rawAcc !== null ? Number(rawAcc) : undefined;
+  const hasCoordinateInput =
+    (rawLat !== undefined && rawLat !== null && rawLat !== '') ||
+    (rawLng !== undefined && rawLng !== null && rawLng !== '');
+  if (hasCoordinateInput) {
+    assertValidGpsCoordinates(lat, lng);
+  }
+  const hasAccuracyInput = rawAcc !== undefined && rawAcc !== null && rawAcc !== '';
+  if (hasAccuracyInput && (!Number.isFinite(accuracy) || accuracy < 0)) {
+    assertReliableGpsAccuracy(accuracy, { required: true });
+  }
 
   return {
     vi_do: Number.isFinite(lat) ? lat : null,
@@ -111,13 +126,20 @@ const faceRecognizeAttendance = async (req, res) => {
   const reqIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
   const useQueue = req.query?.bat_dong_bo === 'true' || req.body?.dung_hang_doi === true;
   const verifyOnly = req.body?.xac_thuc_chi_xem === true || req.body?.xac_thuc_chi_xem === 'true';
-  const requestedAction =
-    req.body?.loai_thao_tac ||
-    (req.originalUrl?.includes('tan-ca') || req.path?.includes('tan-ca')
+  const actionFromPath =
+    req.originalUrl?.includes('tan-ca') || req.path?.includes('tan-ca')
       ? 'check_out'
       : req.originalUrl?.includes('vao-ca') || req.path?.includes('vao-ca')
       ? 'check_in'
-      : null);
+      : null;
+  const rawRequestedAction = req.body?.loai_thao_tac;
+  const hasRequestedAction =
+    rawRequestedAction !== undefined &&
+    rawRequestedAction !== null &&
+    (typeof rawRequestedAction !== 'string' || rawRequestedAction.trim() !== '');
+  const requestedAction = verifyOnly
+    ? null
+    : normalizeAttendanceAction(hasRequestedAction ? rawRequestedAction : actionFromPath);
 
   if (!verifyOnly) {
     await consumeLivenessTicket(req.body?.livenessTicket || req.body?.ve_mat_that, callerId);
@@ -425,12 +447,13 @@ const getLivenessChallengeController = (req, res) => {
   return sendSuccess(res, 'Liveness challenge', data);
 };
 
-// Xác thực ảnh người dùng thực hiện đúng thử thách liveness và cấp vé tạm thời gắn userId
+// Xác thực cặp ảnh nhìn thẳng/thử thách và cấp vé liveness tạm thời gắn userId
 const verifyLivenessChallengeController = async (req, res) => {
   const result = await verifyLivenessChallenge({
     challengeToken: req.body?.challengeToken,
     nguoi_dung_id: req.user?.id,
-    imageBuffer: extractImageBuffer(req),
+    baselineImageBuffer: req.files?.baseline_image?.[0]?.buffer || null,
+    imageBuffer: req.files?.image?.[0]?.buffer || null,
   });
   return sendSuccess(
     res,

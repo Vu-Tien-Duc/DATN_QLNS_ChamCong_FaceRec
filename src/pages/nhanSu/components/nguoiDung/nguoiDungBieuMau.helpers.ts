@@ -190,7 +190,7 @@ export function validateUserFormInput({
       } else if (primaryRole === 'giang_vien' && !['khoa', 'bo_mon'].includes(selectedDept.loai_don_vi || '')) {
         deptConsistencyError = 'Giảng viên bắt buộc phải trực thuộc một Khoa hoặc Bộ Môn đào tạo.';
       } else if (primaryRole === 'admin' && (selectedDept.loai_don_vi === 'khoa' || selectedDept.loai_don_vi === 'bo_mon')) {
-        deptConsistencyError = 'Quản trị viên hệ thống (Admin) phải thuộc Hội Đồng Trường hoặc các Ban chức năng NTU.';
+        deptConsistencyError = 'Quản trị viên hệ thống (Admin) phải thuộc Hội đồng quản trị hoặc đơn vị chức năng.';
       } else if (isBghDept(selectedDept) && !['bgh', 'admin'].includes(primaryRole)) {
         deptConsistencyError = 'Đơn vị Ban Giám Hiệu chỉ dành cho nhân sự thuộc Ban Giám Hiệu hoặc Quản trị viên cấp trường.';
       }

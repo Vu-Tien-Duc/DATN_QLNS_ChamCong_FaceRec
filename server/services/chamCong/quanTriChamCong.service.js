@@ -77,8 +77,13 @@ const updateAttendanceByAdmin = async ({
   if (nextCheckOutTime && Number.isNaN(nextCheckOutTime.getTime())) {
     throw new ServiceError('Thời điểm check-out không hợp lệ.', 400);
   }
-  if (nextCheckInTime && nextCheckOutTime && nextCheckOutTime < nextCheckInTime) {
-    throw new ServiceError('Thời điểm check-out không thể diễn ra trước thời điểm check-in.', 400);
+  if (nextCheckInTime && nextCheckOutTime) {
+    if (nextCheckOutTime < nextCheckInTime) {
+      throw new ServiceError('Thời điểm check-out không thể diễn ra trước thời điểm check-in.', 400);
+    }
+    if (nextCheckOutTime.getTime() - nextCheckInTime.getTime() > 24 * 60 * 60 * 1000) {
+      throw new ServiceError('Khoảng thời gian giữa check-in và check-out không thể vượt quá 24 giờ.', 400, 'ATTENDANCE_DURATION_EXCEEDED');
+    }
   }
 
   if (trang_thai !== undefined) log.trang_thai = trang_thai;
@@ -95,6 +100,15 @@ const updateAttendanceByAdmin = async ({
     log.di_muon_phut = 0;
     log.ve_som_phut = 0;
     if (log.trang_thai === 'absent' || log.trang_thai === 'excused_absence') {
+      if ((thoi_gian_vao !== undefined && nextCheckInTime) || (thoi_gian_ra !== undefined && nextCheckOutTime)) {
+        throw new ServiceError(
+          'Trạng thái vắng mặt không được gán kèm thời điểm check-in hoặc check-out.',
+          400,
+          'ATTENDANCE_ABSENT_TIMESTAMP_FORBIDDEN'
+        );
+      }
+      log.thoi_gian_vao = null;
+      log.thoi_gian_ra = null;
       log.thoi_luong_lam_viec_phut = 0;
     }
   } else {

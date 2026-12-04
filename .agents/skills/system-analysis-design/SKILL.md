@@ -9,7 +9,7 @@ description: >-
 
 # Quy Chuẩn Phân Tích & Thiết Kế Hệ Thống (System Analysis & Design Standards)
 
-> **Mục đích:** Đảm bảo mọi bản vẽ biểu đồ Use Case, tài liệu kiến trúc và bảng đặc tả Use Case trong Đề tài tốt nghiệp của sinh viên **Vũ Tiến Đức (MSSV: 2310900023 - ĐH Nguyễn Trãi)** đạt chuẩn mực học thuật cao cấp nhất, bảo vệ an toàn 100% trước mọi câu hỏi phản biện của Hội đồng chấm điểm.
+> **Mục đích:** Đảm bảo mọi bản vẽ biểu đồ Use Case, tài liệu kiến trúc và bảng đặc tả Use Case của dự án đạt chuẩn mực học thuật cao, có căn cứ rõ ràng và đáp ứng yêu cầu phản biện của Hội đồng chấm điểm.
 
 ---
 
@@ -71,7 +71,7 @@ Mọi đề xuất hoặc phản hồi cho người dùng đều phải có **C�
    * Trích dẫn rõ: File model nào (`*.model.js`), trường dữ liệu nào, hàm controller nào (`*.controller.js`) đang thực hiện nghiệp vụ đó.
 2. **Căn cứ Nghiệp vụ & Pháp lý:**
    * Điểm danh khuôn mặt: Trích dẫn Nghị định 13/2023/NĐ-CP (Bảo vệ dữ liệu cá nhân), chuẩn mã hóa AES-256, vector ArcFace 512 chiều, kiểm tra thực thể sống Liveness.
-   * Điểm danh GPS: Cơ chế Geofencing bán kính tọa độ trường ĐH Nguyễn Trãi.
+   * Điểm danh GPS: Cơ chế Geofencing theo tọa độ cơ sở chấm công đã cấu hình.
    * Quản lý công & Phân ca: Khớp nối với quy chế đào tạo tín chỉ và quản lý lao động trường học.
 3. **Căn cứ Lý thuyết Công nghệ Phần mềm:**
    * Dẫn chiếu đúng chuẩn UML quốc tế (Ivar Jacobson, Martin Fowler, Craig Larman) để người dùng có đầy đủ luận điểm tự tin bảo vệ trước Hội đồng chấm điểm.

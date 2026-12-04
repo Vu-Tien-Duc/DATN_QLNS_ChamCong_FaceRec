@@ -262,7 +262,7 @@ export const ChiTietDonViPanel: React.FC<ChiTietDonViPanelProps> = ({
               onClick={() => onSelectNode('ROOT_BGH')}
               className="hover:text-brand-600 dark:hover:text-brand-400 font-medium cursor-pointer"
             >
-              Trường ĐH Nguyễn Trãi
+              Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
             </button>
             {activeDepartment.loai_don_vi === 'bo_mon' && parentId && (
               <>

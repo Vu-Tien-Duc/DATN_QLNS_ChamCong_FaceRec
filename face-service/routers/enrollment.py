@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 import numpy as np
 from config import CROSS_ANGLE_MIN_SIMILARITY
 from services.face_engine import face_engine
+from services.liveness import LivenessChecker
 from services.vector_index import vector_index
 
 router = APIRouter(tags=["Enrollment"])
@@ -27,7 +28,7 @@ def _validate_enrollment_face(decoded: np.ndarray, faces: list, label: str = "�
     face = primary or faces[0]
     meta = face_engine.build_face_metadata(decoded, face)
 
-    if not meta["liveness"].get("is_live", False):
+    if not LivenessChecker.is_live_metadata(meta):
         raise HTTPException(
             status_code=400,
             detail=f"SPOOF_DETECTED: {label.capitalize()} có dấu hiệu ảnh in / màn hình hoặc không phải người thật.",

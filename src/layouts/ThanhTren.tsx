@@ -47,11 +47,11 @@ interface QuickSearchItem {
 const SEARCH_ITEMS: QuickSearchItem[] = [
   {
     id: 'public-faculty',
-    title: 'Website Giới Thiệu & Danh Bạ Giảng Viên (ĐH Nguyễn Trãi - NTU)',
+    title: 'Website Giới Thiệu & Danh Bạ Giảng Viên',
     category: 'Trang Chức Năng',
     path: '/giang-vien',
     icon: GraduationCap,
-    description: 'Website giới thiệu trường, đào tạo, tuyển sinh và danh bạ giảng viên công khai',
+    description: 'Website giới thiệu, đào tạo, tuyển sinh và danh bạ giảng viên công khai',
   },
   {
     id: 'face-att',
@@ -421,7 +421,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
               target="_blank"
               rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700 hover:border-brand-300 dark:hover:border-brand-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
-              title="Mở Website Giới Thiệu & Danh Bạ Giảng Viên NTU (tab mới)"
+              title="Mở Website Giới Thiệu & Danh Bạ Giảng Viên (tab mới)"
             >
               <GraduationCap className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
               <span className="hidden lg:inline">Website Giảng Viên</span>
@@ -703,7 +703,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                     >
                       <span className="flex items-center gap-2.5">
                         <GraduationCap className="w-4 h-4 text-indigo-500" />
-                        Website Giảng Viên NTU
+                        Website Giảng Viên
                       </span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                     </a>

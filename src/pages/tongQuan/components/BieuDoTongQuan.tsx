@@ -437,7 +437,7 @@ export const TongQuanCharts: React.FC<TongQuanChartsProps> = ({
               <span className="font-bold text-slate-900 dark:text-white">Thông báo Geofence GPS di động</span>
               <span className="text-slate-500 dark:text-slate-400 mt-0.5">
                 Hệ thống tự động kích hoạt kiểm tra bán kính {campusInfo?.radiusMeters ?? 150}m quanh{' '}
-                {campusInfo?.name || 'Trường Đại học Nguyễn Trãi'}. Các điểm danh GPS chuẩn xác được gán nhãn ngay lập tức.
+                {campusInfo?.name || 'Cơ sở chính'}. Các điểm danh GPS chuẩn xác được gán nhãn ngay lập tức.
               </span>
             </div>
           </div>

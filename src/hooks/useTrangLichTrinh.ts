@@ -367,7 +367,7 @@ export function useTrangLichTrinh() {
   const openExceptionModal = (item: ScheduleItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setSelectedSchedule(item);
-    setExceptionData(createInitialExceptionData());
+    setExceptionData(createInitialExceptionData(item));
     setIsDetailModalOpen(false);
     setIsExceptionModalOpen(true);
   };
@@ -385,8 +385,10 @@ export function useTrangLichTrinh() {
 
   const isAdministrativeScheduleForm = useMemo(() => {
     if (selectedFormShift && isAdminShiftName(selectedFormShift.ten_ca)) return true;
-    return Boolean(formData.nguoi_dung_id) && !isSubjectRequired && !formData.mon_hoc_id;
-  }, [selectedFormShift, formData.nguoi_dung_id, isSubjectRequired, formData.mon_hoc_id]);
+    if (formData.mon_hoc_id) return false;
+    if (!formData.nguoi_dung_id) return false;
+    return !isSubjectRequired;
+  }, [selectedFormShift, formData.mon_hoc_id, formData.nguoi_dung_id, isSubjectRequired]);
 
   const selectedFormLecturer = useMemo(
     () => lecturers.find((l) => l.id === formData.nguoi_dung_id) || null,
@@ -453,6 +455,7 @@ export function useTrangLichTrinh() {
       isSubjectRequired,
       isAdministrativeScheduleForm,
       isEditing,
+      selectedShift: selectedFormShift,
     });
 
     if (missingErrors.length > 0) {
@@ -503,7 +506,7 @@ export function useTrangLichTrinh() {
     e.preventDefault();
     if (!selectedSchedule) return;
 
-    const { error, payload } = buildScheduleExceptionPayload(exceptionData);
+    const { error, payload } = buildScheduleExceptionPayload(exceptionData, selectedSchedule);
     if (error || !payload) {
       toast.error(error || 'Dữ liệu ngoại lệ không hợp lệ');
       return;

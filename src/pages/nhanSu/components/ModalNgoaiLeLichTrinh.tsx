@@ -3,7 +3,11 @@ import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 import { Button } from '../../../components/chung/NutBam';
 import { ShiftItem, UserProfile } from '../../../types';
-import { ScheduleExceptionFormData } from './lichTrinh/lichTrinh.helpers';
+import {
+  ScheduleExceptionFormData,
+  isTeachingCapableUser,
+  isAdminShiftName,
+} from './lichTrinh/lichTrinh.helpers';
 
 interface ModalNgoaiLeLichTrinhProps {
   isOpen: boolean;
@@ -12,6 +16,7 @@ interface ModalNgoaiLeLichTrinhProps {
   lecturers?: UserProfile[];
   shifts?: ShiftItem[];
   currentLecturerId?: string;
+  isTeachingSchedule?: boolean;
   onChange: (next: ScheduleExceptionFormData) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -24,6 +29,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
   lecturers = [],
   shifts = [],
   currentLecturerId = '',
+  isTeachingSchedule = true,
   onChange,
   onClose,
   onSubmit,
@@ -35,9 +41,14 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
   const isShiftSwap = normalizedStatus === 'doi_ca';
 
   const substituteCandidates = lecturers.filter(
-    (u) => String(u.id) !== String(currentLecturerId || '') && u.kich_hoat !== false
+    (u) =>
+      String(u.id) !== String(currentLecturerId || '') &&
+      u.kich_hoat !== false &&
+      isTeachingCapableUser(u)
   );
-  const activeShifts = shifts.filter((s) => s.kich_hoat !== false);
+  const activeShifts = shifts.filter(
+    (s) => s.kich_hoat !== false && (!isTeachingSchedule || !isAdminShiftName(s.ten_ca))
+  );
 
   return (
     <Portal>

@@ -158,7 +158,7 @@ export const ModalNgayNghiLe: React.FC<ModalNgayNghiLeProps> = ({
                     rows={3}
                     value={formData.mo_ta}
                     onChange={(e) => setFormData({ ...formData, mo_ta: e.target.value })}
-                    placeholder="Căn cứ thông báo số..., quy chế đào tạo NTU..."
+                    placeholder="Căn cứ thông báo số..., quy định nội bộ..."
                     className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-slate-800"
                   ></textarea>
                 </div>

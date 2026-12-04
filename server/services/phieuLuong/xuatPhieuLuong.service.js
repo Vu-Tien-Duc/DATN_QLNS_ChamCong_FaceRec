@@ -210,7 +210,7 @@ const exportPayrollPdfData = async (id, currentUser) => {
 
   return {
     mau_phieu: 'PAYROLL_SLIP_2026',
-    ten_truong: 'TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI (NTU)',
+    ten_truong: 'Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự',
     tieu_de: `PHIẾU LƯƠNG CÁ NHÂN THÁNG ${payroll.thang}/${payroll.nam}`,
     nhan_su: {
       ho_ten: payroll.nguoi_dung?.ho_ten || '',

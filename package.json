@@ -1,7 +1,7 @@
 {
   "name": "datn-qlns-chamcong-facerec",
   "version": "1.0.0",
-  "description": "Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự - Đại Học Nguyễn Trãi (NTU)",
+  "description": "Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",

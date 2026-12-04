@@ -155,7 +155,7 @@ apiClient.interceptors.response.use(
       _getRetryCount?: number;
     };
 
-    // Tự động retry tối đa 2 lần cho GET khi server đang khởi động lại / lỗi proxy tạm thời (502/503/504 hoặc ECONNREFUSED)
+    // Tự động retry tối đa 3 lần cho GET khi server đang khởi động lại / lỗi proxy tạm thời (502/503/504 hoặc ECONNREFUSED)
     const method = String(originalRequest?.method || '').toLowerCase();
     const status = error.response?.status;
     const isTransientProxyOrNetworkError =
@@ -168,10 +168,10 @@ apiClient.interceptors.response.use(
       originalRequest &&
       method === 'get' &&
       isTransientProxyOrNetworkError &&
-      (originalRequest._getRetryCount ?? 0) < 1
+      (originalRequest._getRetryCount ?? 0) < 3
     ) {
       originalRequest._getRetryCount = (originalRequest._getRetryCount ?? 0) + 1;
-      await new Promise((resolve) => setTimeout(resolve, 300 * (originalRequest._getRetryCount ?? 1)));
+      await new Promise((resolve) => setTimeout(resolve, 500 * (originalRequest._getRetryCount ?? 1)));
       return apiClient(originalRequest);
     }
 

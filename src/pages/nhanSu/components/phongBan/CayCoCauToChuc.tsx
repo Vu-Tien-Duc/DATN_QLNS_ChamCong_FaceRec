@@ -145,7 +145,7 @@ export const CayCoCauToChuc: React.FC<CayCoCauToChucProps> = ({
                 }`}
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold truncate">Trường ĐH Nguyễn Trãi</div>
+                <div className="text-xs font-bold truncate">Ứng dụng chấm công nhân sự</div>
                 <div
                   className={`text-[10px] truncate ${
                     selectedNodeId === 'ROOT_BGH' ? 'text-brand-100' : 'text-slate-500 dark:text-slate-400'

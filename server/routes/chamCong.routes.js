@@ -31,12 +31,15 @@ const {
 } = require('../middlewares/xacThuc.middleware');
 const { PERMISSIONS } = require('../config/permissions');
 const { faceCheckInRateLimit } = require('../middlewares/gioiHanTruyCap.middleware');
-const { uploadFaceImage } = require('../middlewares/taiAnhKhuonMat.middleware');
+const {
+  uploadFaceImage,
+  uploadLivenessImages,
+} = require('../middlewares/taiAnhKhuonMat.middleware');
 
 // Nhận diện khuôn mặt chấm công: bắt buộc đăng nhập, khuôn mặt phải khớp chính chủ tài khoản
 router.post('/khuon-mat', faceCheckInRateLimit, verifyToken, requirePermission(PERMISSIONS.CONG_QUET_MAT), uploadFaceImage, faceRecognizeAttendance);
 router.get('/thu-thach-mat-that', verifyToken, getLivenessChallengeController);
-router.post('/xac-thuc-mat-that', faceCheckInRateLimit, verifyToken, uploadFaceImage, verifyLivenessChallengeController);
+router.post('/xac-thuc-mat-that', faceCheckInRateLimit, verifyToken, uploadLivenessImages, verifyLivenessChallengeController);
 router.get('/chi-so-vector/thong-ke', verifyToken, authorizeRoles('admin', 'bgh'), getRamIndexStats);
 router.post('/chi-so-vector/dong-bo', verifyToken, authorizeRoles('admin'), syncFaissIndexController);
 router.get('/hang-doi/thong-ke', verifyToken, authorizeRoles('admin', 'bgh'), getQueueStats);

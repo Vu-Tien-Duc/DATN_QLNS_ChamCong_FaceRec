@@ -1,7 +1,5 @@
 # Tài Liệu Thiết Kế & Hướng Dẫn: Trợ Lý AI Đa Năng (AI Chatbox Hub & RAG)
-### Đề tài: Hệ Thống Quản Lý Nhân Sự & Chấm Công Khuôn Mặt — Đại Học Nguyễn Trãi
-**Sinh viên thực hiện:** Vũ Tiến Đức — **MSV:** 2310900023
-
+### Đề tài: Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
 ---
 
 ## 1. Mục Tiêu & Kiến Trúc Tổng Quan

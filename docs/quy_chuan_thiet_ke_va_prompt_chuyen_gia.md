@@ -1,7 +1,5 @@
 # BỘ QUY CHUẨN PHÂN TÍCH THIẾT KẾ HỆ THỐNG & PROMPT CHUYÊN GIA THẨM ĐỊNH
-**Đề tài:** Hệ thống Quản lý Nhân sự & Chấm công ứng dụng Thị giác Máy tính  
-**Sinh viên thực hiện:** Vũ Tiến Đức | **MSSV:** 2310900023 | **Đại học Nguyễn Trãi**  
-
+**Đề tài:** Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự  
 ---
 
 ## MỤC LỤC

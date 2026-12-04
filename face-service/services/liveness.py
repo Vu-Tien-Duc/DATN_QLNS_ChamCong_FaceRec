@@ -10,6 +10,11 @@ class LivenessChecker:
     """Kiểm tra ảnh in, màn hình điện thoại và tính sống của khuôn mặt."""
 
     @staticmethod
+    def is_live_metadata(metadata: Any) -> bool:
+        liveness = metadata.get("liveness") if isinstance(metadata, dict) else None
+        return isinstance(liveness, dict) and liveness.get("is_live") is True
+
+    @staticmethod
     def check_liveness(image_bgr: np.ndarray, bbox: List[float]) -> Dict[str, Any]:
         h, w = image_bgr.shape[:2]
         x1, y1, x2, y2 = [int(v) for v in bbox]

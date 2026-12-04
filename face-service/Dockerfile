@@ -1,6 +1,5 @@
 # =============================================================================
 # Dockerfile cho Python FastAPI Face Service (InsightFace Microservice)
-# Đồ án tốt nghiệp: Vũ Tiến Đức - MSV: 2310900023
 # Base: Python 3.10 slim tối ưu tài nguyên CPU, ArcFace 512D & FAISS RAM Index
 # =============================================================================
 

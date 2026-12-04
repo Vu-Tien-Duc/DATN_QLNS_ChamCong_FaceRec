@@ -90,7 +90,7 @@ export function buildPrintablePayslipHtml(payroll: PayrollRecord, pdfData?: any)
         : `Lương tháng ${formatVND(baseMonthly)} − ${formatVND(deductionTotal)} (trừ vắng/thiếu công)`
       : `Lương cơ sở (${formatVND(luongCoSo)}) × Hệ số (${heSoLuong})`;
 
-  const schoolName = pdfData?.ten_truong || 'TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI (NTU)';
+  const schoolName = pdfData?.ten_truong || 'Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự';
   const docTitle = pdfData?.tieu_de || `PHIẾU LƯƠNG CÁ NHÂN THÁNG ${payroll.thang}/${payroll.nam}`;
   const creatorName = payroll.nguoi_lap?.ho_ten || 'Phòng Kế toán - Tài chính';
   const approverName = pdfData?.nguoi_duyet || payroll.nguoi_duyet?.ho_ten || 'Ban Giám Hiệu';
@@ -319,7 +319,7 @@ export function buildPrintablePayslipHtml(payroll: PayrollRecord, pdfData?: any)
       </div>
     </div>
 
-    <div class="footer-note">Phiếu lương được xuất từ Hệ thống Quản lý Nhân sự &amp; Chấm công NTU lúc ${escapeHtml(printTime)}</div>
+    <div class="footer-note">Phiếu lương được xuất từ Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự lúc ${escapeHtml(printTime)}</div>
   </div>
 </body>
 </html>`;

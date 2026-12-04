@@ -319,7 +319,7 @@ module.exports = {
               example: {
                 success: true,
                 data: {
-                  ten_co_so: 'Trường Đại học Nguyễn Trãi (NTU)',
+                  ten_co_so: 'Cơ sở chấm công',
                   vi_do: 20.9752,
                   kinh_do: 105.7628,
                   ban_kinh_met: 500,
@@ -428,8 +428,9 @@ module.exports = {
           'multipart/form-data': {
             schema: {
               type: 'object',
-              required: ['image', 'challengeToken'],
+              required: ['baseline_image', 'image', 'challengeToken'],
               properties: {
+                baseline_image: { type: 'string', format: 'binary' },
                 image: { type: 'string', format: 'binary' },
                 challengeToken: { type: 'string' },
               },

@@ -205,7 +205,7 @@ export const attendanceApi = {
     if (options?.location) {
       formData.append('vi_do', String(options.location.lat));
       formData.append('kinh_do', String(options.location.lng));
-      if (options.location.accuracy) {
+      if (Number.isFinite(options.location.accuracy)) {
         formData.append('do_chinh_xac', String(options.location.accuracy));
       }
     }
@@ -258,7 +258,7 @@ export const attendanceApi = {
     if (options?.location) {
       formData.append('vi_do', String(options.location.lat));
       formData.append('kinh_do', String(options.location.lng));
-      if (options.location.accuracy) {
+      if (Number.isFinite(options.location.accuracy)) {
         formData.append('do_chinh_xac', String(options.location.accuracy));
       }
     }
@@ -370,7 +370,7 @@ export const attendanceApi = {
    */
   async scanQRCode(payload: {
     ma_qr: string;
-    toa_do?: { vi_do: number; kinh_do: number };
+    toa_do?: { vi_do: number; kinh_do: number; do_chinh_xac?: number };
     thiet_bi_id?: string;
   }): Promise<any> {
     const res = await apiClient.post<any>('/cham-cong/qr/quet-ma', payload);
@@ -394,14 +394,23 @@ export const attendanceApi = {
   },
 
   /**
-   * Gửi ảnh thực hiện thử thách Liveness để máy chủ xác thực tư thế khuôn mặt
+   * Gửi ảnh nhìn thẳng và ảnh thử thách để máy chủ xác thực thứ tự tư thế
    */
   async verifyLivenessChallenge(
-    imageBlob: Blob,
+    baselineImageBlob: Blob,
+    challengeImageBlob: Blob,
     challengeToken: string
-  ): Promise<{ passed: boolean; detectedPose: string; expectedChallenge: string; livenessTicket?: string }> {
+  ): Promise<{
+    passed: boolean;
+    baselinePassed: boolean;
+    baselinePose: string;
+    detectedPose: string;
+    expectedChallenge: string;
+    livenessTicket?: string;
+  }> {
     const formData = new FormData();
-    formData.append('image', imageBlob, 'liveness.jpg');
+    formData.append('baseline_image', baselineImageBlob, 'liveness-baseline.jpg');
+    formData.append('image', challengeImageBlob, 'liveness-challenge.jpg');
     formData.append('challengeToken', challengeToken);
     const res = await apiClient.post<any>('/cham-cong/xac-thuc-mat-that', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },

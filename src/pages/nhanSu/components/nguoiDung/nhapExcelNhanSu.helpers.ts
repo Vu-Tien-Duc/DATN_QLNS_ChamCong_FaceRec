@@ -464,7 +464,7 @@ export function downloadImportUsersTemplate(departments: DepartmentItem[]) {
       {
         'Mã cán bộ (tự sinh nếu trống)': '',
         'Họ và tên (*)': 'Nguyễn Văn A',
-        'Email công vụ (*)': 'nguyenvana@ntu.edu.vn',
+        'Email công vụ (*)': 'nguyenvana@example.com',
         'Vai trò (*)': 'giang_vien',
         'Đơn vị trực thuộc (*)': sanitizeExcelCell(
           sampleFaculty?.ten_phong_ban || 'Bộ môn Công nghệ Phần mềm'
@@ -488,7 +488,7 @@ export function downloadImportUsersTemplate(departments: DepartmentItem[]) {
       {
         'Mã cán bộ (tự sinh nếu trống)': '',
         'Họ và tên (*)': 'Trần Thị B',
-        'Email công vụ (*)': 'tranthib@ntu.edu.vn',
+        'Email công vụ (*)': 'tranthib@example.com',
         'Vai trò (*)': 'nhan_vien',
         'Đơn vị trực thuộc (*)': sanitizeExcelCell(
           sampleOffice?.ten_phong_ban || 'Phòng Tổ chức Cán bộ'
@@ -562,7 +562,7 @@ export function downloadImportUsersTemplate(departments: DepartmentItem[]) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, wsData, 'Danh_Sach_Nhan_Su');
     XLSX.utils.book_append_sheet(wb, wsGuide, 'Huong_Dan_Gia_Tri');
-    XLSX.writeFile(wb, 'Mau_Nhap_Nhan_Su_NTU.xlsx');
+    XLSX.writeFile(wb, 'Mau_Nhap_Nhan_Su.xlsx');
     toast.success('Đã tải xuống file Excel mẫu.');
   } catch (error) {
     console.error('Lỗi tạo file Excel mẫu:', error);

@@ -138,6 +138,32 @@ const redisSet = async (key, value, ttlSeconds = null) => {
   return true;
 };
 
+const redisSetIfAbsent = async (key, value, ttlSeconds = null) => {
+  const strVal = typeof value === 'string' ? value : String(value);
+  const ttl = Number(ttlSeconds);
+  const hasTtl = Number.isFinite(ttl) && ttl > 0;
+
+  if (isRedisReady()) {
+    const result = hasTtl
+      ? await redisClient.set(key, strVal, 'EX', ttl, 'NX')
+      : await redisClient.set(key, strVal, 'NX');
+    return result === 'OK';
+  }
+
+  const now = Date.now();
+  const item = memoryStore.get(key);
+  if (item && (!item.expiresAt || item.expiresAt > now)) {
+    return false;
+  }
+  if (item) memoryStore.delete(key);
+
+  memoryStore.set(key, {
+    value: strVal,
+    expiresAt: hasTtl ? now + ttl * 1000 : null,
+  });
+  return true;
+};
+
 // Xóa khóa khỏi Redis và RAM
 const redisDel = async (key) => {
   if (isRedisReady()) {
@@ -314,6 +340,7 @@ module.exports = {
   isRedisReady,
   redisGet,
   redisSet,
+  redisSetIfAbsent,
   redisDel,
   redisGetJson,
   redisSetJson,

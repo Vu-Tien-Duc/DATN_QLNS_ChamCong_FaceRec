@@ -157,7 +157,7 @@ export const TabCoBanNguoiDung: React.FC<TabCoBanNguoiDungProps> = ({
       )}
       {formData.vai_tro_chinh === 'admin' && (
         <p className="text-[11px] text-blue-600 dark:text-blue-400 mt-1">
-          * Quản trị viên (Admin) có thể thuộc Hội Đồng Trường hoặc các Ban chức năng của NTU.
+          * Quản trị viên (Admin) có thể thuộc Hội đồng quản trị hoặc đơn vị chức năng.
         </p>
       )}
     </div>

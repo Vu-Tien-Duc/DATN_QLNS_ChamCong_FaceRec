@@ -14,34 +14,34 @@ export const HeroVaThongKeCongKhai: React.FC<{ stats: FacultyStats | null }> = (
     <section className="relative w-full h-[420px] sm:h-[480px] bg-[#002b5c] overflow-hidden">
       <img
         src="https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1600&q=80"
-        alt="Trường Đại học Nguyễn Trãi"
+        alt="Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự"
         className="w-full h-full object-cover opacity-35"
       />
       <div className="absolute inset-0 bg-gradient-to-r from-[#002b5c]/95 via-[#002b5c]/80 to-transparent" />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex flex-col justify-center">
         <div className="max-w-2xl space-y-4">
-          <span className="inline-block px-3 py-1 bg-[#f37021] text-white text-xs font-bold uppercase tracking-wider rounded">
-            TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI (NTU)
+          <span className="inline-block px-3 py-1 bg-[#f37021] text-white text-xs font-bold tracking-wider rounded">
+            Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
           </span>
           <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-bold text-white leading-tight">
-            Đại học Ứng dụng • Đổi mới Sáng tạo &amp; Hội nhập Quốc tế
+            Chấm công nhân sự bằng thị giác máy tính
           </h1>
           <p className="text-sm sm:text-base text-slate-200 leading-relaxed">
-            Đào tạo nguồn nhân lực chất lượng cao theo mô hình 70% thực hành - 30% lý thuyết, kết nối chặt chẽ doanh nghiệp và tiên phong chuyển đổi số trong quản trị đại học.
+            Hệ thống ứng dụng thị giác máy tính để nhận diện khuôn mặt, hỗ trợ chấm công và quản lý nhân sự trên một nền tảng thống nhất.
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <a
               href="#tuyen-sinh"
               className="px-5 py-2.5 bg-[#f37021] hover:bg-[#d95f16] text-white text-xs sm:text-sm font-bold rounded transition-colors"
             >
-              THÔNG TIN TUYỂN SINH 2026
+              KHÁM PHÁ HỆ THỐNG
             </a>
             <a
               href="#giang-vien"
               className="px-5 py-2.5 bg-white hover:bg-slate-100 text-[#002b5c] text-xs sm:text-sm font-bold rounded transition-colors"
             >
-              TRA CỨU DANH BẠ GIẢNG VIÊN
+              TRA CỨU DANH BẠ
             </a>
           </div>
         </div>
@@ -96,15 +96,15 @@ export const GioiThieuVaTinTucCongKhai: React.FC<{
                 VỀ CHÚNG TÔI
               </span>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#002b5c] mt-0.5">
-                Trường Đại học Nguyễn Trãi (NTU)
+                Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
               </h2>
             </div>
 
             <p className="text-sm text-slate-600 leading-relaxed">
-              Trải qua gần 20 năm xây dựng và phát triển tại Thủ đô Hà Nội, Trường Đại học Nguyễn Trãi kiên định với mô hình <strong>Đại học Ứng dụng</strong> chuẩn quốc tế, lấy người học làm trung tâm và lấy chất lượng thực hành làm thước đo.
+              Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự hỗ trợ nhận diện khuôn mặt, quản lý lịch trình và theo dõi dữ liệu chấm công tập trung.
             </p>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Nhà trường đẩy mạnh ứng dụng công nghệ thông tin và Trí tuệ nhân tạo (AI) trong công tác quản lý đào tạo, quản trị nhân sự và xây dựng môi trường đại học số hiện đại.
+              Nền tảng kết hợp nhận diện khuôn mặt, quản lý nhân sự, lịch trình và báo cáo để hỗ trợ số hóa quy trình chấm công.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -126,12 +126,12 @@ export const GioiThieuVaTinTucCongKhai: React.FC<{
           <div className="lg:col-span-6 grid grid-cols-2 gap-4">
             <img
               src="https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=600&q=80"
-              alt="Khuôn viên Đại học Nguyễn Trãi"
+              alt="Minh họa không gian làm việc"
               className="w-full h-56 object-cover rounded border border-slate-200"
             />
             <img
               src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=600&q=80"
-              alt="Sinh viên Đại học Nguyễn Trãi"
+              alt="Minh họa ứng dụng công nghệ"
               className="w-full h-56 object-cover rounded border border-slate-200"
             />
           </div>
@@ -144,7 +144,7 @@ export const GioiThieuVaTinTucCongKhai: React.FC<{
         <div className="flex items-end justify-between mb-8">
           <div className="border-l-4 border-[#f37021] pl-3">
             <span className="text-xs font-bold text-[#f37021] uppercase tracking-wider">
-              BẢN TIN ĐẠI HỌC NGUYỄN TRÃI
+              THÔNG TIN HỆ THỐNG
             </span>
             <h2 className="text-2xl font-bold text-[#002b5c] mt-0.5">
               Tin tức &amp; Sự kiện nổi bật
@@ -408,7 +408,7 @@ export const NghienCuuTuyenSinhVaModalTinTuc: React.FC<{
             </div>
 
             <p className="text-sm text-slate-600 leading-relaxed">
-              Năm 2026, Trường Đại học Nguyễn Trãi (Mã trường: <strong>NTU</strong>) tuyển sinh đại học chính quy theo 3 phương thức linh hoạt, tạo điều kiện thuận lợi cho thí sinh trên cả nước:
+              Hệ thống tập trung các chức năng chấm công, quản lý nhân sự và báo cáo trên cùng một nền tảng:
             </p>
 
             <div className="space-y-3">

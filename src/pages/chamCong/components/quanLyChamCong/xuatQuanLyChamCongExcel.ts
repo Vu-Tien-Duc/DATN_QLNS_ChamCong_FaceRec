@@ -73,7 +73,7 @@ export function exportAllAttendanceExcel(params: {
     XLSX.utils.book_append_sheet(wb, ws, 'Dữ Liệu Điểm Danh');
 
     const dateTag = resolvedFrom || resolvedTo ? `_${resolvedFrom || 'Start'}_${resolvedTo || 'End'}` : `_${new Date().toISOString().slice(0, 10)}`;
-    const fileName = `Bao_Cao_Diem_Danh_NTU${dateTag}.xlsx`;
+    const fileName = `Bao_Cao_Diem_Danh${dateTag}.xlsx`;
     XLSX.writeFile(wb, fileName);
     toast.success('Đã xuất Báo cáo điểm danh (.xlsx) thành công!');
   } catch (err) {

@@ -20,10 +20,13 @@ const { isValidCalendarDate } = require('./ngayNghiLe.service');
 const ServiceError = require('../../utils/loiNghiepVu');
 const {
   INCLUDE_SCHEDULE,
+  INCLUDE_USER_SCHEDULE_CHECK,
   canManageSchedules,
   validateHolidayForScheduleDate,
   fetchScheduleById,
   isUnitLeaderOnly,
+  isTeachingCapableUser,
+  isAdminShiftName,
   formatScheduleOutput,
   detectScheduleConflicts,
 } = require('./lichTrinhXungDot.helper');
@@ -54,6 +57,24 @@ const addScheduleException = async ({
   const schedule = await LichTrinh.findByPk(lich_trinh_id);
   if (!schedule) {
     throw new ServiceError('Không tìm thấy lịch giảng dạy.', 404);
+  }
+
+  const schedStartIso = String(schedule.ngay_bat_dau || '').slice(0, 10);
+  const schedEndIso = String(schedule.ngay_ket_thuc || schedStartIso).slice(0, 10);
+  if ((schedStartIso && cleanDate < schedStartIso) || (schedEndIso && cleanDate > schedEndIso)) {
+    throw new ServiceError(
+      `Ngày áp dụng ngoại lệ (${cleanDate}) phải nằm trong khoảng hiệu lực của lịch (${schedStartIso} đến ${schedEndIso}).`,
+      400,
+      'SCHEDULE_EXCEPTION_DATE_MISMATCH'
+    );
+  }
+  const cleanDateWeekday = getVietnamTime(`${cleanDate}T08:00:00+07:00`).getDay();
+  if (cleanDateWeekday !== Number(schedule.thu_trong_tuan)) {
+    throw new ServiceError(
+      'Ngày áp dụng ngoại lệ phải khớp đúng Thứ trong tuần của lịch học gốc.',
+      400,
+      'SCHEDULE_EXCEPTION_DATE_MISMATCH'
+    );
   }
 
   const isManager = canManageSchedules(currentUser);
@@ -110,7 +131,7 @@ const addScheduleException = async ({
       }
       const subLecturer = await NguoiDung.findByPk(rawSubId, {
         attributes: ['id', 'vai_tro_chinh', 'kich_hoat', 'trang_thai_lam_viec'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro', 'tu_ngay', 'den_ngay'] }],
+        include: INCLUDE_USER_SCHEDULE_CHECK,
       });
       if (!subLecturer || subLecturer.kich_hoat === false || subLecturer.trang_thai_lam_viec === 'da_nghi_viec') {
         throw new ServiceError('Không tìm thấy giảng viên dạy thay đang hoạt động trên hệ thống.', 404);
@@ -120,6 +141,13 @@ const addScheduleException = async ({
           'Tài khoản Quản trị viên hệ thống (Admin) không tham gia chấm công hoặc giảng dạy.',
           403,
           'SCHEDULE_ADMIN_EXEMPT'
+        );
+      }
+      if (!isTeachingCapableUser(subLecturer)) {
+        throw new ServiceError(
+          'Chỉ được phân công Giảng viên hoặc Lãnh đạo chuyên môn làm người dạy thay.',
+          400,
+          'SCHEDULE_SUBSTITUTE_NOT_TEACHER'
         );
       }
       validSubstituteLecturerId = rawSubId;
@@ -135,6 +163,13 @@ const addScheduleException = async ({
       }
       if (replacementShiftDoc.kich_hoat === false) {
         throw new ServiceError('Ca làm việc thay thế đã ngừng kích hoạt, vui lòng chọn ca khác.', 400);
+      }
+      if (schedule.mon_hoc_id && isAdminShiftName(replacementShiftDoc.ten_ca)) {
+        throw new ServiceError(
+          'Không thể chuyển ca giảng dạy môn học sang Ca Hành chính.',
+          400,
+          'SCHEDULE_REPLACEMENT_SHIFT_INVALID'
+        );
       }
       validReplacementShiftId = rawShiftId;
     }

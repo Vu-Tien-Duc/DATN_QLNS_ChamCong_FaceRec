@@ -244,6 +244,7 @@ export const Schedules: React.FC = () => {
         submitting={s.exceptionSubmitting}
         lecturers={s.lecturers}
         shifts={s.shifts}
+        isTeachingSchedule={Boolean(s.selectedSchedule?.mon_hoc_id || s.selectedSchedule?.mon_hoc)}
         currentLecturerId={
           s.selectedSchedule
             ? typeof s.selectedSchedule.nguoi_dung_id === 'object'

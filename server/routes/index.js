@@ -32,15 +32,19 @@ const healthCheckHandler = async (req, res) => {
   } catch {
     dbStatus = 'DISCONNECTED';
   }
-  return res.status(dbStatus === 'CONNECTED' ? 200 : 503).json({
-    status: dbStatus === 'CONNECTED' ? 'OK' : 'DEGRADED',
+  const isDbConnected = dbStatus === 'CONNECTED';
+  return res.status(isDbConnected ? 200 : 503).json({
+    status: isDbConnected ? 'OK' : 'DEGRADED',
+    backend: 'RUNNING',
     database: dbStatus,
+    databaseConnected: isDbConnected,
     uptimeSeconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
   });
 };
 
 router.get('/suc-khoe', healthCheckHandler);
+router.get('/health', healthCheckHandler);
 
 // Gắn các phân hệ API chuẩn hóa 100% tiếng Việt (không dùng alias)
 router.use('/xac-thuc', authRoutes);

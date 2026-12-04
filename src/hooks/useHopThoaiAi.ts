@@ -9,7 +9,7 @@ import {
 } from '@/components/troLyAi/troLyAi.helpers';
 
 /**
- * Custom hook quản lý trạng thái, streaming chat, đính kèm tệp và Kho tài liệu RAG cho Trợ lý AI NTU
+ * Custom hook quản lý trạng thái, streaming chat, đính kèm tệp và Kho tài liệu RAG cho Trợ lý AI
  */
 export function useHopThoaiAi() {
   const { user } = useAuthStore();

@@ -214,7 +214,7 @@ const validateDepartmentRoleRule = async (roleVal, deptId) => {
     throw new ServiceError('Giảng viên bắt buộc phải trực thuộc một Khoa hoặc Bộ Môn đào tạo.', 400);
   }
   if (roleVal === 'admin' && (deptType === 'khoa' || deptType === 'bo_mon')) {
-    throw new ServiceError('Quản trị viên hệ thống (Admin) phải thuộc Hội Đồng Trường hoặc các Ban chức năng NTU, không thuộc Khoa/Bộ môn đào tạo.', 400);
+    throw new ServiceError('Quản trị viên hệ thống (Admin) phải thuộc Hội đồng quản trị hoặc đơn vị chức năng, không thuộc Khoa/Bộ môn đào tạo.', 400);
   }
   if (isBghDept && !['bgh', 'admin'].includes(roleVal)) {
     throw new ServiceError('Đơn vị Ban Giám Hiệu chỉ dành cho nhân sự thuộc Ban Giám Hiệu hoặc Quản trị viên.', 400);

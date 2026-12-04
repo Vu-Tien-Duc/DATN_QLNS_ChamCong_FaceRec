@@ -122,10 +122,10 @@ export const TabPhieuLuongCaNhan: React.FC<TabPhieuLuongCaNhanProps> = ({
           <div className="text-center pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold text-xs flex items-center justify-center">
-                NTU
+                HR
               </div>
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                ĐẠI HỌC NGUYỄN TRÃI - PHIẾU LƯƠNG CÁ NHÂN
+                PHIẾU LƯƠNG CÁ NHÂN
               </h3>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-1">

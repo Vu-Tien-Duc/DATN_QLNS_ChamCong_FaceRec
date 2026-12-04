@@ -95,7 +95,7 @@ export const ModalPheDuyetDon: React.FC<ModalPheDuyetDonProps> = React.memo(({
                     {selectedRequest.nguoi_dung?.ho_ten || 'Cán bộ'}
                   </strong>
                   <span className="text-slate-500 font-mono ml-1.5">
-                    ({selectedRequest.nguoi_dung?.ma_can_bo || 'NTU-CB'})
+                    ({selectedRequest.nguoi_dung?.ma_can_bo || 'CB'})
                   </span>
                 </div>
                 <div>

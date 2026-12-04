@@ -14,7 +14,7 @@ const SUPPORTED_MODES = {
   hr_work: {
     id: 'hr_work',
     name: 'Tra cứu việc trường',
-    description: 'Tra cứu lịch dạy, số ngày phép, giờ chấm công và quy chế Đại học Nguyễn Trãi',
+    description: 'Tra cứu lịch trình, số ngày phép, giờ chấm công và quy định nội bộ',
     icon: 'SchoolOutlined',
   },
   research: {

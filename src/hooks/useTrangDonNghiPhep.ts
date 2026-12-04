@@ -173,9 +173,9 @@ export function useTrangDonNghiPhep() {
 
   // Helper hàm ánh xạ tên đơn vị / Khoa / Phòng ban an toàn
   const resolveDeptName = useCallback((deptRef: any): string => {
-    if (!deptRef) return 'ĐH Nguyễn Trãi';
+    if (!deptRef) return 'Chưa xác định đơn vị';
     if (typeof deptRef === 'object' && deptRef !== null) {
-      return deptRef.ten_phong_ban || 'ĐH Nguyễn Trãi';
+      return deptRef.ten_phong_ban || 'Chưa xác định đơn vị';
     }
     const idStr = String(deptRef).trim();
     const matched = departments.find((d) => d.id === idStr);

@@ -70,7 +70,7 @@ export const TabThongTinCaNhanHoSo: React.FC<TabThongTinCaNhanHoSoProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Email Công Tác NTU
+              Email Công Tác
             </label>
             <input
               type="email"

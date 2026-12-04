@@ -25,6 +25,7 @@ import {
   resolveSubject,
   isUserOwnSchedule,
   matchScheduleToShift,
+  isTeachingCapableUser,
 } from './lichTrinh.helpers';
 
 export function buildHolidayDatesSet(holidays: HolidayItem[]): Set<string> {
@@ -295,7 +296,7 @@ export function filterFormLecturersList(params: {
   } = params;
   const q = parseSearchQuery(formLecturerSearch);
   return lecturers.filter((lec) => {
-    if (isSuperAdmin(lec) || lec.kich_hoat === false) return false;
+    if (isSuperAdmin(lec) || lec.kich_hoat === false || !isTeachingCapableUser(lec)) return false;
     if (!isGlobalTopAdmin && selfUserId && String(lec.id) === selfUserId) return false;
     if (formLecturerDeptFilter) {
       const lecDeptId =
@@ -384,9 +385,10 @@ export function filterOuterLecturersList(params: {
   getUserDepartmentName: (u?: any) => string;
 }): UserProfile[] {
   const { lecturers, selectedDepartmentFilter, departments, getUserDepartmentName } = params;
-  if (!selectedDepartmentFilter || selectedDepartmentFilter === 'all') return lecturers;
+  const teachingStaff = lecturers.filter((lec) => isTeachingCapableUser(lec));
+  if (!selectedDepartmentFilter || selectedDepartmentFilter === 'all') return teachingStaff;
   const targetDept = departments.find((d) => d.id === selectedDepartmentFilter);
-  return lecturers.filter((lec) => {
+  return teachingStaff.filter((lec) => {
     const deptId =
       typeof lec.don_vi_chinh_id === 'object' ? lec.don_vi_chinh_id?.id : lec.don_vi_chinh_id;
     const deptName = getUserDepartmentName(lec);

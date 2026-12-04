@@ -94,7 +94,7 @@ export const MainLayout: React.FC = () => {
         </main>
       </div>
 
-      {/* Trợ lý AI Đa Năng (NTU AI Hub Floating Bubble) */}
+      {/* Trợ lý AI nổi */}
       <AiChatBox />
     </div>
   );

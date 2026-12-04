@@ -129,7 +129,7 @@ export const ModalChiTietDonNghiPhep: React.FC<ModalChiTietDonNghiPhepProps> = (
                     {selectedRequest.nguoi_dung?.ho_ten}
                   </span>
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                    {selectedRequest.nguoi_dung?.ma_can_bo || 'NTU-CB'}
+                    {selectedRequest.nguoi_dung?.ma_can_bo || 'CB'}
                   </span>
                 </div>
                 <div className="text-xs text-slate-500 font-mono truncate mt-0.5">

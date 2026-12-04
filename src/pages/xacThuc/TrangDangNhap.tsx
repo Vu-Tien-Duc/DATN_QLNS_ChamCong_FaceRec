@@ -47,64 +47,64 @@ export const Login: React.FC = () => {
   const demoAccounts = [
     {
       role: 'Quản Trị Hệ Thống',
-      name: 'ADMIN01 • admin@ntu.edu.vn',
-      email: 'admin@ntu.edu.vn',
+      name: 'ADMIN01 • Quản trị viên',
+      email: 'ADMIN01',
       tag: 'Admin',
       variant: 'brand' as const,
     },
     {
       role: 'Ban Giám Hiệu',
       name: 'BGH01 • PGS.TS. Nguyễn Văn Hiệu',
-      email: 'hieutruong@ntu.edu.vn',
+      email: 'BGH01',
       tag: 'BGH',
       variant: 'purple' as const,
     },
     {
       role: 'Trưởng Khoa CNTT',
       name: 'TK_CNTT01 • TS. Trần Minh Tuấn',
-      email: 'truongkhoa.cntt@ntu.edu.vn',
+      email: 'TK_CNTT01',
       tag: 'Trưởng khoa',
       variant: 'info' as const,
     },
     {
       role: 'Phó Khoa CNTT (Ủy quyền)',
       name: 'PK_CNTT01 • TS. Nguyễn Hoàng Nam',
-      email: 'phokhoa.cntt@ntu.edu.vn',
+      email: 'PK_CNTT01',
       tag: 'Phó khoa',
       variant: 'info' as const,
     },
     {
       role: 'Trưởng Bộ Môn CNPM',
       name: 'TBM_CNPM01 • ThS. Phạm Minh Khang',
-      email: 'truongbomon.cnpm@ntu.edu.vn',
+      email: 'TBM_CNPM01',
       tag: 'Trưởng BM',
       variant: 'warning' as const,
     },
     {
       role: 'Giảng Viên',
-      name: 'GV_CNTT01 • ThS. Vũ Tiến Đức',
-      email: 'ducvt.gv@ntu.edu.vn',
+      name: 'GV_CNTT01 • Giảng viên',
+      email: 'GV_CNTT01',
       tag: 'Giảng viên',
       variant: 'success' as const,
     },
     {
       role: 'Phòng TCCB',
       name: 'TCCB01 • Lê Thị Hương',
-      email: 'tccb@ntu.edu.vn',
+      email: 'TCCB01',
       tag: 'TCCB',
       variant: 'neutral' as const,
     },
     {
       role: 'Phòng Đào Tạo',
       name: 'DAOTAO01 • Nguyễn Minh Anh',
-      email: 'daotao@ntu.edu.vn',
+      email: 'DAOTAO01',
       tag: 'Đào tạo',
       variant: 'neutral' as const,
     },
     {
       role: 'Kế Toán - Tài Chính',
       name: 'KT01 • Phạm Thu Hà',
-      email: 'ketoan@ntu.edu.vn',
+      email: 'KT01',
       tag: 'Kế toán',
       variant: 'warning' as const,
     },
@@ -152,15 +152,15 @@ export const Login: React.FC = () => {
       <header className="relative z-10 w-full px-6 py-4 flex items-center justify-between max-w-7xl mx-auto">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl bg-white p-1 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
-            <img src="/logo.png" alt="NTU Logo" className="w-full h-full object-contain" />
+            <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
           </div>
           <div className="flex flex-col">
             <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-white">
-              TRƯỜNG ĐẠI HỌC NGUYỄN TRÃI (NTU)
+              Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
             </span>
             <span className="text-[11px] font-medium text-brand-600 dark:text-brand-400 flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự - Đại Học Nguyễn Trãi (NTU)
+              Hệ thống điểm danh khuôn mặt &amp; quản trị nhân sự
             </span>
           </div>
         </div>
@@ -180,7 +180,7 @@ export const Login: React.FC = () => {
       {/* ─── Main Content Split Layout ──────────────────────────────── */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-6">
         <div className="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Column: University Branding & AI Biometrics Showcase */}
+          {/* Left Column: System identity and biometric features */}
           <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 border border-brand-200/80 dark:border-brand-800/60 text-xs font-semibold text-brand-700 dark:text-brand-300 shadow-xs">
               <Sparkles className="w-3.5 h-3.5 text-brand-500" />
@@ -188,8 +188,7 @@ export const Login: React.FC = () => {
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
-              Quản Trị Nhân Sự & Điểm Danh Số Hóa{' '}
-              <span className="text-gradient-brand">Thế Hệ Mới 2026</span>
+              Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
             </h1>
 
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-xl mx-auto lg:mx-0 leading-relaxed">
@@ -244,14 +243,14 @@ export const Login: React.FC = () => {
               {/* Brand Banner */}
               <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="w-11 h-11 rounded-2xl bg-white p-1.5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs shrink-0 flex items-center justify-center">
-                  <img src="/logo.png" alt="NTU Logo" className="w-full h-full object-contain" />
+                  <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900 dark:text-white tracking-tight">
-                    ĐẠI HỌC NGUYỄN TRÃI
+                  <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-tight leading-snug">
+                    Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
                   </h3>
                   <p className="text-[11px] text-brand-600 dark:text-brand-400 font-medium">
-                    Cổng Chấm Công & Nhân Sự FaceID
+                    Cổng Chấm Công &amp; Nhân Sự FaceID
                   </p>
                 </div>
               </div>
@@ -287,7 +286,7 @@ export const Login: React.FC = () => {
                       type="text"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@ntu.edu.vn hoặc GV_CNTT01"
+                      placeholder="Email hoặc mã cán bộ"
                       required
                       className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:border-brand-500 dark:focus:border-brand-500 focus:bg-white dark:focus:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 transition-all"
                     />
@@ -418,9 +417,7 @@ export const Login: React.FC = () => {
       />
       <footer className="relative z-10 py-4 px-6 border-t border-slate-200/60 dark:border-slate-800/80 text-center text-xs text-slate-400 dark:text-slate-500">
         <p>
-          Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự - Đại Học Nguyễn Trãi (NTU) • Sinh viên thực hiện:{' '}
-          <span className="font-semibold text-slate-600 dark:text-slate-400">Vũ Tiến Đức</span> (MSV:{' '}
-          <span className="font-mono">2310900023</span>) • Phiên bản CSDL v2.5
+          Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự • Phiên bản CSDL v2.5
         </p>
       </footer>
     </div>
