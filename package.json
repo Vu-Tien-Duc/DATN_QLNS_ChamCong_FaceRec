@@ -11,6 +11,8 @@
     "dev:client": "vite",
     "dev:face": "py -3.12 -m uvicorn app:app --app-dir face-service --reload-dir face-service --host 127.0.0.1 --port 8001 --reload --log-level warning",
     "dev": "concurrently -k -n \"SERVER,CLIENT,FACE\" -c \"cyan.bold,magenta.bold,yellow.bold\" \"nodemon --quiet server/server.js\" \"vite\" \"py -3.12 -m uvicorn app:app --app-dir face-service --reload-dir face-service --host 127.0.0.1 --port 8001 --reload --log-level warning\"",
+    "dev:managed": "concurrently -k -n \"SERVER,CLIENT,FACE,BROWSER\" -c \"cyan.bold,magenta.bold,yellow.bold,green.bold\" \"nodemon --quiet server/server.js\" \"vite\" \"py -3.12 -m uvicorn app:app --app-dir face-service --reload-dir face-service --host 127.0.0.1 --port 8001 --reload --log-level warning\" \"node startup/open-browser.js\"",
+    "dev:startup": "concurrently -k -n \"MINIO,SERVER,CLIENT,FACE,BROWSER\" -c \"blue.bold,cyan.bold,magenta.bold,yellow.bold,green.bold\" \"docker compose -f docker-compose.minio.yml up minio\" \"nodemon --quiet server/server.js\" \"vite\" \"py -3.12 -m uvicorn app:app --app-dir face-service --reload-dir face-service --host 127.0.0.1 --port 8001 --reload --log-level warning\" \"node startup/open-browser.js\"",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint src server",
     "build": "npm run typecheck && vite build",

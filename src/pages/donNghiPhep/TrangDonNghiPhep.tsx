@@ -77,6 +77,7 @@ export const LeaveRequests: React.FC = () => {
     calculatedFormDays,
     loadRequests,
     loadMetadata,
+    requestsError,
     metrics,
     filteredRequests,
     totalPages,
@@ -352,6 +353,7 @@ export const LeaveRequests: React.FC = () => {
 
         <BangDanhSachDonNghiPhep
           loading={loading}
+          error={requestsError}
           onlyMyApproval={onlyMyApproval}
           filteredCount={filteredRequests.length}
           paginatedRequests={paginatedRequests}

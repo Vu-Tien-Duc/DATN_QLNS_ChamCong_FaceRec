@@ -152,7 +152,7 @@ export const Login: React.FC = () => {
       <header className="relative z-10 w-full px-6 py-4 flex items-center justify-between max-w-7xl mx-auto">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-xl bg-white p-1 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shadow-sm overflow-hidden shrink-0">
-            <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
+            <img src="/logo.png" alt="Logo Trường Đại học Nguyễn Trãi" className="w-full h-full object-contain" />
           </div>
           <div className="flex flex-col">
             <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-white">
@@ -243,7 +243,7 @@ export const Login: React.FC = () => {
               {/* Brand Banner */}
               <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div className="w-11 h-11 rounded-2xl bg-white p-1.5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs shrink-0 flex items-center justify-center">
-                  <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
+                  <img src="/logo.png" alt="Logo Trường Đại học Nguyễn Trãi" className="w-full h-full object-contain" />
                 </div>
                 <div>
                   <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-tight leading-snug">

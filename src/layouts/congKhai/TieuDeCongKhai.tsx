@@ -135,8 +135,8 @@ export const PublicHeader: React.FC = () => {
           className="flex items-center gap-2.5 shrink-0"
         >
           <img
-            src="/logo.svg"
-            alt="Biểu tượng hệ thống"
+            src="/logo.png"
+            alt="Logo Trường Đại học Nguyễn Trãi"
             className="w-11 h-11 object-contain shrink-0"
             onError={(e) => {
               (e.target as HTMLImageElement).style.display = 'none';

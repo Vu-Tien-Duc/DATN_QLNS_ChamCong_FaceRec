@@ -3,8 +3,13 @@ import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import './index.css';
 
+// StrictMode replays effects in development; legacy page effects issue duplicate database requests.
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+  import.meta.env.DEV ? (
     <App />
-  </React.StrictMode>
+  ) : (
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  )
 );

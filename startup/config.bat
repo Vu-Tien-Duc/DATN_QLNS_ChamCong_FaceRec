@@ -18,6 +18,9 @@ set "DB_HOST=localhost"
 set "DB_PORT=1433"
 set "DB_INSTANCE="
 set "DB_NAME=DATN_QLNS_ChamCong_FaceRec"
+set "MINIO_ENDPOINT=localhost"
+set "MINIO_PORT=9002"
+set "MINIO_USE_SSL=false"
 
 if exist "%PROJECT_ROOT%\.env" (
   for /f "usebackq tokens=1,* delims==" %%A in ("%PROJECT_ROOT%\.env") do (
@@ -26,6 +29,9 @@ if exist "%PROJECT_ROOT%\.env" (
     if /i "%%A"=="DB_PORT" if not "%%B"=="" set "DB_PORT=%%B"
     if /i "%%A"=="DB_INSTANCE" if not "%%B"=="" set "DB_INSTANCE=%%B"
     if /i "%%A"=="DB_NAME" if not "%%B"=="" set "DB_NAME=%%B"
+    if /i "%%A"=="MINIO_ENDPOINT" if not "%%B"=="" set "MINIO_ENDPOINT=%%B"
+    if /i "%%A"=="MINIO_PORT" if not "%%B"=="" set "MINIO_PORT=%%B"
+    if /i "%%A"=="MINIO_USE_SSL" if not "%%B"=="" set "MINIO_USE_SSL=%%B"
   )
 )
 
@@ -34,6 +40,9 @@ set "BACKEND_HEALTH_URL=http://127.0.0.1:%BACKEND_PORT%/api/health"
 set "BACKEND_DATA_PROBE_URL=http://127.0.0.1:%BACKEND_PORT%/api/cong-khai/giang-vien/thong-ke"
 set "FRONTEND_URL=http://localhost:%FRONTEND_PORT%"
 set "AI_HEALTH_URL=http://127.0.0.1:%AI_PORT%/health"
+set "MINIO_SCHEME=http"
+if /i "%MINIO_USE_SSL%"=="true" set "MINIO_SCHEME=https"
+set "MINIO_HEALTH_URL=%MINIO_SCHEME%://%MINIO_ENDPOINT%:%MINIO_PORT%/minio/health/live"
 
 set "WAIT_TIMEOUT_SEC=45"
 set "POLL_INTERVAL_SEC=1"

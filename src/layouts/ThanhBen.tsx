@@ -335,8 +335,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <div className="w-full h-full rounded-[14px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden p-1.5">
                 <img
-                  src="/logo.svg"
-                  alt="Biểu tượng hệ thống"
+                  src="/logo.png"
+                  alt="Logo Trường Đại học Nguyễn Trãi"
                   className="w-full h-full object-contain group-hover:scale-110 transition-transform"
                 />
               </div>
@@ -346,7 +346,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center gap-3 overflow-hidden min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 p-0.5 flex items-center justify-center shadow-sm shrink-0">
                   <div className="w-full h-full rounded-[10px] bg-white dark:bg-slate-900 flex items-center justify-center overflow-hidden p-1">
-                    <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
+                    <img src="/logo.png" alt="Logo Trường Đại học Nguyễn Trãi" className="w-full h-full object-contain" />
                   </div>
                 </div>
 

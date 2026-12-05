@@ -58,15 +58,42 @@ if defined PYTHON_EXE (
     if not errorlevel 1 (
       set "AI_AVAILABLE=1"
     ) else (
-      echo [%DATE% %TIME%] [WARN] Python found but fastapi/uvicorn unavailable. AI Service will be skipped. >> "%STARTUP_LOG%"
+      echo [ERROR] Face Service dependencies are missing. Install face-service\requirements.txt first.
+      echo [%DATE% %TIME%] [ERROR] Python found but fastapi/uvicorn unavailable. >> "%STARTUP_LOG%"
+      set "ENV_ERROR=1"
     )
+  ) else (
+    echo [ERROR] Missing Face Service entry file: face-service\app.py
+    echo [%DATE% %TIME%] [ERROR] Missing face-service\app.py >> "%STARTUP_LOG%"
+    set "ENV_ERROR=1"
   )
 ) else (
-  echo [%DATE% %TIME%] [WARN] Python runtime not found. AI Service will be skipped. >> "%STARTUP_LOG%"
+  echo [ERROR] Python runtime not found. Install Python and face-service dependencies first.
+  echo [%DATE% %TIME%] [ERROR] Python runtime not found. >> "%STARTUP_LOG%"
+  set "ENV_ERROR=1"
 )
 
 for /f "usebackq tokens=1,2 delims==" %%K in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "$map = @{ PORT_BACKEND = %BACKEND_PORT%; PORT_FRONTEND = %FRONTEND_PORT%; PORT_AI = %AI_PORT% }; $conns = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue; foreach ($k in $map.Keys) { $p = $map[$k]; $hit = $conns | Where-Object { $_.LocalPort -eq $p } | Select-Object -First 1; if ($hit) { $proc = Get-Process -Id $hit.OwningProcess -ErrorAction SilentlyContinue; $pname = if ($proc) { $proc.ProcessName } else { 'unknown' }; Write-Output ($k + '=BUSY:' + $hit.OwningProcess + ':' + $pname) } else { Write-Output ($k + '=FREE') } }"`) do (
   set "%%K=%%L"
+)
+
+if not "%PORT_BACKEND%"=="FREE" (
+  echo [ERROR] Backend port %BACKEND_PORT% is already in use ^(%PORT_BACKEND%^).
+  echo [INFO] Stop the existing backend before starting this managed session.
+  echo [%DATE% %TIME%] [ERROR] Backend port %BACKEND_PORT% is already in use: %PORT_BACKEND% >> "%STARTUP_LOG%"
+  exit /b 1
+)
+if not "%PORT_FRONTEND%"=="FREE" (
+  echo [ERROR] Frontend port %FRONTEND_PORT% is already in use ^(%PORT_FRONTEND%^).
+  echo [INFO] Stop the existing frontend before starting this managed session.
+  echo [%DATE% %TIME%] [ERROR] Frontend port %FRONTEND_PORT% is already in use: %PORT_FRONTEND% >> "%STARTUP_LOG%"
+  exit /b 1
+)
+if not "%PORT_AI%"=="FREE" (
+  echo [ERROR] Face Service port %AI_PORT% is already in use ^(%PORT_AI%^).
+  echo [INFO] Stop the existing Face Service before starting this managed session.
+  echo [%DATE% %TIME%] [ERROR] Face Service port %AI_PORT% is already in use: %PORT_AI% >> "%STARTUP_LOG%"
+  exit /b 1
 )
 
 if not "%PORT_BACKEND%"=="FREE" (
@@ -96,6 +123,11 @@ if not "%PORT_AI%"=="FREE" (
   if not errorlevel 1 (
     set "AI_RUNNING=1"
   )
+)
+
+if "%ENV_ERROR%"=="1" (
+  echo [%DATE% %TIME%] [ERROR] Required startup dependencies are missing. >> "%STARTUP_LOG%"
+  exit /b 1
 )
 
 echo [%DATE% %TIME%] [PASS] Environment OK (Node %NODE_VER%, AI_AVAILABLE=%AI_AVAILABLE%, BACKEND_RUNNING=%BACKEND_RUNNING%, FRONTEND_RUNNING=%FRONTEND_RUNNING%, AI_RUNNING=%AI_RUNNING%) >> "%STARTUP_LOG%"

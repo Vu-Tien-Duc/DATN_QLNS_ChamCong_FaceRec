@@ -37,7 +37,6 @@ services:
       FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set a unique FACE_SERVICE_API_KEY in .env}
     volumes:
       - insightface_models:/root/.insightface
-      - ./uploads:/app/uploads
     networks:
       - app_network
     healthcheck:
@@ -122,16 +121,16 @@ services:
       DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-true}
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: minio
-      STORAGE_LOCAL_DIR: /app/uploads/storage-fallback
       MINIO_ENDPOINT: minio
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set a least-privilege MINIO_ACCESS_KEY in .env}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-datn-qlns-storage}
+      STORAGE_LOCAL_DIR: /app/uploads/storage-fallback
+      ATTENDANCE_EVIDENCE_DIR: /app/uploads/attendance-evidence
       FACE_SERVICE_URL: http://face-service:8001
       FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set FACE_SERVICE_API_KEY in .env}
-      ATTENDANCE_EVIDENCE_DIR: /app/uploads/attendance-evidence
       JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in .env}
       REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set a different REFRESH_TOKEN_SECRET in .env}
       TERMINAL_KEY: ${TERMINAL_KEY:?Set a unique TERMINAL_KEY in .env}
@@ -141,7 +140,7 @@ services:
       CLIENT_URL: ${CLIENT_URL:?Set the public frontend origin in .env}
       CORS_WHITELIST: ${CORS_WHITELIST:?Set allowed HTTPS origins in .env}
     volumes:
-      - ./uploads:/app/uploads
+      - ./uploads:/app/uploads:ro
     networks:
       - app_network
     healthcheck:

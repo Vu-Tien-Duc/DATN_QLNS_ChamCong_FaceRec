@@ -156,7 +156,7 @@ export const leaveRequestApi = {
     loai_don?: string;
     nguoi_dung_id?: string;
   }) => {
-    const res = await apiClient.get('/don-nghi-phep', { params });
+    const res = await apiClient.get('/don-nghi-phep', { params, timeout: 30000 });
     return res.data;
   },
 

@@ -1,17 +1,17 @@
 @echo off
 rem ============================================================================
-rem 06_wait_services.bat - Poll Backend, DB, Frontend (and non-blocking AI)
+rem 06_wait_services.bat - Poll Backend, DB, Frontend, MinIO (and AI warmup)
 rem ============================================================================
 
 if not defined PROJECT_ROOT call "%~dp0config.bat"
 
-echo [%DATE% %TIME%] [STEP 6] Polling service readiness (timeout=%WAIT_TIMEOUT_SEC%s)... >> "%STARTUP_LOG%"
+echo [%DATE% %TIME%] [STEP 7] Polling service readiness (timeout=%WAIT_TIMEOUT_SEC%s)... >> "%STARTUP_LOG%"
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$timeout = %WAIT_TIMEOUT_SEC%; " ^
   "$pollMs = %POLL_INTERVAL_SEC% * 1000; " ^
   "$sw = [System.Diagnostics.Stopwatch]::StartNew(); " ^
-  "$backendOk = $false; $dbOk = $false; $dataProbeOk = $false; $frontendOk = $false; $aiOk = $false; " ^
+  "$backendOk = $false; $dbOk = $false; $dataProbeOk = $false; $frontendOk = $false; $minioOk = $false; $aiOk = $false; " ^
   "$lastBackendErr = 'Backend not responding'; " ^
   "$coreReadyAt = $null; " ^
   "while ($sw.Elapsed.TotalSeconds -lt $timeout) { " ^
@@ -47,6 +47,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "      if ($fe.StatusCode -eq 200 -and $fe.Content -match 'root') { $frontendOk = $true; } " ^
   "    } catch {} " ^
   "  } " ^
+  "  if (-not $minioOk) { " ^
+  "    try { " ^
+  "      $minio = Invoke-WebRequest -Uri '%MINIO_HEALTH_URL%' -UseBasicParsing -TimeoutSec 3; " ^
+  "      if ($minio.StatusCode -eq 200) { $minioOk = $true; } " ^
+  "    } catch {} " ^
+  "  } " ^
   "  if (-not $aiOk) { " ^
   "    try { " ^
   "      $ai = Invoke-WebRequest -Uri '%AI_HEALTH_URL%' -UseBasicParsing -TimeoutSec 2; " ^
@@ -54,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "      if ($ai.StatusCode -eq 200 -and $aiJson.ready -eq $true) { $aiOk = $true; } " ^
   "    } catch {} " ^
   "  } " ^
-  "  if ($backendOk -and $dbOk -and $dataProbeOk -and $frontendOk) { " ^
+  "  if ($backendOk -and $dbOk -and $dataProbeOk -and $frontendOk -and $minioOk) { " ^
   "    if ($aiOk) { break; } " ^
   "    if ($null -eq $coreReadyAt) { $coreReadyAt = $sw.Elapsed.TotalSeconds; } " ^
   "    if (($sw.Elapsed.TotalSeconds - $coreReadyAt) -ge 4) { break; } " ^
@@ -68,6 +74,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "if (-not $frontendOk) { " ^
   "  Write-Output 'ERROR|Frontend is not responding on port %FRONTEND_PORT%'; " ^
   "  exit 2; " ^
+  "} " ^
+  "if (-not $minioOk) { " ^
+  "  Write-Output 'ERROR|MinIO is not responding at %MINIO_HEALTH_URL%'; " ^
+  "  exit 3; " ^
   "} " ^
   "$aiState = if ($aiOk) { 'READY' } else { 'WARMING_UP' }; " ^
   "Write-Output ('OK|' + [math]::Round($sw.Elapsed.TotalSeconds, 1) + '|' + $aiState); " ^
@@ -97,6 +107,14 @@ if "%WAIT_EXIT%"=="1" (
 if "%WAIT_EXIT%"=="2" (
   echo [ERROR] %WAIT_ARG1%
   echo [INFO] Check logs/frontend.log
+  echo [INFO] Website will not be opened.
+  echo [%DATE% %TIME%] [FAIL] %WAIT_KIND%: %WAIT_ARG1% >> "%STARTUP_LOG%"
+  exit /b 1
+)
+
+if "%WAIT_EXIT%"=="3" (
+  echo [ERROR] %WAIT_ARG1%
+  echo [INFO] Check startup\logs\minio.log and Docker Desktop.
   echo [INFO] Website will not be opened.
   echo [%DATE% %TIME%] [FAIL] %WAIT_KIND%: %WAIT_ARG1% >> "%STARTUP_LOG%"
   exit /b 1

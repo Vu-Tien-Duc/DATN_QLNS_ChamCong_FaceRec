@@ -44,8 +44,21 @@ const validateEnvironment = () => {
     if (!process.env.DB_PASSWORD || !process.env.DB_HOST) {
       errors.push('Cấu hình kết nối SQL Server (DB_HOST, DB_PASSWORD) bắt buộc phải được cấu hình trong production.');
     }
-    if (!process.env.ATTENDANCE_EVIDENCE_DIR) {
-      errors.push('ATTENDANCE_EVIDENCE_DIR bắt buộc phải trỏ tới storage ảnh minh chứng bền vững trong production.');
+    if ((process.env.STORAGE_DRIVER || 'minio').toLowerCase() !== 'minio') {
+      errors.push('STORAGE_DRIVER phải là minio để lưu ảnh và tệp trên object storage.');
+    }
+    for (const name of ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_BUCKET_NAME']) {
+      if (!process.env[name]) {
+        errors.push(`${name} bắt buộc phải được cấu hình trong production.`);
+      }
+    }
+    if (
+      process.env.MINIO_PORT &&
+      (!Number.isInteger(Number(process.env.MINIO_PORT)) ||
+        Number(process.env.MINIO_PORT) < 1 ||
+        Number(process.env.MINIO_PORT) > 65535)
+    ) {
+      errors.push('MINIO_PORT phải là số nguyên từ 1 đến 65535.');
     }
     if (!process.env.FACE_SERVICE_API_KEY) {
       errors.push('FACE_SERVICE_API_KEY bắt buộc phải được cấu hình trong production.');

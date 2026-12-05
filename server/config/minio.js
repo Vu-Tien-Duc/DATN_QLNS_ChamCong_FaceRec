@@ -1,4 +1,4 @@
-// Lưu trữ tệp lên MinIO/S3 (minh_chung/, tep_dinh_kem/, khuon_mat/, avatars/) và tự động fallback ổ đĩa cục bộ khi MinIO offline
+// Lưu tệp mới trên MinIO/S3; local paths chỉ hỗ trợ đọc dữ liệu cũ.
 
 const Minio = require('minio');
 const fs = require('fs');
@@ -14,21 +14,12 @@ const MINIO_BUCKET_NAME = process.env.MINIO_BUCKET_NAME || 'datn-qlns-storage';
 const MINIO_REGION = process.env.MINIO_REGION || 'us-east-1';
 const STORAGE_DRIVER = (process.env.STORAGE_DRIVER || 'minio').toLowerCase();
 
-// Thư mục lưu cục bộ di động tương đối theo thư mục dự án khi fallback
+// Giữ đường dẫn cũ để đọc/xóa dữ liệu đã được lưu trước khi chuyển sang MinIO.
 const LOCAL_STORAGE_ROOT = path.resolve(
   process.env.STORAGE_LOCAL_DIR || path.resolve(__dirname, '../../storage-uploads')
 );
-// Lấy đường dẫn lưu ảnh minh chứng điểm danh cục bộ
 const getLocalEvidenceDir = () =>
   path.resolve(process.env.ATTENDANCE_EVIDENCE_DIR || path.resolve(__dirname, '../../private/attendance-evidence'));
-
-for (const dir of [LOCAL_STORAGE_ROOT, getLocalEvidenceDir(), path.join(LOCAL_STORAGE_ROOT, 'khuon_mat'), path.join(LOCAL_STORAGE_ROOT, 'tep_dinh_kem')]) {
-  if (!fs.existsSync(dir)) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-    } catch {}
-  }
-}
 
 let minioClient = null;
 let isMinioAvailable = false;
@@ -53,7 +44,7 @@ const getMinioClient = () => {
       region: MINIO_REGION,
     });
   } catch (error) {
-    console.warn(`[Object Storage] Không thể khởi tạo MinIO Client: ${error.message}. Chuyển sang Local Storage Fallback.`);
+    console.error(`[Object Storage] Không thể khởi tạo MinIO Client: ${error.message}`);
     isMinioAvailable = false;
     minioClient = null;
   }
@@ -83,7 +74,7 @@ const ensureBucketExists = async (bucketName = MINIO_BUCKET_NAME) => {
   } catch (error) {
     isMinioAvailable = false;
     if (process.env.NODE_ENV !== 'test') {
-      console.warn(`[Object Storage] MinIO Server (${MINIO_ENDPOINT}:${MINIO_PORT}) chưa sẵn sàng: ${error.message}. Kích hoạt chế độ Local Storage Fallback.`);
+      console.error(`[Object Storage] MinIO Server (${MINIO_ENDPOINT}:${MINIO_PORT}) chưa sẵn sàng: ${error.message}`);
     }
     return false;
   }
@@ -140,7 +131,7 @@ const resolveLocalPath = (objectKey) => {
   return externalPath;
 };
 
-// Ghi tệp lên MinIO; nếu MinIO offline thì ghi vào ổ đĩa cục bộ
+// Chỉ ghi lên MinIO để tránh lưu dữ liệu mới ngoài object storage.
 const putObject = async (objectKey, buffer, contentType = 'application/octet-stream', metaData = {}) => {
   if (!Buffer.isBuffer(buffer)) {
     throw new Error('Dữ liệu tải lên phải là một Buffer nhị phân.');
@@ -148,52 +139,38 @@ const putObject = async (objectKey, buffer, contentType = 'application/octet-str
 
   const cleanKey = sanitizeObjectKey(objectKey);
   const hasMinio = await ensureBucketExists();
-
-  if (hasMinio && minioClient) {
-    try {
-      const sanitizedMeta = {};
-      for (const [k, v] of Object.entries(metaData)) {
-        if (typeof v === 'string') {
-          sanitizedMeta[k] = encodeURIComponent(v);
-        } else if (v !== undefined && v !== null) {
-          sanitizedMeta[k] = String(v);
-        }
-      }
-      const uploadMeta = {
-        'Content-Type': contentType,
-        ...sanitizedMeta,
-      };
-      await minioClient.putObject(MINIO_BUCKET_NAME, cleanKey, buffer, buffer.length, uploadMeta);
-      // Đồng bộ bản sao dự phòng cục bộ để không mất ảnh/tệp khi MinIO tạm ngắt
-      try {
-        const mirrorPath = resolveLocalPath(cleanKey);
-        await fsp.mkdir(path.dirname(mirrorPath), { recursive: true });
-        await fsp.writeFile(mirrorPath, buffer);
-      } catch {}
-      return {
-        objectKey: cleanKey,
-        bucket: MINIO_BUCKET_NAME,
-        size: buffer.length,
-        contentType,
-        storage: 'minio',
-      };
-    } catch (error) {
-      console.warn(`[Object Storage] Ghi tệp '${cleanKey}' lên MinIO thất bại: ${error.message}. Chuyển hướng ghi Fallback cục bộ.`);
-    }
+  if (!hasMinio || !minioClient) {
+    throw new Error(
+      `Không thể lưu tệp '${cleanKey}' lên MinIO (${MINIO_ENDPOINT}:${MINIO_PORT}). Kiểm tra kết nối, thông tin truy cập và bucket '${MINIO_BUCKET_NAME}'.`
+    );
   }
 
-  const localPath = resolveLocalPath(cleanKey);
-  await fsp.mkdir(path.dirname(localPath), { recursive: true });
-  await fsp.writeFile(localPath, buffer);
-
-  return {
-    objectKey: cleanKey,
-    bucket: 'local-storage',
-    size: buffer.length,
-    contentType,
-    storage: 'local',
-    localPath,
+  const sanitizedMeta = {};
+  for (const [k, v] of Object.entries(metaData)) {
+    if (typeof v === 'string') {
+      sanitizedMeta[k] = encodeURIComponent(v);
+    } else if (v !== undefined && v !== null) {
+      sanitizedMeta[k] = String(v);
+    }
+  }
+  const uploadMeta = {
+    'Content-Type': contentType,
+    ...sanitizedMeta,
   };
+
+  try {
+    await minioClient.putObject(MINIO_BUCKET_NAME, cleanKey, buffer, buffer.length, uploadMeta);
+    return {
+      objectKey: cleanKey,
+      bucket: MINIO_BUCKET_NAME,
+      size: buffer.length,
+      contentType,
+      storage: 'minio',
+    };
+  } catch (error) {
+    console.error(`[Object Storage] Ghi tệp '${cleanKey}' lên MinIO thất bại: ${error.message}`);
+    throw new Error(`Không thể lưu tệp '${cleanKey}' lên MinIO: ${error.message}`);
+  }
 };
 
 // Đọc tệp thành Buffer từ MinIO hoặc thư mục cục bộ
@@ -426,7 +403,6 @@ const getStorageStatus = () => ({
   bucketInitialized,
   bucketName: MINIO_BUCKET_NAME,
   endpoint: `${MINIO_ENDPOINT}:${MINIO_PORT}`,
-  localFallbackRoot: LOCAL_STORAGE_ROOT,
 });
 
 module.exports = {

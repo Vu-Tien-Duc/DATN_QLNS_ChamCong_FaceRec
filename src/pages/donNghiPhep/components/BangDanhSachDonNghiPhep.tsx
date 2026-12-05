@@ -16,6 +16,7 @@ import { getLeaveTypeMeta, getLeaveStatusMeta } from './donNghiPhep.helpers';
 
 interface BangDanhSachDonNghiPhepProps {
   loading: boolean;
+  error?: string | null;
   onlyMyApproval: boolean;
   filteredCount: number;
   paginatedRequests: LeaveRequestData[];
@@ -38,6 +39,7 @@ interface BangDanhSachDonNghiPhepProps {
 
 export const BangDanhSachDonNghiPhep: React.FC<BangDanhSachDonNghiPhepProps> = ({
   loading,
+  error,
   onlyMyApproval,
   filteredCount,
   paginatedRequests,
@@ -82,11 +84,17 @@ export const BangDanhSachDonNghiPhep: React.FC<BangDanhSachDonNghiPhepProps> = (
           </thead>
 
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
-            {loading ? (
+            {loading && paginatedRequests.length === 0 ? (
               <tr>
                 <td colSpan={6} className="p-12 text-center text-sm text-slate-400">
                   <Loader2 className="w-7 h-7 animate-spin text-brand-600 mx-auto mb-2" />
                   <span>Đang tải danh sách đơn xin nghỉ phép...</span>
+                </td>
+              </tr>
+            ) : error && paginatedRequests.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-12 text-center text-sm text-rose-600 dark:text-rose-400">
+                  {error}
                 </td>
               </tr>
             ) : paginatedRequests.length === 0 ? (

@@ -10,7 +10,7 @@ export const PublicFooter: React.FC = () => {
         <div className="space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded bg-white p-1 flex items-center justify-center shrink-0">
-              <img src="/logo.svg" alt="Biểu tượng hệ thống" className="w-full h-full object-contain" />
+              <img src="/logo.png" alt="Logo Trường Đại học Nguyễn Trãi" className="w-full h-full object-contain" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-white">

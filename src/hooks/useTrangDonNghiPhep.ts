@@ -43,6 +43,9 @@ export function useTrangDonNghiPhep() {
   const [teachers, setTeachers] = useState<Array<{ id: string; ho_ten: string; ma_can_bo?: string }>>([]);
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  const requestsLoadingRef = useRef(false);
+  const metadataLoadingRef = useRef(false);
 
   // Filter States
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
@@ -213,39 +216,90 @@ export function useTrangDonNghiPhep() {
   // =============================================================================
 
   const loadRequests = useCallback(async () => {
+    if (requestsLoadingRef.current) return;
+    requestsLoadingRef.current = true;
     setLoading(true);
     try {
       const res = await leaveRequestApi.getLeaveRequests();
       const list = extractArray<LeaveRequestData>(res);
       setLeaveRequests(list);
+      setRequestsError(null);
     } catch (err: any) {
       console.error('Error loading leave requests:', err);
-      toast.error('Không thể tải danh sách đơn xin nghỉ phép');
-      setLeaveRequests([]);
+      setRequestsError('Không thể tải danh sách đơn xin nghỉ phép. Dữ liệu đã tải trước đó được giữ nguyên; hãy thử làm mới.');
+      toast.error('Không thể tải danh sách đơn xin nghỉ phép', { id: 'leave-requests-load-error' });
     } finally {
       setLoading(false);
+      requestsLoadingRef.current = false;
     }
   }, []);
 
   const loadMetadata = useCallback(async () => {
+    if (metadataLoadingRef.current) return;
+    metadataLoadingRef.current = true;
     try {
-      const [deptRes, balanceRes, schedRes, shiftRes, usersRes, holidayRes] = await Promise.all([
-        departmentApi.getDepartmentsFlat().catch(() => ({ data: [] })),
-        leaveRequestApi.getLeaveBalance().catch(() => null),
-        scheduleApi.getSchedules({ gioi_han: 100 }).catch(() => ({ data: [] })),
-        shiftApi.getShifts().catch(() => []),
-        canCreateLeave ? leaveRequestApi.getSubstituteLecturers().catch(() => []) : Promise.resolve([]),
-        holidayApi.getHolidays({ nam: String(new Date().getFullYear()) }).catch(() => []),
+      const results = await Promise.allSettled([
+        departmentApi.getDepartmentsFlat(),
+        leaveRequestApi.getLeaveBalance(),
+        scheduleApi.getSchedules({ gioi_han: 100 }),
+        shiftApi.getShifts(),
+        canCreateLeave ? leaveRequestApi.getSubstituteLecturers() : Promise.resolve([]),
+        holidayApi.getHolidays({ nam: String(new Date().getFullYear()) }),
       ]);
+      const [deptResult, balanceResult, scheduleResult, shiftResult, teachersResult, holidayResult] = results;
+      let failed = false;
 
-      setDepartments(Array.isArray(deptRes.data) ? deptRes.data : []);
-      if (balanceRes) setLeaveBalance(balanceRes);
-      setSchedules(extractArray<any>(schedRes));
-      setShifts(extractArray<ShiftItem>(shiftRes));
-      setTeachers(Array.isArray(usersRes) ? usersRes : []);
-      setHolidays(Array.isArray(holidayRes) ? holidayRes : []);
-    } catch (err) {
-      console.error('Error loading metadata:', err);
+      if (deptResult.status === 'fulfilled') {
+        setDepartments(Array.isArray(deptResult.value.data) ? deptResult.value.data : []);
+      } else {
+        failed = true;
+        console.error('Error loading leave request departments:', deptResult.reason);
+      }
+
+      if (balanceResult.status === 'fulfilled') {
+        if (balanceResult.value) setLeaveBalance(balanceResult.value);
+      } else {
+        failed = true;
+        console.error('Error loading leave balance:', balanceResult.reason);
+      }
+
+      if (scheduleResult.status === 'fulfilled') {
+        setSchedules(extractArray<any>(scheduleResult.value));
+      } else {
+        failed = true;
+        console.error('Error loading leave request schedules:', scheduleResult.reason);
+      }
+
+      if (shiftResult.status === 'fulfilled') {
+        setShifts(extractArray<ShiftItem>(shiftResult.value));
+      } else {
+        failed = true;
+        console.error('Error loading leave request shifts:', shiftResult.reason);
+      }
+
+      if (teachersResult.status === 'fulfilled') {
+        setTeachers(Array.isArray(teachersResult.value) ? teachersResult.value : []);
+      } else {
+        failed = true;
+        console.error('Error loading substitute lecturers:', teachersResult.reason);
+      }
+
+      if (holidayResult.status === 'fulfilled') {
+        setHolidays(Array.isArray(holidayResult.value) ? holidayResult.value : []);
+      } else {
+        failed = true;
+        console.error('Error loading holidays:', holidayResult.reason);
+      }
+
+      if (failed) {
+        toast.error('Một số dữ liệu phụ trợ chưa tải được. Dữ liệu đã tải trước đó được giữ nguyên.', {
+          id: 'leave-metadata-load-error',
+        });
+      } else {
+        toast.dismiss('leave-metadata-load-error');
+      }
+    } finally {
+      metadataLoadingRef.current = false;
     }
   }, [canCreateLeave]);
 
@@ -723,6 +777,7 @@ export function useTrangDonNghiPhep() {
     calculatedFormDays,
     loadRequests,
     loadMetadata,
+    requestsError,
     metrics,
     filteredRequests,
     totalPages,

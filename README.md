@@ -43,7 +43,7 @@ docs/               Tài liệu kỹ thuật và nghiệp vụ
 - Node.js tương thích với Vite 8 (khuyến nghị Node.js 24 LTS).
 - Microsoft SQL Server có thể truy cập từ backend.
 - Python 3.12 nếu chạy Face Service.
-- Redis và MinIO nếu bật các tính năng tương ứng.
+- Docker Desktop để startup khởi chạy MinIO local; Redis chỉ cần khi bật các tính năng dùng Redis.
 
 ## Cài đặt và chạy local
 
@@ -56,7 +56,7 @@ docs/               Tài liệu kỹ thuật và nghiệp vụ
 
 2. Cập nhật `.env` với thông tin SQL Server và các secret riêng. Không dùng secret mẫu cho môi trường production.
 
-3. Cài dependencies Python nếu cần chạy nhận diện khuôn mặt:
+3. Cài dependencies Python cho Face Service:
 
    ```powershell
    py -3.12 -m venv face-service\.venv
@@ -64,13 +64,13 @@ docs/               Tài liệu kỹ thuật và nghiệp vụ
    pip install -r face-service\requirements.txt
    ```
 
-4. Chạy các dịch vụ:
+4. Chạy toàn bộ hệ thống bằng một lần:
 
    ```powershell
-   npm run dev
+   .\startup\START_SYSTEM.bat
    ```
 
-   Lệnh này khởi chạy API, Vite và Face Service. Có thể chạy riêng bằng `npm run dev:server`, `npm run dev:client` hoặc `npm run dev:face`.
+   Startup kiểm tra cấu hình, tự mở Docker Desktop và chờ Docker Engine nếu cần, khởi chạy MinIO qua Docker Compose, kiểm tra SQL Server, rồi chạy API, Face Service, giao diện và log MinIO trực tiếp trong cùng cửa sổ. Trình duyệt tự mở khi frontend, backend và database đã sẵn sàng. Nhấn `Ctrl+C` hoặc đóng cửa sổ startup để dừng các tiến trình phát triển và MinIO; dữ liệu MinIO được giữ nguyên trong Docker volume. SQL Server và Docker Desktop không bị tắt. Hãy để cửa sổ startup mở trong lúc sử dụng. Nếu một trong các cổng dịch vụ đã được tiến trình khác sử dụng, startup sẽ báo lỗi để tránh chiếm dụng hoặc dừng nhầm tiến trình. Cần cài Docker Desktop; MinIO API local mặc định ở `localhost:9002`. Nếu Docker hoặc MinIO không khởi động được, startup dừng và ghi chi tiết vào `startup\logs` thay vì để ảnh/tệp lưu xuống ổ đĩa cục bộ. Có thể chạy riêng từng dịch vụ bằng `npm run dev:server`, `npm run dev:client` hoặc `npm run dev:face`.
 
 ## Chạy bằng Docker Compose
 
@@ -93,7 +93,7 @@ docs/               Tài liệu kỹ thuật và nghiệp vụ
 
    Web mặc định chỉ bind `127.0.0.1:5000`, phù hợp đặt sau reverse proxy có HTTPS. MinIO API/console chỉ bind loopback (`127.0.0.1:9002`/`9003`) để quản trị trên host hoặc qua SSH tunnel; SQL Server, Redis và Face Service không publish cổng host. Nếu không dùng reverse proxy, đặt `WEB_BIND_ADDRESS=0.0.0.0` và cấu hình firewall/TLS ở hạ tầng triển khai.
 
-Compose không tự tạo database/schema hay login ứng dụng. Các volume Docker hiện có cho database, Redis, MinIO và model Face Service được giữ nguyên tên để tiếp tục dùng dữ liệu hiện tại; uploads tiếp tục dùng thư mục `./uploads`. Sao lưu các volume và thư mục này định kỳ.
+Compose không tự tạo database/schema hay login ứng dụng. Các volume Docker hiện có cho database, Redis, MinIO và model Face Service được giữ nguyên tên để tiếp tục dùng dữ liệu hiện tại. Thư mục `./uploads` được gắn chỉ đọc để tương thích khi đọc tệp cũ; ảnh minh chứng, ảnh khuôn mặt, avatar và tệp tải lên mới chỉ được ghi lên MinIO. Sao lưu các volume này định kỳ.
 
 ## Kiểm tra chất lượng
 
