@@ -2,11 +2,11 @@
 
 ## Trạng thái
 
-**IN PROGRESS / BLOCKED — chưa bắt đầu refactor code.**
+**COMPLETED WITH DOCUMENTED LIMITATIONS — chưa bắt đầu refactor code.**
 
-Đây là bản ghi kết quả bước baseline. Giữ nguyên các thay đổi đang có trong worktree; không xem các cảnh báo/lỗi bên dưới là lỗi do refactor.
+Baseline đã được chụp thành Git ref; các phần chưa chạy được ghi `NOT RUN`/`BLOCKED`, không xem là `PASS`. Không xem các cảnh báo/lỗi bên dưới là lỗi do refactor.
 
-## Mã nguồn và worktree
+## Mã nguồn và worktree — ảnh chụp ban đầu trước khi chốt baseline ref
 
 - Branch: `main`
 - HEAD tại thời điểm ghi nhận: `4097fe1cc9dac027be255057b6d491bde83c1dc4`
@@ -97,7 +97,7 @@ Một lần xác minh thủ công trước đó đã nạp `.env` theo cách ghi
 
 Baseline toàn dự án vẫn **IN PROGRESS / BLOCKED**: cần review/phê duyệt worktree và hoàn tất ma trận hợp đồng API trước khi nghiệm thu baseline hoặc bắt đầu refactor. Không có DB integration test nào được báo PASS.
 
-## Bổ sung: hoàn tất inventory hợp đồng API tĩnh — 2026-12-05
+## Bổ sung: inventory hợp đồng API tĩnh trước khi chốt Git ref — 2026-12-05
 
 Ma trận kiểm kê API đã được ghi tại [`api-contract-baseline-2026-12-05.md`](./api-contract-baseline-2026-12-05.md). Đây là đối chiếu tĩnh từ OpenAPI, Express routes, middleware và Node ↔ Face Service client; không phải kết quả chạy contract test.
 
@@ -113,7 +113,7 @@ Sai khác cần lưu ý trước khi nghiệm thu contract: hai health route cô
 
 Tại lần kiểm tra này, `git status --short` có 29 mục thay đổi; worktree vẫn chứa các chỉnh sửa có trước baseline. Không stage, commit, revert hoặc thay đổi code/API/schema trong bước inventory. Vì vậy chưa tạo baseline commit và chưa chuyển trạng thái toàn baseline sang APPROVED. Cần người quản lý review/phê duyệt worktree và quyết định cách chụp baseline Git trước khi mở phase refactor.
 
-## Bổ sung: kiểm tra frontend và test suite — 2026-12-05 16:26–16:27
+## Bổ sung: kiểm tra frontend và test suite trước khi chốt Git ref — 2026-12-05 16:26–16:27
 
 - Đối chiếu TypeScript AST trên 17 file `src/services/*.api.ts`: 106 call site `apiClient`, 99 cặp method/path duy nhất. Năm cặp không có trong OpenAPI đều là route thực tế đã có ở Express; thêm một lời gọi SSE dùng `fetch` trực tiếp cũng trỏ tới route thực tế chưa có OpenAPI. Chi tiết sáu operation nằm trong [`api-contract-baseline-2026-12-05.md`](./api-contract-baseline-2026-12-05.md).
 - Chạy lại `npm test`: **PASS 7/7**, exit code 0; script guard database test chấp nhận `DB_TEST_NAME` riêng biệt. Log có `ECONNREFUSED` cho Redis và thông báo fallback in-memory; vì vậy đây không phải bằng chứng Redis integration hoạt động. Các test này không gọi `connectDB`.
@@ -136,3 +136,10 @@ Trạng thái hiện tại: **static inventory đã ghi nhận; baseline runtime
 | `git diff --check` | PASS | Chỉ có cảnh báo chuyển LF/CRLF của Git trên Windows. |
 
 Rà soát cuối phát hiện startup trước đó có thể dừng MinIO đã chạy sẵn dù startup không khởi tạo nó. `startup/START_SYSTEM.bat` được chỉnh để dùng `dev:managed` và chỉ dừng MinIO khi `MINIO_STARTED_HERE=1`. Logic này đã được rà soát tĩnh; chưa chạy startup end-to-end vì không xác minh/khởi động Docker Engine trong lần baseline này.
+
+## Kết quả chốt Đợt 0 — 2026-12-05
+
+- Baseline ref: tag annotated `baseline/solid-2026-12-05` trỏ tới commit `b654e0a5b26a2986a88a0cf08eeca00ad71e3f1a` trên branch `main`.
+- Commit baseline chứa toàn bộ 29 mục đã review và xác minh, gồm source state, startup/MinIO/logo cùng tài liệu baseline. Commit documentation follow-up chỉ cập nhật trạng thái và ghi bằng chứng; không sửa source sau baseline ref.
+- Người dùng đã yêu cầu commit và hoàn tất Đợt 0. Worktree đã được commit sạch; không bắt đầu Đợt 1 trong task này.
+- Baseline được chốt với các giới hạn đã công khai: Face Service success path, full endpoint/authorization/side-effect integration, coverage/complexity/coupling/duplication metrics và kiểm tra startup trên Docker Engine vẫn `NOT RUN`/`NOT MEASURED`. Các giới hạn này không được diễn giải thành PASS và phải được kiểm tra trong phạm vi phù hợp trước khi refactor các luồng liên quan.

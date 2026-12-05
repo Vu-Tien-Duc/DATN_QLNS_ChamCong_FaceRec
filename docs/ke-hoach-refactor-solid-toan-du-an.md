@@ -72,9 +72,9 @@ Các file lớn hoặc nhiều nhánh chỉ là **điểm cần xem xét**, khô
 
 **Đầu ra:** baseline có SHA/ref, lệnh chạy, log/kết quả, API contract và danh sách lỗi đã biết.
 
-**Trạng thái hiện tại (2026-12-05): `IN PROGRESS / BLOCKED — chưa nghiệm thu`.** Đã ghi inventory OpenAPI/route, ma trận 109 operation, frontend call-site crosswalk, transaction/idempotency observations và kết quả kiểm thử vào [`solid-baseline-2026-12-05.md`](./solid-baseline-2026-12-05.md) cùng [`api-contract-baseline-2026-12-05.md`](./api-contract-baseline-2026-12-05.md). Database test/schema và 7 Node tests đã xác minh; hai HTTP smoke probe chỉ bao phủ health success và Face Service unavailable. Còn thiếu full contract/authorization/side-effect integration, Face Service success path, coverage/complexity/coupling/duplication metrics và nghiệm thu worktree.
+**Trạng thái hiện tại (2026-12-05): `COMPLETED WITH DOCUMENTED LIMITATIONS`.** Đã ghi inventory OpenAPI/route, ma trận 109 operation, frontend call-site crosswalk, transaction/idempotency observations và kết quả kiểm thử vào [`solid-baseline-2026-12-05.md`](./solid-baseline-2026-12-05.md) cùng [`api-contract-baseline-2026-12-05.md`](./api-contract-baseline-2026-12-05.md). Baseline ref là tag annotated `baseline/solid-2026-12-05` trỏ tới commit `b654e0a5b26a2986a88a0cf08eeca00ad71e3f1a`; toàn bộ 29 mục worktree đã được review và commit.
 
-Worktree có 29 mục thay đổi; theo quyết định hiện tại giữ nguyên, không commit. Do chưa có Git ref bất biến cho đúng trạng thái source và còn các kiểm tra nêu trên chưa chạy, **không đánh dấu Đợt 0 hoàn tất và không chuyển sang Đợt 1**.
+Build, lint, Node/Python tests, schema/database test safety và hai HTTP smoke probe có kết quả được ghi tại báo cáo baseline. Full contract/authorization/side-effect integration, Face Service success path, coverage/complexity/coupling/duplication metrics và startup trên Docker Engine vẫn `NOT RUN`/`NOT MEASURED`; không xem là PASS và phải giữ làm cổng kiểm tra cho các phạm vi liên quan. **Đợt 1 chưa bắt đầu.**
 
 ### Đợt 1 — Lỗi, cấu hình và dependency seam dùng chung
 

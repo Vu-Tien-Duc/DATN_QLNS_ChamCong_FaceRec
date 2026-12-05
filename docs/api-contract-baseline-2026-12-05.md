@@ -2,7 +2,7 @@
 
 ## Phạm vi và cách đọc
 
-Đây là inventory baseline theo mã nguồn tại `4097fe1cc9dac027be255057b6d491bde83c1dc4`, không phải chứng nhận tương thích runtime. Không sửa route, schema, quyền hoặc dữ liệu trong đợt baseline này.
+Inventory được lập trên trạng thái source từ HEAD `4097fe1cc9dac027be255057b6d491bde83c1dc4` cộng các thay đổi worktree đã review; trạng thái đó được chụp trong tag `baseline/solid-2026-12-05`, commit `b654e0a5b26a2986a88a0cf08eeca00ad71e3f1a`. Đây không phải chứng nhận tương thích runtime. Không sửa route, schema, quyền hoặc dữ liệu trong đợt baseline này.
 
 - OpenAPI của Node backend: **85 paths / 109 operations**.
 - Đối chiếu route Node trực tiếp trong Express: **118 method/path declarations**, trong đó **9 chưa có trong OpenAPI**; không có operation OpenAPI nào không tìm thấy route tương ứng sau khi tính các route tải tệp được khai báo trực tiếp trong `server/app.js`.
