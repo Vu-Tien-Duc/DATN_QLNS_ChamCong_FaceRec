@@ -1,13 +1,6 @@
 // Chạy các tác vụ định kỳ xử lý lịch dạy, đánh vắng tự động và gửi báo cáo chấm công.
 const { Op } = require('sequelize');
 
-let cron;
-try {
-  cron = require('node-cron');
-} catch (err) {
-  console.warn('[Cron Service] Thư viện node-cron chưa được tải:', err.message);
-}
-
 const {
   LichTrinh,
   NhatKyChamCong,
@@ -23,7 +16,7 @@ const {
 const systemConfigService = require('./cauHinhHeThong.service');
 const { sendDailyAttendanceSummaryEmail } = require('./guiEmail.service');
 const { getVietnamTime, getVietnamDayRange, timeStringToMinutes } = require('../../utils/thoiGianChamCong.utils');
-const { withDistributedLock } = require('../../utils/khoaPhanTan');
+
 const { hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const {
   isDeliverableEmail,
@@ -38,7 +31,7 @@ const {
   cleanupExpiredRetentionData,
 } = require('./tacVuHetCaVaDonDep.helper');
 
-const scheduledCronTasks = [];
+const { initCronJobs, stopCronJobs } = require('./dieuPhoiCron.service');
 
 // Quét và ghi nhận vắng mặt toàn trường vào cuối ngày (23:59)
 const runDailyAbsentCheck = async (targetDate = new Date()) => {
@@ -355,111 +348,6 @@ const runDailyAbsentCheck = async (targetDate = new Date()) => {
   }
 };
 
-
-// Khởi tạo toàn bộ tác vụ chạy định kỳ của hệ thống
-const initCronJobs = () => {
-  if (!cron) {
-    console.warn('[Cron Service] Bỏ qua initCronJobs vì node-cron không khả dụng.');
-    return;
-  }
-
-  setTimeout(async () => {
-    try {
-      await withDistributedLock(
-        'cron_startup_scan',
-        60,
-        async () => {
-          const todayStr = getVietnamDayRange().dateStr;
-          const deletedCount = await NhatKyChamCong.destroy({
-            where: {
-              trang_thai: { [Op.in]: ['absent', 'excused_absence'] },
-              thoi_gian_vao: null,
-              don_tu_id: null,
-              ngay_cong: { [Op.gt]: todayStr },
-            },
-          });
-          if (deletedCount > 0) {
-            console.log(
-              `[Cron Service] Đã tự động dọn dẹp ${deletedCount} bản ghi vắng mặt tương lai bị tạo nhầm do lỗi lệch múi giờ.`
-            );
-          }
-
-          console.log('[Cron Service] Tự động kích hoạt lượt quét kiểm tra ca quá hạn ngay sau khi khởi động máy chủ...');
-          await scanAndMarkExpiredShiftsAbsent();
-
-          const { retryPendingRagDeletions } = require('../ai/khoTriThucRag.service');
-          await retryPendingRagDeletions().catch((ragErr) =>
-            console.warn('[Cron Service] Lỗi dọn tài liệu RAG pending_delete lúc khởi động:', ragErr.message)
-          );
-        },
-        { logPrefix: '[Cron Startup Lock]' }
-      );
-    } catch (e) {
-      console.error('[Cron Service] Lỗi quét khởi động máy chủ:', e.message);
-    }
-  }, 25000);
-
-  scheduledCronTasks.push(
-    cron.schedule(
-      '*/5 * * * *',
-      async () => {
-        await withDistributedLock(
-          'cron_periodic_scan',
-          240,
-          async () => {
-            await scanAndMarkExpiredShiftsAbsent();
-            const { retryPendingRagDeletions } = require('../ai/khoTriThucRag.service');
-            await retryPendingRagDeletions().catch((ragErr) =>
-              console.warn('[Cron Job 5m] Lỗi dọn tài liệu RAG pending_delete/delete_failed:', ragErr.message)
-            );
-          },
-          { logPrefix: '[Cron Job 5m Lock]' }
-        );
-      },
-      { scheduled: true, timezone: 'Asia/Ho_Chi_Minh' }
-    )
-  );
-
-  scheduledCronTasks.push(
-    cron.schedule(
-      '59 23 * * *',
-      async () => {
-        await withDistributedLock(
-          'cron_daily_absent_check',
-          600,
-          async () => {
-            console.log(`[Cron Job] Kích hoạt tác vụ quét vắng mặt tự động lúc 23:59 (${new Date().toISOString()})`);
-            await danhDauThieuCheckOut();
-            await runDailyAbsentCheck();
-            await cleanupExpiredRetentionData();
-            await systemConfigService
-              .updateConfig('CRON_LAST_RUN', {
-                thoi_gian_chay: new Date().toISOString(),
-                trang_thai: 'thanh_cong',
-              })
-              .catch((err) => console.warn('[Cron Service] Không thể cập nhật CRON_LAST_RUN:', err.message));
-          },
-          { logPrefix: '[Cron Job 23:59 Lock]' }
-        );
-      },
-      { scheduled: true, timezone: 'Asia/Ho_Chi_Minh' }
-    )
-  );
-
-  console.log(
-    '[Cron Service] Đã kích hoạt tiến trình nền kiểm tra vắng mặt tự động kèm Khóa Phân Tán (quét mỗi 5 phút & chốt 23:59 hàng ngày, Asia/Ho_Chi_Minh).'
-  );
-};
-
-// Dừng toàn bộ tiến trình node-cron khi tắt máy chủ
-const stopCronJobs = () => {
-  for (const task of scheduledCronTasks) {
-    try {
-      task?.stop?.();
-    } catch {}
-  }
-  scheduledCronTasks.length = 0;
-};
 
 module.exports = {
   getTodayActiveSchedules,

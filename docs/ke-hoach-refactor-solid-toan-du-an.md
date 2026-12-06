@@ -127,6 +127,13 @@ Rà soát `server/services/chamCong/`, `server/queues/` và `server/services/heT
 
 **Nghiệm thu:** không sinh bản ghi/side-effect trùng; transaction và retry được kiểm chứng bằng test/log.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 3 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-3-cham-cong-queue-cron-2026-12-06.md`](./dot-3-cham-cong-queue-cron-2026-12-06.md).
+
+- Đã chuẩn hóa idempotency & distributed lock (`khoaIdempotencyChamCong.helper.js`), tách hậu xử lý sau commit (`hauXuLyChamCong.helper.js`) khỏi 4 service chấm công, làm mỏng `chamCong.controller.js` (`523 → 401` dòng; complexity `160 → 83`) qua `dauVaoChamCong.helper.js`.
+- Đã tách theo dõi phiên/drain guard (`giamSatHangDoiChamCong.helper.js`) khỏi `hangDoiChamCong.js` (`641 → 395` dòng) và tách cron orchestration (`dieuPhoiCron.service.js`) khỏi `tacVuDinhKy.service.js` (`475 → 363` dòng).
+- Kết quả kiểm thử & cổng chất lượng: `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **46/46 PASS** (gồm 8 unit/seam/concurrency tests + 3 runtime HTTP/SQL tests quét lặp, concurrency check-in, QR replay 409 và cron đánh vắng/thiếu check-out idempotent); `npm run test:client` **5/5 PASS**; `npm run build` **PASS**; `npm run lint` **0 errors, 43 warnings**; Avg Cyclomatic Complexity giảm `126.0 → 75.2` (-40.3%), Duplication giảm `4.81% → 3.82%`.
+- Giới hạn giữ rõ: Redis server cục bộ chưa bật nên nhánh BullMQ thật chạy qua seam/fallback đồng bộ; luồng Node ↔ Face Service thật thuộc Đợt 4.
+
 ### Đợt 4 — Face Service và luồng Node ↔ Python
 
 Rà soát `face-service/app.py`, `face-service/routers/`, `face-service/services/` và phần tích hợp trong `server/services/khuonMat/`.

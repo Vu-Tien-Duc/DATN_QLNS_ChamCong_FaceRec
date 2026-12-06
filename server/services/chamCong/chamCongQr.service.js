@@ -1,6 +1,6 @@
 // Xử lý quét mã QR động điểm danh (Check-in / Check-out) kèm xác thực vị trí GPS và lưu SQL Server 3NF
 const { Op } = require('sequelize');
-const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec, NguoiDung, NhatKyKiemToan } = require('../../models');
+const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec } = require('../../models');
 const {
   validateGeofence,
   verifyDynamicQRCode,
@@ -19,6 +19,13 @@ const {
 } = require('../../utils/thoiGianChamCong.utils');
 const { evaluateUserScheduleForCheckIn } = require('./dieuKienLichChamCong.service');
 const { kiemTraChoPhepCheckOut } = require('./khoiCaDay.service');
+const {
+  buildPunchLockKey,
+  buildQrReplayKey,
+  PUNCH_LOCK_TTL_SECONDS,
+  QR_REPLAY_TTL_SECONDS,
+} = require('./khoaIdempotencyChamCong.helper');
+const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
 
 // Xử lý quét mã QR động cho cả Check-in và Check-out
 const processScanQRCode = async ({
@@ -46,7 +53,7 @@ const processScanQRCode = async ({
 
   // Chuẩn bị khóa chống replay cùng một nonce QR cho cùng tài khoản (kiểm tra trước & trong lock, chỉ đánh dấu đã dùng sau khi qua validate ngay trước khi ghi DB)
   const qrNonce = verifyResult.data?.nonce;
-  const replayKey = qrNonce ? `qr_replay:${qrNonce}:${nguoi_dung_id}` : null;
+  const replayKey = buildQrReplayKey(qrNonce, nguoi_dung_id);
   if (replayKey) {
     const alreadyUsed = await redisGet(replayKey);
     if (alreadyUsed) {
@@ -63,7 +70,7 @@ const processScanQRCode = async ({
   const acc = do_chinh_xac_gps !== undefined && do_chinh_xac_gps !== null && do_chinh_xac_gps !== '' ? Number(do_chinh_xac_gps) : null;
   const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
 
-  return withDistributedLock(`attendance_punch:${nguoi_dung_id}`, 15, async () => {
+  return withDistributedLock(buildPunchLockKey(nguoi_dung_id), PUNCH_LOCK_TTL_SECONDS, async () => {
   if (replayKey) {
     const alreadyUsedInLock = await redisGet(replayKey);
     if (alreadyUsedInLock) {
@@ -76,7 +83,7 @@ const processScanQRCode = async ({
   }
   const markQrNonceUsed = async () => {
     if (replayKey) {
-      await redisSet(replayKey, '1', 45);
+      await redisSet(replayKey, '1', QR_REPLAY_TTL_SECONDS);
     }
   };
   const now = new Date();
@@ -312,37 +319,25 @@ const processScanQRCode = async ({
       return { savedAttendance: targetAttendance, punchLog: createdPunch };
     });
 
-    const ownerDoc = await NguoiDung.findByPk(nguoi_dung_id, { attributes: ['don_vi_chinh_id'] }).catch(() => null);
-
-    try {
-      const { emitAttendanceUpdate, emitFraudAlert } = require('../../config/socket');
-      emitAttendanceUpdate({
-        ...(savedAttendance.toJSON ? savedAttendance.toJSON() : savedAttendance),
-        don_vi_chinh_id: ownerDoc?.don_vi_chinh_id || null,
-      });
-      if (isFraud) {
-        emitFraudAlert({
-          type: 'QR_GEOFENCE_CHECK_IN_ALERT',
-          message: fraudReason || 'Cảnh báo vị trí quét QR vào ca.',
-          departmentId: ownerDoc?.don_vi_chinh_id || null,
-          details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
-        });
-      }
-    } catch {}
-
-    NhatKyKiemToan?.create?.({
-      nguoi_thuc_hien_id: nguoi_dung_id,
-      loai_chu_the: 'user',
-      hanh_dong: 'ATTENDANCE_QR_CHECK_IN',
-      doi_tuong_id: String(savedAttendance.id),
-      loai_doi_tuong: 'nhat_ky_cham_cong',
-      chi_tiet: {
+    await publishAttendanceSideEffects({
+      attendanceRecord: savedAttendance,
+      nguoi_dung_id,
+      actionType: 'check_in',
+      method: 'qr_code',
+      punchTime: now,
+      isFraud,
+      fraudReason,
+      fraudAlertType: 'QR_GEOFENCE_CHECK_IN_ALERT',
+      fraudAlertDefaultMessage: 'Cảnh báo vị trí quét QR vào ca.',
+      auditAction: 'ATTENDANCE_QR_CHECK_IN',
+      dia_chi_ip,
+      auditDetail: {
         ngay_cong: dateStr,
         trang_thai: calculatedStatus,
         phuong_thuc: 'qr_code',
         co_gian_lan: Boolean(isFraud),
       },
-    })?.catch?.((err) => console.error('[AuditLog Error ATTENDANCE_QR_CHECK_IN]:', err.message));
+    });
 
     return {
       loai_quet: 'check_in',
@@ -425,38 +420,26 @@ const processScanQRCode = async ({
     return { savedAttendance: attendance, punchLog: createdPunch };
   });
 
-  const ownerDoc = await NguoiDung.findByPk(nguoi_dung_id, { attributes: ['don_vi_chinh_id'] }).catch(() => null);
-
-  try {
-    const { emitAttendanceUpdate, emitFraudAlert } = require('../../config/socket');
-    emitAttendanceUpdate({
-      ...(savedAttendance.toJSON ? savedAttendance.toJSON() : savedAttendance),
-      don_vi_chinh_id: ownerDoc?.don_vi_chinh_id || null,
-    });
-    if (isFraud) {
-      emitFraudAlert({
-        type: 'QR_GEOFENCE_CHECK_OUT_ALERT',
-        message: fraudReason || 'Cảnh báo vị trí quét QR tan ca.',
-        departmentId: ownerDoc?.don_vi_chinh_id || null,
-        details: { userId: nguoi_dung_id, attendanceId: savedAttendance.id },
-      });
-    }
-  } catch {}
-
-  NhatKyKiemToan?.create?.({
-    nguoi_thuc_hien_id: nguoi_dung_id,
-    loai_chu_the: 'user',
-    hanh_dong: 'ATTENDANCE_QR_CHECK_OUT',
-    doi_tuong_id: String(savedAttendance.id),
-    loai_doi_tuong: 'nhat_ky_cham_cong',
-    chi_tiet: {
+  await publishAttendanceSideEffects({
+    attendanceRecord: savedAttendance,
+    nguoi_dung_id,
+    actionType: 'check_out',
+    method: 'qr_code',
+    punchTime: now,
+    isFraud,
+    fraudReason,
+    fraudAlertType: 'QR_GEOFENCE_CHECK_OUT_ALERT',
+    fraudAlertDefaultMessage: 'Cảnh báo vị trí quét QR tan ca.',
+    auditAction: 'ATTENDANCE_QR_CHECK_OUT',
+    dia_chi_ip,
+    auditDetail: {
       ngay_cong: dateStr,
       trang_thai: finalStatus,
       phuong_thuc: 'qr_code',
       so_gio_cong: savedAttendance.so_gio_cong,
       co_gian_lan: Boolean(isFraud),
     },
-  })?.catch?.((err) => console.error('[AuditLog Error ATTENDANCE_QR_CHECK_OUT]:', err.message));
+  });
 
   return {
     loai_quet: 'check_out',

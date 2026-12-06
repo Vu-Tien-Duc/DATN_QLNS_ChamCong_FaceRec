@@ -1,6 +1,6 @@
 // Xử lý điểm danh vào ca (Check-in) kèm đối soát lịch/ca trực và xác thực vị trí GPS
 const { Op } = require('sequelize');
-const { NhatKyChamCong, LuotQuetChamCong, CaLamViec, NguoiDung, LichTrinh, NhatKyKiemToan } = require('../../models');
+const { NhatKyChamCong, LuotQuetChamCong, CaLamViec, LichTrinh } = require('../../models');
 const { sendCheckInNotificationEmail } = require('../heThong/guiEmail.service');
 const { validateGeofence, resolveUserGeofenceTargets, assertReliableGpsAccuracy } = require('../../utils/hoTroChamCong');
 const { runInTransaction } = require('../../utils/giaoDichDb');
@@ -14,6 +14,8 @@ const {
   calculateAttendanceStatus,
 } = require('../../utils/thoiGianChamCong.utils');
 const { evaluateUserScheduleForCheckIn } = require('./dieuKienLichChamCong.service');
+const { buildPunchLockKey, PUNCH_LOCK_TTL_SECONDS } = require('./khoaIdempotencyChamCong.helper');
+const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
 
 // Xử lý chấm công vào ca, đối chiếu ca/lịch làm việc và xác thực vị trí GPS
 const performCheckIn = async ({
@@ -55,7 +57,7 @@ const performCheckIn = async ({
   const acc = do_chinh_xac_gps !== undefined && do_chinh_xac_gps !== null && do_chinh_xac_gps !== '' ? Number(do_chinh_xac_gps) : null;
   const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
 
-  return withDistributedLock(`attendance_punch:${nguoi_dung_id}`, 15, async () => {
+  return withDistributedLock(buildPunchLockKey(nguoi_dung_id), PUNCH_LOCK_TTL_SECONDS, async () => {
   const now = new Date();
   const nowVN = getVietnamTime(now);
   const { dateStr } = getVietnamDayRange(now);
@@ -255,55 +257,39 @@ const performCheckIn = async ({
     );
   });
 
-  const attendanceOwner = await NguoiDung.findByPk(nguoi_dung_id, {
-    attributes: ['email', 'ho_ten', 'don_vi_chinh_id'],
-  }).catch(() => null);
-
-  if (attendanceOwner && attendanceOwner.email) {
-    sendCheckInNotificationEmail({
-      to: attendanceOwner.email,
-      fullName: attendanceOwner.ho_ten || 'Cán bộ',
-      checkInTime: now,
-      status: calculatedStatus,
-      lateMinutes,
-      method: finalMethod,
-    }).catch(() => {});
-  }
-
-  try {
-    const { emitAttendanceUpdate, emitFraudAlert } = require('../../config/socket');
-    emitAttendanceUpdate({
-      ...(attendance.toJSON ? attendance.toJSON() : attendance),
-      don_vi_chinh_id: attendanceOwner?.don_vi_chinh_id || null,
-    });
-    if (isFraud) {
-      emitFraudAlert({
-        type: 'GEOFENCE_CHECK_IN_ALERT',
-        message: fraudReason || 'Cảnh báo vị trí check-in ngoài phạm vi trường.',
-        departmentId: attendanceOwner?.don_vi_chinh_id || null,
-        details: { userId: nguoi_dung_id, attendanceId: attendance.id },
-      });
-    }
-  } catch {}
-
   const isManualAdminAction = finalMethod === 'thu_cong_admin';
   const auditAction = isManualAdminAction ? 'ADMIN_MANUAL_CHECK_IN' : 'ATTENDANCE_GPS_CHECK_IN';
 
-  NhatKyKiemToan?.create?.({
-    nguoi_thuc_hien_id: isManualAdminAction ? (nguoi_thuc_hien_id || nguoi_dung_id) : nguoi_dung_id,
-    loai_chu_the: 'user',
-    hanh_dong: auditAction,
-    doi_tuong_id: String(attendance.id),
-    loai_doi_tuong: 'nhat_ky_cham_cong',
+  await publishAttendanceSideEffects({
+    attendanceRecord: attendance,
+    nguoi_dung_id,
+    actionType: 'check_in',
+    method: finalMethod,
+    punchTime: now,
+    isFraud,
+    fraudReason,
+    fraudAlertType: 'GEOFENCE_CHECK_IN_ALERT',
+    fraudAlertDefaultMessage: 'Cảnh báo vị trí check-in ngoài phạm vi trường.',
+    auditAction,
+    auditActorId: isManualAdminAction ? (nguoi_thuc_hien_id || nguoi_dung_id) : nguoi_dung_id,
     dia_chi_ip,
-    chi_tiet: {
+    auditDetail: {
       ...(isManualAdminAction ? { target_user_id: nguoi_dung_id } : {}),
       ngay_cong: dateStr,
       trang_thai: calculatedStatus,
       phuong_thuc: finalMethod,
       co_gian_lan: Boolean(isFraud),
     },
-  })?.catch?.((err) => console.error(`[AuditLog Error ${auditAction}]:`, err.message));
+    sendNotificationEmail: (owner) =>
+      sendCheckInNotificationEmail({
+        to: owner.email,
+        fullName: owner.ho_ten || 'Cán bộ',
+        checkInTime: now,
+        status: calculatedStatus,
+        lateMinutes,
+        method: finalMethod,
+      }),
+  });
 
   return {
     success: true,

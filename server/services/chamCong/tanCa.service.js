@@ -1,12 +1,14 @@
 // Xử lý điểm danh ra về (Check-out), tính thời lượng làm việc và số tiết thực dạy
 const { Op } = require('sequelize');
-const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec, NguoiDung, NhatKyKiemToan } = require('../../models');
+const { NhatKyChamCong, LuotQuetChamCong, LichTrinh, CaLamViec } = require('../../models');
 const { sendCheckOutNotificationEmail } = require('../heThong/guiEmail.service');
 const { validateGeofence, resolveUserGeofenceTargets, assertReliableGpsAccuracy } = require('../../utils/hoTroChamCong');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { kiemTraChoPhepCheckOut } = require('./khoiCaDay.service');
+const { buildPunchLockKey, PUNCH_LOCK_TTL_SECONDS } = require('./khoaIdempotencyChamCong.helper');
+const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
 const {
   ServiceError,
   normalizeAttendanceMethod,
@@ -55,7 +57,7 @@ const performCheckOut = async ({
   const acc = do_chinh_xac_gps !== undefined && do_chinh_xac_gps !== null && do_chinh_xac_gps !== '' ? Number(do_chinh_xac_gps) : null;
   const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
 
-  return withDistributedLock(`attendance_punch:${nguoi_dung_id}`, 15, async () => {
+  return withDistributedLock(buildPunchLockKey(nguoi_dung_id), PUNCH_LOCK_TTL_SECONDS, async () => {
   const now = new Date();
   const { dateStr } = getVietnamDayRange(now);
 
@@ -213,49 +215,23 @@ const performCheckOut = async ({
     await openLog.save({ transaction });
   });
 
-  const attendanceOwner = await NguoiDung.findByPk(nguoi_dung_id, {
-    attributes: ['email', 'ho_ten', 'don_vi_chinh_id'],
-  }).catch(() => null);
-
-  if (attendanceOwner && attendanceOwner.email) {
-    sendCheckOutNotificationEmail({
-      to: attendanceOwner.email,
-      fullName: attendanceOwner.ho_ten || 'Thầy/Cô',
-      checkInTime: openLog.thoi_gian_vao,
-      checkOutTime: now,
-      isEarlyLeave: earlyMinutes > 0,
-      earlyMinutes,
-      method: finalMethod,
-    }).catch(() => {});
-  }
-
-  try {
-    const { emitAttendanceUpdate, emitFraudAlert } = require('../../config/socket');
-    emitAttendanceUpdate({
-      ...(openLog.toJSON ? openLog.toJSON() : openLog),
-      don_vi_chinh_id: attendanceOwner?.don_vi_chinh_id || null,
-    });
-    if (isFraud) {
-      emitFraudAlert({
-        type: 'GEOFENCE_CHECK_OUT_ALERT',
-        message: fraudReason || 'Cảnh báo vị trí check-out ngoài phạm vi trường.',
-        departmentId: attendanceOwner?.don_vi_chinh_id || null,
-        details: { userId: nguoi_dung_id, attendanceId: openLog.id },
-      });
-    }
-  } catch {}
-
   const isManualAdminAction = finalMethod === 'thu_cong_admin';
   const auditAction = isManualAdminAction ? 'ADMIN_MANUAL_CHECK_OUT' : 'ATTENDANCE_GPS_CHECK_OUT';
 
-  NhatKyKiemToan?.create?.({
-    nguoi_thuc_hien_id: isManualAdminAction ? (nguoi_thuc_hien_id || nguoi_dung_id) : nguoi_dung_id,
-    loai_chu_the: 'user',
-    hanh_dong: auditAction,
-    doi_tuong_id: String(openLog.id),
-    loai_doi_tuong: 'nhat_ky_cham_cong',
+  await publishAttendanceSideEffects({
+    attendanceRecord: openLog,
+    nguoi_dung_id,
+    actionType: 'check_out',
+    method: finalMethod,
+    punchTime: now,
+    isFraud,
+    fraudReason,
+    fraudAlertType: 'GEOFENCE_CHECK_OUT_ALERT',
+    fraudAlertDefaultMessage: 'Cảnh báo vị trí check-out ngoài phạm vi trường.',
+    auditAction,
+    auditActorId: isManualAdminAction ? (nguoi_thuc_hien_id || nguoi_dung_id) : nguoi_dung_id,
     dia_chi_ip,
-    chi_tiet: {
+    auditDetail: {
       ...(isManualAdminAction ? { target_user_id: nguoi_dung_id } : {}),
       ngay_cong: openLog.ngay_cong,
       trang_thai: finalStatus,
@@ -263,7 +239,17 @@ const performCheckOut = async ({
       so_gio_cong: openLog.so_gio_cong,
       co_gian_lan: Boolean(isFraud),
     },
-  })?.catch?.((err) => console.error(`[AuditLog Error ${auditAction}]:`, err.message));
+    sendNotificationEmail: (owner) =>
+      sendCheckOutNotificationEmail({
+        to: owner.email,
+        fullName: owner.ho_ten || 'Thầy/Cô',
+        checkInTime: openLog.thoi_gian_vao,
+        checkOutTime: now,
+        isEarlyLeave: earlyMinutes > 0,
+        earlyMinutes,
+        method: finalMethod,
+      }),
+  });
 
   return {
     success: true,
