@@ -260,6 +260,13 @@ Rà soát `startup/`, Docker Compose, health check và cấu hình môi trườn
 
 **Nghiệm thu:** khởi động/dừng có log và kết quả kiểm tra rõ; dữ liệu được bảo toàn.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 10 (hoàn tất toàn bộ 10/10 đợt trong kế hoạch).** Bằng chứng chi tiết nằm tại [`dot-10-startup-va-phat-hanh-2026-12-06.md`](./dot-10-startup-va-phat-hanh-2026-12-06.md).
+
+- Đã tách `startup/` theo nguyên tắc đơn trách nhiệm: `startup/lib/startupConfig.js` (**98.45%** cov), `startup/lib/portAndEnvCheck.js` (**74.80%** cov, loại bỏ 40 dòng dead code ở `01_check_environment.bat` `135 → 22` LOC), `startup/lib/serviceHealth.js` (**75.12%** cov, dùng chung giữa `wait-services.js`/`06_wait_services.bat` `137 → 37` LOC và `open-browser.js`), và `startup/lib/processLifecycle.js` (**75.00%** cov) + `startup/STOP_SYSTEM.bat` chỉ dừng đúng PID do phiên startup khởi tạo và giữ nguyên volume MinIO/SQL.
+- Đã sửa rò rỉ timer khi import `startup/open-browser.js`, bổ sung xử lý `SIGINT`/`SIGTERM`, tracking PID ở `03/04/05_*.bat`, đồng bộ biến môi trường thực tế (`BIOMETRIC_ENCRYPTION_KEY`, `QR_SECRET`, `AI_DEFAULT_PROVIDER`, `GEMINI/GROQ/DEEPSEEK_API_KEY`) across `.env.example`, `.env.docker.example` và `docker-compose.yml`.
+- Kết quả kiểm thử & cổng chất lượng toàn hệ thống: `npm test` đạt **79/79 PASS (12 suites)** trên `DATN_QLNS_ChamCong_FaceRec_test` (gồm 5 tests Đợt 10 kiểm chứng `.env`, cổng TCP chiếm thật, DB 503, MinIO timeout, `AbortSignal` và bảo toàn volume); `npm run test:client` **13/13 PASS (5 suites)**; Python `face-service` **6/6 OK**; `npm run build` **PASS (7.23s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Không chạy live `docker compose up` toàn cụm hay double-click phiên `START_SYSTEM.bat` trên GUI Windows (`NOT RUN`); toàn bộ điều kiện lỗi giữa chừng, xung đột cổng TCP thật và dừng an toàn đã được kiểm chứng tự động qua `dot10StartupPhatHanh.test.js`.
+
 ## 5. Cổng kiểm soát bắt buộc cho mọi đợt
 
 | Cổng | Điều kiện và bằng chứng cần lưu |
