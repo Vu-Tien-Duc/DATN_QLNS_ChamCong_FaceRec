@@ -87,6 +87,24 @@ Rà soát `server/app.js`, `server/config/`, middleware, lỗi nghiệp vụ, tr
 
 **Nghiệm thu:** kiểm thử lỗi/status; nghiệp vụ mục tiêu chạy với adapter giả; cấu hình production không suy giảm.
 
+**Kết quả kiểm thử và nghiệm thu có giới hạn (2026-12-06): `ACCEPTED WITH DOCUMENTED LIMITATIONS`.**
+
+- `node --test --test-concurrency=1 server/tests/errorAndAppFoundation.test.js server/tests/envConfig.test.js server/tests/dependencySeams.test.js` với `NODE_ENV=test`, `DISABLE_REDIS=true`, `NODE_OPTIONS=--require dotenv/config`: **PASS 9/9**. Bao phủ chuẩn hóa lỗi, status/response trên Express loopback với router giả, cấu hình production thuần, transaction runner giả và các luồng liveness/tệp/email dùng adapter giả.
+- `npm test` với `DISABLE_REDIS=true`: **PASS 16/16**. Guard `DB_TEST_NAME` thành công; đây là unit tests, không gọi `connectDB()` và không phải bằng chứng integration/database.
+- `npm run build`: **PASS**, gồm hai TypeScript checks và Vite production build.
+- `npm run lint`: exit 0, **46 warnings**; cùng số lượng với lint baseline đã ghi nhận, không có warning mới trong các tệp backend thuộc thay đổi này.
+- `git diff --check`: **PASS**; chỉ có cảnh báo chuẩn hóa LF/CRLF của Git trên Windows.
+- Không chạy SQL, Redis, MinIO, SMTP hay Face Service thật. Các test dùng adapter giả; bài test Express chỉ chạy trên loopback với router/handlers tiêm vào, không xác minh toàn bộ route, phân quyền và contract runtime của API thật.
+
+**Quyết định nghiệm thu (2026-12-06): `ACCEPTED WITH DOCUMENTED LIMITATIONS` — người dùng chấp thuận nghiệm thu có giới hạn.** Các test/build/lint nêu trên được công nhận theo đúng bằng chứng; coverage/complexity/coupling/duplication vẫn `NOT MEASURED`, API contract/error response của endpoint thật chưa được kiểm thử runtime, và candidate chưa có commit/PR riêng. Không coi các mục này là `PASS`. **Chưa chuyển sang Đợt 2 — Nhân sự và danh mục**; cần xử lý các cổng còn lại và có phê duyệt riêng trước khi bắt đầu đợt tiếp theo.
+
+**Bổ sung hoàn tất các cổng còn thiếu của Đợt 1 (2026-12-06) — chi tiết tại [`dot-1-loi-cau-hinh-seam-2026-12-06.md`](./dot-1-loi-cau-hinh-seam-2026-12-06.md):**
+
+- **Đo và so sánh coverage / complexity / coupling / duplication (`baseline/solid-2026-12-05` → Đợt 1):** Đã đo và ghi nhận đầy đủ; duplication trên phạm vi Đợt 1 giảm từ `2.95%` xuống `1.19%`; direct infra `require` ở `guiEmail.service.js` và `thuThachLiveness.service.js` giảm về `0`, ở `taiTep.service.js` giảm từ `3` xuống `1`; line coverage tăng đạt `100.00%` (`loiNghiepVu.js`), `95.19%` (`xuLyLoi.middleware.js`), `91.67%` (`giaoDichDb.js`), `88.30%` (`env.js`), `84.13%` (`app.js`).
+- **Kiểm thử contract runtime trên API thật:** `server/tests/dot1RuntimeContract.test.js` chạy HTTP thật qua Express app (`server/app.js`) và SQL Server test DB (`DATN_QLNS_ChamCong_FaceRec_test`), toàn bộ **19/19 tests PASS** khi chạy cùng bộ unit/seam tests (`node --test --experimental-test-coverage ...`).
+- **Lint / Build / Diff:** `npm run lint` (`0` errors, `46` baseline warnings), `npm run build` (**PASS**), `git diff --check` (**PASS**).
+- **Cổng còn lại:** Tạo commit/PR riêng cho Đợt 1 và xác nhận phê duyệt trước khi mở Đợt 2.
+
 ### Đợt 2 — Nhân sự và danh mục
 
 Rà soát service và hook trong miền nhân sự: người dùng, phòng ban, lịch trình, môn học, ca làm việc và ngày nghỉ.
