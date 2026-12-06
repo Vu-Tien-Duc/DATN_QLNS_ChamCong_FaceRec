@@ -25,23 +25,25 @@ So sánh giữa **Baseline (3 suite: 7 unit tests)** và **Đợt 1 (7 suite: 19
 
 | File trong phạm vi Đợt 1 | Baseline Line % | Đợt 1 Line % | Ghi chú |
 |---|---:|---:|---|
-| `server/utils/loiNghiepVu.js` | 32.95% | **100.00%** | Phủ toàn bộ nhánh `normalizeHttpError` & `ServiceError` (branch 92.68%) |
-| `server/middlewares/xuLyLoi.middleware.js` | Chưa nạp (0%) | **95.19%** | Kiểm thử cả `createErrorMiddleware` giả lập lẫn `errorHandler`/`notFoundHandler` thật |
-| `server/config/env.js` | Chưa nạp (0%) | **88.30%** | Phủ `validateEnvironment`, `resolveCorsOrigins`, `resolveRuntimeConfig` |
-| `server/app.js` | Chưa nạp (0%) | **84.13%** | Phủ `createApp` qua seam và qua Express app thật |
-| `server/utils/giaoDichDb.js` | 62.50% | **91.67%** | Phủ `createTransactionRunner` & `runInTransaction` |
-| `server/config/minio.js` | 38.67% | **45.08%** | Phủ `createObjectStorage`, `putObject`, `getObjectStream` 404 path |
-| `server/seams/cache.seam.js` | 25.62% *(mới)* | **79.34%** | Phủ `createCacheAdapter` & `createInMemoryCacheAdapter` |
+| `server/utils/loiNghiepVu.js` | **100.00%** | **100.00%** | Baseline chỉ có constructor `ServiceError`; sau refactor phủ `normalizeHttpError` (branch 92.68%). |
+| `server/middlewares/xuLyLoi.middleware.js` | Chưa nạp | **95.19%** | Kiểm thử cả `createErrorMiddleware` giả lập lẫn `errorHandler`/`notFoundHandler` thật |
+| `server/config/env.js` | Chưa nạp | **88.30%** | Phủ `validateEnvironment`, `resolveCorsOrigins`, `resolveRuntimeConfig` |
+| `server/app.js` | Chưa nạp | **80.42%** | Phủ `createApp` qua seam và qua Express app thật |
+| `server/utils/giaoDichDb.js` | **76.92%** | **91.67%** | Phủ `createTransactionRunner` & `runInTransaction` |
+| `server/config/minio.js` | **36.41%** | **45.08%** | Phủ `createObjectStorage`, `putObject`, `getObjectStream` 404 path |
+| `server/seams/cache.seam.js` | N/A *(module mới)* | **79.34%** | Phủ `createCacheAdapter` & `createInMemoryCacheAdapter` |
 | `server/seams/mailer.seam.js` | — *(mới)* | **87.88%** | Phủ `createMailerAdapter` & `createFakeMailerAdapter` |
 | `server/seams/eventPublisher.seam.js` | — *(mới)* | **77.50%** | Phủ `createEventPublisher` & `createRecordingEventPublisher` |
 | `server/seams/storage.seam.js` | — *(mới)* | **66.97%** | Phủ `createStorageAdapter` & `createInMemoryStorageAdapter` |
-| `server/services/khuonMat/thuThachLiveness.service.js` | 84.78% | **84.78%** | Giữ nguyên coverage và chạy được hoàn toàn với fake seam |
-| `server/services/heThong/taiTep.service.js` | Chưa nạp (0%) | **62.44%** | Phủ `saveUploadedAttachment` & `resolveDownloadPolicy` với storage/cache giả |
-| `server/services/heThong/guiEmail.service.js` | Chưa nạp (0%) | **38.92%** | Phủ luồng `createEmailService` + `sendLeaveApprovedEmail` với fake mailer |
+| `server/services/khuonMat/thuThachLiveness.service.js` | **83.49%** | **84.78%** | Luồng mục tiêu chạy với fake seam |
+| `server/services/heThong/taiTep.service.js` | Chưa nạp | **62.44%** | Phủ `saveUploadedAttachment` & `resolveDownloadPolicy` với storage/cache giả |
+| `server/services/heThong/guiEmail.service.js` | Chưa nạp | **38.92%** | Phủ luồng `createEmailService` + `sendLeaveApprovedEmail` với fake mailer |
 
 ### 2.2. Complexity, Coupling và Duplication (đo tĩnh trên tập file Đợt 1)
 
 *Phương pháp đo:* đọc snapshot `baseline/solid-2026-12-05` bằng `git show` và file hiện tại; đếm LOC không rỗng/không comment, điểm nhánh cyclomatic (`if`/`else if`/`for`/`while`/`case`/`catch`/`?:`/`&&`/`||`), số lượng `require(...)` trực tiếp vào hạ tầng (`config/db|redis|minio|mailer|socket`, `models`, `minio`, `ioredis`, `nodemailer`, `socket.io`), và tỷ lệ trùng lặp khối 5 dòng chuẩn hóa.
+
+Coverage đối chiếu được chạy lại trên commit baseline trong worktree tách biệt bằng đúng 3 suite unit có ở baseline (7 tests), không gọi database; coverage Đợt 1 chạy 7 suite (19 tests), gồm runtime contract. Các tệp không được nạp ở baseline được ghi `Chưa nạp` thay vì xem đó là độ phủ 0% của một implementation đã thực thi. Kết quả coverage hiện tại được xác minh lại ngày 2026-12-06; số `app.js` là 80.42%.
 
 | File | LOC (Trước → Sau) | Complexity (Trước → Sau) | Direct Infra `require` (Trước → Sau) |
 |---|---:|---:|---:|
@@ -65,6 +67,7 @@ So sánh giữa **Baseline (3 suite: 7 unit tests)** và **Đợt 1 (7 suite: 19
 
 Thực thi `server/tests/dot1RuntimeContract.test.js` qua HTTP thật tới Express app (`server/app.js`) kết nối `DATN_QLNS_ChamCong_FaceRec_test` (được xác minh an toàn qua `createRealTestContext()`):
 
+- Trước integration test, đặt `NODE_ENV=test`; kiểm tra cấu hình xác nhận `DB_TEST_NAME=DATN_QLNS_ChamCong_FaceRec_test` khác `DB_NAME=DATN_QLNS_ChamCong_FaceRec`. Kết nối chỉ đọc chạy `SELECT DB_NAME()` và xác nhận database đang dùng đúng bằng `DB_TEST_NAME`; không hiển thị thông tin xác thực.
 - `GET /suc-khoe`, `GET /api/suc-khoe`, `GET /api/health` → `200`, `database: 'CONNECTED'`, `databaseConnected: true`; `/api/*` trả header `Cache-Control: no-store...`, không có `ETag`.
 - `GET /api/duong-dan-khong-ton-tai-dot1` → `404` `{ success: false, data: null, errorCode: 'RESOURCE_NOT_FOUND' }`.
 - `POST /api/xac-thuc/dang-nhap` với JSON lỗi cú pháp → `400` `{ success: false, errorCode: 'INVALID_JSON_BODY' }`.
@@ -80,7 +83,8 @@ Thực thi `server/tests/dot1RuntimeContract.test.js` qua HTTP thật tới Expr
 
 | Lệnh | Kết quả | Phạm vi |
 |---|---|---|
-| `node --test --experimental-test-coverage --test-coverage-include="server/**/*.js" server/tests/dot1RuntimeContract.test.js server/tests/errorAndAppFoundation.test.js server/tests/envConfig.test.js server/tests/dependencySeams.test.js server/tests/chamCongDauVao.utils.test.js server/tests/livenessChallenge.test.js server/tests/minio.test.js` | **PASS 19/19** | Unit tests + seam tests + runtime HTTP/SQL contract trên `DATN_QLNS_ChamCong_FaceRec_test` |
+| `NODE_ENV=test`, `DISABLE_REDIS=true`, `NODE_OPTIONS=--require dotenv/config`; sau đó `node --test --experimental-test-coverage --test-coverage-include="server/**/*.js" server/tests/dot1RuntimeContract.test.js server/tests/errorAndAppFoundation.test.js server/tests/envConfig.test.js server/tests/dependencySeams.test.js server/tests/chamCongDauVao.utils.test.js server/tests/livenessChallenge.test.js server/tests/minio.test.js` | **PASS 19/19** | Unit tests + seam tests + runtime HTTP/SQL contract trên test DB đã xác minh |
+| Read-only `connectDB()` + `SELECT DB_NAME()` với `NODE_ENV=test` | **PASS** | Kết quả thực tế khớp `DB_TEST_NAME`; không chạy nghiệp vụ ghi trước khi kiểm tra này thành công |
 | `npm run lint` | **PASS (0 errors, 46 warnings)** | Khớp đúng 46 baseline warnings, không phát sinh warning mới |
 | `npm run build` | **PASS** | `tsc --noEmit` (client + node) và Vite production build |
 | `git diff --check` | **PASS** | Không có lỗi whitespace/conflict marker |
