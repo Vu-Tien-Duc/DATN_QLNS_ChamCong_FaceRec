@@ -12,6 +12,10 @@ import {
   extractRoleName,
   drawSmoothAttendanceHUD,
 } from '@/components/sinhTracHoc/quetChamCong/veKhungHudQuetChamCong';
+import {
+  captureVideoFrameBlob,
+  performLivenessChallengeWithPolling,
+} from '@/utils/thachThucLiveness.utils';
 
 interface UseQuetChamCongOptions {
   isOpen: boolean;
@@ -71,6 +75,7 @@ export function useQuetChamCong({
   const stableFaceCountRef = useRef<number>(0);
   const isExecutingRef = useRef<boolean>(false);
   const cooldownUntilRef = useRef<number>(0);
+  const scannerActiveRef = useRef<boolean>(false);
 
   useEffect(() => {
     setActiveMode(initialMode);
@@ -85,6 +90,7 @@ export function useQuetChamCong({
 
   // Dừng Camera
   const stopCamera = () => {
+    scannerActiveRef.current = false;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => {
         try {
@@ -148,21 +154,9 @@ export function useQuetChamCong({
     return () => clearInterval(timer);
   }, [successInfo]);
 
-  // Chụp frame ảnh gửi xác thực
-  const captureHighQualityBlob = (): Promise<Blob | null> => {
-    return new Promise((resolve) => {
-      if (!videoRef.current) return resolve(null);
-      const canvas = document.createElement('canvas');
-      canvas.width = videoRef.current.videoWidth || 640;
-      canvas.height = videoRef.current.videoHeight || 480;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return resolve(null);
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.92);
-    });
-  };
+  // Chụp frame ảnh webcam chuẩn (không lật ngang) để gửi backend/AI xác thực
+  const captureHighQualityBlob = (): Promise<Blob | null> =>
+    captureVideoFrameBlob(videoRef.current, { mirror: false, quality: 0.92 });
 
   // Xác thực danh tính khuôn mặt -> Hiện Popup xác nhận (chưa trừ công)
   const executeAttendanceVerification = async () => {
@@ -208,42 +202,22 @@ export function useQuetChamCong({
         throw err;
       }
 
-      // Thử thách Liveness (chống dùng ảnh tĩnh): yêu cầu người dùng thực hiện tư thế ngẫu nhiên
+      // Thử thách Liveness (chống dùng ảnh tĩnh): polling tư thế realtime cho tới khi khớp thử thách
       if (verifySuccess) {
-        const LIVENESS_LABELS: Record<string, string> = {
-          LOOK_UP: 'ngẩng mặt lên',
-          LOOK_DOWN: 'cúi mặt xuống',
-          TURN_LEFT: 'quay mặt sang trái',
-          TURN_RIGHT: 'quay mặt sang phải',
-        };
-        const baselineInstruction = 'Nhìn thẳng vào camera để bắt đầu xác thực';
-        setStatusText(baselineInstruction);
-        toast(baselineInstruction, { icon: '🧑‍💻', duration: 2500 });
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const baselineBlob = await captureHighQualityBlob();
-        if (!baselineBlob) throw new Error('Không thể chụp ảnh nhìn thẳng để xác thực Liveness.');
-
-        const { challenge, challengeToken } = await attendanceApi.getLivenessChallenge();
-        const instruction = `Vui lòng ${LIVENESS_LABELS[challenge] || 'thực hiện tư thế yêu cầu'}`;
-        setStatusText(instruction);
-        toast(instruction, { icon: '🧑‍💻', duration: 4000 });
-
-        await new Promise((resolve) => setTimeout(resolve, 2500));
-        const livenessBlob = await captureHighQualityBlob();
-        if (!livenessBlob) throw new Error('Không thể chụp ảnh xác thực Liveness.');
-
-        const livenessRes = await attendanceApi.verifyLivenessChallenge(
-          baselineBlob,
-          livenessBlob,
-          challengeToken
-        );
-        if (livenessRes && !livenessRes.baselinePassed) {
-          throw new Error('Ảnh đầu tiên chưa ở tư thế nhìn thẳng. Vui lòng giữ mặt thẳng và thử lại.');
-        }
-        if (!livenessRes?.passed || !livenessRes?.livenessTicket) {
-          throw new Error(`Chưa thực hiện đúng thử thách: ${instruction.toLowerCase()}. Vui lòng thử lại.`);
-        }
-        pendingLivenessTicketRef.current = livenessRes.livenessTicket;
+        const livenessOutcome = await performLivenessChallengeWithPolling({
+          captureFrame: captureHighQualityBlob,
+          detectPose: (frameBlob) => faceApi.detectPose(frameBlob),
+          getChallenge: () => attendanceApi.getLivenessChallenge(),
+          verifyChallenge: (baselineImg, challengeImg, challengeToken) =>
+            attendanceApi.verifyLivenessChallenge(baselineImg, challengeImg, challengeToken),
+          onStatus: (msg) => setStatusText(msg),
+          onChallengeStart: (instruction) => {
+            toast(instruction, { icon: '🧑‍💻', duration: 4000 });
+          },
+          isCancelled: () => !scannerActiveRef.current,
+        });
+        if (livenessOutcome.cancelled) return;
+        pendingLivenessTicketRef.current = livenessOutcome.livenessTicket;
       }
 
       if (verifySuccess) {
@@ -279,9 +253,11 @@ export function useQuetChamCong({
     } catch (err: any) {
       cooldownUntilRef.current = Date.now() + 1500;
       stableFaceCountRef.current = 0;
-      const displayMsg = err.message || 'Thao tác thất bại, vui lòng thử lại.';
+      const displayMsg = err?.response?.data?.message || err?.message || 'Thao tác thất bại, vui lòng thử lại.';
       setStatusText(displayMsg);
       setErrorMsg(displayMsg);
+      setIsFaceMismatch(true);
+      setMismatchMessage(displayMsg);
     } finally {
       setSubmitting(false);
       isExecutingRef.current = false;
@@ -382,7 +358,7 @@ export function useQuetChamCong({
 
         const now = performance.now();
 
-        if (!isDetecting && now - lastDetectTime >= 250) {
+        if (!isDetecting && !isExecutingRef.current && now - lastDetectTime >= 250) {
           isDetecting = true;
           lastDetectTime = now;
 
@@ -465,6 +441,7 @@ export function useQuetChamCong({
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
+        scannerActiveRef.current = true;
         setIsCameraActive(true);
       }
       startBiometricLoop();

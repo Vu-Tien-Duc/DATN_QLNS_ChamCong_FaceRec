@@ -270,7 +270,11 @@ export const FaceAttendanceScannerModal: React.FC<FaceAttendanceScannerModalProp
                 <div className="flex items-center gap-2">
                   <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
                   <div className="text-xs leading-tight">
-                    <strong className="block text-rose-300">Khuôn mặt không khớp!</strong>
+                    <strong className="block text-rose-300">
+                      {/liveness|tư thế|thử thách|nhìn thẳng/i.test(mismatchMessage)
+                        ? 'Xác thực người thật chưa hoàn tất'
+                        : 'Khuôn mặt không khớp!'}
+                    </strong>
                     <span>{mismatchMessage || 'Vui lòng đúng chủ tài khoản điểm danh.'}</span>
                   </div>
                 </div>

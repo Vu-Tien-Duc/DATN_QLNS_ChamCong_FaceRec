@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 import { attendanceApi, AttendancePunchResult, AttendanceHistoryItem } from '@/services/chamCong.api';
+import { faceApi } from '@/services/khuonMat.api';
 import { audioFeedback } from '@/utils/amThanh';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { canPersonalCheckIn, canOperateAttendanceKiosk } from '@/utils/phanQuyen';
 import { cameraManager } from '@/utils/quanLyCamera';
 import { getReliableAttendanceLocation } from '@/utils/attendanceGps';
+import { performLivenessChallengeWithPolling } from '@/utils/thachThucLiveness.utils';
 
 export function useTrangChamCongKhuonMat() {
   const { user: authUser } = useAuthStore();
@@ -251,64 +253,44 @@ export function useTrangChamCongKhuonMat() {
 
         const { location: coords } = await getReliableAttendanceLocation();
 
-        const LIVENESS_LABELS: Record<string, string> = {
-          LOOK_UP: 'ngẩng mặt lên',
-          LOOK_DOWN: 'cúi mặt xuống',
-          TURN_LEFT: 'quay mặt sang trái',
-          TURN_RIGHT: 'quay mặt sang phải',
-        };
-        const baselineInstruction = 'Nhìn thẳng vào camera để bắt đầu xác thực';
-        setScanStatus({
-          type: 'scanning',
-          message: 'Xác thực người thật (Liveness)...',
-          detail: baselineInstruction,
+        const livenessOutcome = await performLivenessChallengeWithPolling({
+          captureFrame: async () => {
+            const frame = await captureFrameBlob();
+            return frame ? frame.blob : null;
+          },
+          detectPose: (frameBlob) => faceApi.detectPose(frameBlob),
+          getChallenge: () => attendanceApi.getLivenessChallenge(),
+          verifyChallenge: (baselineBlob, challengeBlob, challengeToken) =>
+            attendanceApi.verifyLivenessChallenge(baselineBlob, challengeBlob, challengeToken),
+          onStatus: (detail) => {
+            setScanStatus({
+              type: 'scanning',
+              message: 'Xác thực người thật (Liveness)...',
+              detail,
+            });
+          },
+          onChallengeStart: (instruction) => {
+            toast(instruction, { id: 'face-liveness-toast', icon: '🧑‍💻', duration: 3500 });
+          },
+          isCancelled: () => !isMountedRef.current,
         });
-        toast(baselineInstruction, { id: 'face-liveness-toast', icon: '🧑‍💻', duration: 2500 });
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const baselineCapture = await captureFrameBlob();
-        if (!baselineCapture) {
-          throw new Error('Không thể chụp ảnh nhìn thẳng để xác thực Liveness.');
-        }
+        if (livenessOutcome.cancelled) return;
 
-        const { challenge, challengeToken } = await attendanceApi.getLivenessChallenge();
-        const instruction = `Vui lòng ${LIVENESS_LABELS[challenge] || 'thực hiện tư thế yêu cầu'}`;
-        setScanStatus({
-          type: 'scanning',
-          message: 'Xác thực người thật (Liveness)...',
-          detail: instruction,
-        });
-        toast(instruction, { id: 'face-liveness-toast', icon: '🧑‍💻', duration: 3000 });
-        await new Promise((resolve) => setTimeout(resolve, 2200));
-        const livenessCapture = await captureFrameBlob();
-        if (!livenessCapture) {
-          throw new Error('Không thể chụp khung hình xác thực Liveness.');
-        }
-        const livenessRes = await attendanceApi.verifyLivenessChallenge(
-          baselineCapture.blob,
-          livenessCapture.blob,
-          challengeToken
-        );
-        if (livenessRes && !livenessRes.baselinePassed) {
-          throw new Error('Ảnh đầu tiên chưa ở tư thế nhìn thẳng. Vui lòng giữ mặt thẳng và thử lại.');
-        }
-        if (!livenessRes?.passed || !livenessRes?.livenessTicket) {
-          throw new Error(`Chưa thực hiện đúng thử thách: ${instruction.toLowerCase()}. Vui lòng thử lại.`);
-        }
-
+        const recognitionBlob = livenessOutcome.baselineBlob || capture.blob;
         let res: AttendancePunchResult;
         if (actionType === 'check_out') {
-          res = await attendanceApi.checkOutWithFace(capture.blob, {
+          res = await attendanceApi.checkOutWithFace(recognitionBlob, {
             actionType: 'check_out',
             location: coords,
             deviceId: 'STATION_CAMERA_01',
-            livenessTicket: livenessRes.livenessTicket,
+            livenessTicket: livenessOutcome.livenessTicket,
           });
         } else {
-          res = await attendanceApi.checkInWithFace(capture.blob, {
+          res = await attendanceApi.checkInWithFace(recognitionBlob, {
             actionType: 'check_in',
             location: coords,
             deviceId: 'STATION_CAMERA_01',
-            livenessTicket: livenessRes.livenessTicket,
+            livenessTicket: livenessOutcome.livenessTicket,
           });
         }
 
