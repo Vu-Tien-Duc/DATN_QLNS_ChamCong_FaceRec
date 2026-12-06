@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import jsQR from 'jsqr';
-import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
-import { apiClient, extractArray } from '../services/ketNoiApi';
-import { attendanceApi, AttendancePunchResult } from '../services/chamCong.api';
+import { attendanceApi, AttendanceManualActionPayload, AttendancePunchResult } from '../services/chamCong.api';
 import { shiftApi, ShiftItem } from '../services/caLamViec.api';
-import { scheduleApi } from '../services/lichTrinh.api';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { audioFeedback } from '../utils/amThanh';
 import { cameraManager } from '../utils/quanLyCamera';
 import { getReliableAttendanceLocation } from '../utils/attendanceGps';
 import type { AttendanceGpsResult } from '../utils/attendanceGps';
+import { useKioskQrDong } from './useKioskQrDong';
 
 export interface CampusConfig {
   lat: number;
@@ -20,8 +18,6 @@ export interface CampusConfig {
   name?: string;
   isFallback: boolean;
 }
-
-const MAX_DYNAMIC_QR_RETRIES = 3;
 
 function calcHaversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -33,6 +29,11 @@ function calcHaversineMeters(lat1: number, lon1: number, lat2: number, lon2: num
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
+
+const readHttpErrorMessage = (err: unknown, fallback: string) => {
+  const e = err as { response?: { data?: { message?: string } }; message?: string };
+  return e?.response?.data?.message || e?.message || fallback;
+};
 
 interface UseDiemDanhTrucTuyenVaQrParams {
   mode: 'online' | 'qr';
@@ -90,25 +91,12 @@ export function useDiemDanhTrucTuyenVaQr({
   const qrCameraRequestIdRef = useRef<number>(0);
   const qrCameraLoadingRef = useRef<boolean>(false);
   const qrScanLockRef = useRef<boolean>(false);
-  const qrRefreshInFlightRef = useRef<boolean>(false);
-  const qrRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const qrAutoRetryAttemptsRef = useRef<number>(0);
-  const qrDisplayActiveRef = useRef<boolean>(false);
-  const qrExpiresAtRef = useRef<number | null>(null);
-
-  const [dynamicQrData, setDynamicQrData] = useState<{
-    qrToken: string;
-    dataUrl: string;
-    expiresIn: number;
-    room: string;
-  } | null>(null);
-  const [qrCountdown, setQrCountdown] = useState<number>(0);
-  const [loadingDynamicQr, setLoadingDynamicQr] = useState<boolean>(false);
-  const [copiedToken, setCopiedToken] = useState<boolean>(false);
-  const [isKioskFullscreen, setIsKioskFullscreen] = useState<boolean>(false);
-  const [availableRooms, setAvailableRooms] = useState<string[]>([]);
-  const [selectedRoom, setSelectedRoom] = useState<string>('');
   const qrFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const kioskQr = useKioskQrDong({
+    active: mode === 'qr' && qrSubMode === 'display',
+    allowKioskQrDisplay,
+  });
 
   useEffect(() => {
     let active = true;
@@ -136,17 +124,15 @@ export function useDiemDanhTrucTuyenVaQr({
           lat,
           lng,
           radiusMeters,
-          name: cfg.ten_co_so || 'Cơ sở chấm công',
+          name: cfg.ten_co_so || cfg.name || 'Cơ sở chấm công',
           isFallback: cfg.la_du_phong === true,
         });
         setCampusConfigError('');
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!active) return;
         setCampus(null);
-        setCampusConfigError(
-          err?.response?.data?.message || err?.message || 'Không thể tải cấu hình cơ sở.'
-        );
+        setCampusConfigError(readHttpErrorMessage(err, 'Không thể tải cấu hình cơ sở.'));
       });
 
     shiftApi
@@ -156,9 +142,9 @@ export function useDiemDanhTrucTuyenVaQr({
           setShifts(list.filter((s) => s.kich_hoat !== false));
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (!active) return;
-        toast.error(err?.response?.data?.message || 'Không thể tải danh sách ca làm việc.');
+        toast.error(readHttpErrorMessage(err, 'Không thể tải danh sách ca làm việc.'));
       });
 
     return () => {
@@ -273,8 +259,7 @@ export function useDiemDanhTrucTuyenVaQr({
     setIsSubmitting(true);
     try {
       const { location: currentCoords } = await refreshLocation();
-      const endpoint = actionType === 'check_out' ? '/cham-cong/tan-ca' : '/cham-cong/vao-ca';
-      const payload: Record<string, any> = {
+      const payload: AttendanceManualActionPayload = {
         phuong_thuc: 'gps_mobile',
         thiet_bi_id: 'WEB_ONLINE',
       };
@@ -290,10 +275,12 @@ export function useDiemDanhTrucTuyenVaQr({
         payload.do_chinh_xac = currentCoords.accuracy;
       }
 
-      const res = await apiClient.post<any>(endpoint, payload);
-      const data = res.data?.data || res.data || {};
+      const data =
+        actionType === 'check_out'
+          ? await attendanceApi.manualCheckOut(payload)
+          : await attendanceApi.manualCheckIn(payload);
       const message =
-        res.data?.message ||
+        data?.message ||
         (actionType === 'check_out' ? 'Tan ca trực tuyến thành công!' : 'Vào ca trực tuyến thành công!');
 
       audioFeedback.playSuccessChime();
@@ -310,12 +297,11 @@ export function useDiemDanhTrucTuyenVaQr({
           ma_can_bo: authUser?.ma_can_bo,
           anh_dai_dien: authUser?.anh_dai_dien,
         },
-        record: data?.attendanceLog || data?.log || data,
+        record: data?.attendanceLog || data?.log || data?.record,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       audioFeedback.playWarningBeep();
-      const msg = err?.response?.data?.message || 'Điểm danh trực tuyến thất bại.';
-      toast.error(msg);
+      toast.error(readHttpErrorMessage(err, 'Điểm danh trực tuyến thất bại.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -343,18 +329,15 @@ export function useDiemDanhTrucTuyenVaQr({
           );
         }
         const currentCoords = gpsResult.location;
-        const payload: any = {
+        const res = await attendanceApi.scanQRCode({
           ma_qr: token,
           thiet_bi_id: 'WEB_QR_SCANNER',
-        };
-        if (currentCoords) {
-          payload.toa_do = {
+          toa_do: {
             vi_do: currentCoords.lat,
             kinh_do: currentCoords.lng,
             do_chinh_xac: currentCoords.accuracy,
-          };
-        }
-        const res = await attendanceApi.scanQRCode(payload);
+          },
+        });
         const message = res?.message || 'Điểm danh bằng mã QR thành công!';
 
         audioFeedback.playSuccessChime();
@@ -372,15 +355,11 @@ export function useDiemDanhTrucTuyenVaQr({
             ma_can_bo: authUser?.ma_can_bo,
             anh_dai_dien: authUser?.anh_dai_dien,
           },
-          record: res?.nhat_ky_cham_cong || res?.attendance || res?.log || res,
+          record: res?.nhat_ky_cham_cong || res?.attendance || res?.log || res?.record,
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         audioFeedback.playWarningBeep();
-        const msg =
-          err?.response?.data?.message ||
-          err?.message ||
-          'Mã QR không hợp lệ hoặc đã hết hạn (20s).';
-        toast.error(msg);
+        toast.error(readHttpErrorMessage(err, 'Mã QR không hợp lệ hoặc đã hết hạn (20s).'));
       } finally {
         setIsSubmitting(false);
         setTimeout(() => {
@@ -395,11 +374,10 @@ export function useDiemDanhTrucTuyenVaQr({
     if (mode !== 'qr' || qrSubMode !== 'scan' || !isQrCamActive) return;
 
     const timer = setInterval(() => {
-      if (qrScanLockRef.current || !qrVideoRef.current || !qrCanvasRef.current) return;
       const video = qrVideoRef.current;
-      if (video.readyState !== 4 || !video.videoWidth) return;
-
       const canvas = qrCanvasRef.current;
+      if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0) return;
+
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -413,184 +391,12 @@ export function useDiemDanhTrucTuyenVaQr({
 
       if (code?.data) {
         setQrTokenInput(code.data);
-        submitQrToken(code.data);
+        void submitQrToken(code.data);
       }
-    }, 250);
+    }, 350);
 
     return () => clearInterval(timer);
   }, [mode, qrSubMode, isQrCamActive, submitQrToken]);
-
-  useEffect(() => {
-    if (!allowKioskQrDisplay) return;
-    let active = true;
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const todayIso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-    scheduleApi
-      .getTodaySchedules({ ngay: todayIso })
-      .then((res) => {
-        if (!active) return;
-        const list = extractArray<any>(res?.data || []);
-        const roomSet = new Set<string>();
-        list.forEach((item: any) => {
-          const r = String(item?.phong_hoc || '').trim();
-          if (r && !/online|zoom|meet|teams/i.test(r)) {
-            roomSet.add(r);
-          }
-        });
-        setAvailableRooms(Array.from(roomSet).sort((a, b) => a.localeCompare(b, 'vi')));
-      })
-      .catch((err) => {
-        if (!active) return;
-        toast.error(
-          err?.response?.data?.message || 'Không thể tải danh sách phòng học theo lịch hôm nay.'
-        );
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [allowKioskQrDisplay]);
-
-  const requestDynamicQr = useCallback(async () => {
-    if (!qrDisplayActiveRef.current || qrRefreshInFlightRef.current) return;
-    qrRefreshInFlightRef.current = true;
-    const requestStartedAt = Date.now();
-    setLoadingDynamicQr(true);
-    setDynamicQrData(null);
-    setQrCountdown(0);
-    qrExpiresAtRef.current = null;
-    try {
-      const res = await attendanceApi.generateQRCode(
-        selectedRoom ? { phong_hoc: selectedRoom } : undefined
-      );
-      const token = res?.qrToken || res?.ma_qr || '';
-      if (!token) throw new Error('Không nhận được mã QR từ máy chủ.');
-      const dataUrl = await QRCode.toDataURL(token, {
-        width: 240,
-        margin: 2,
-        color: { dark: '#0f172a', light: '#ffffff' },
-      });
-      const expiresInValue = Number(res?.expiresIn);
-      const expiresIn =
-        Number.isFinite(expiresInValue) && expiresInValue > 0 ? expiresInValue : 20;
-      const expiresAt = requestStartedAt + expiresIn * 1000;
-      const remainingSeconds = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-      if (remainingSeconds <= 0) {
-        throw new Error('Mã QR đã hết hạn trước khi tải xong. Vui lòng tạo mã mới.');
-      }
-      if (!qrDisplayActiveRef.current) return;
-      qrExpiresAtRef.current = expiresAt;
-      setDynamicQrData({
-        qrToken: token,
-        dataUrl,
-        expiresIn,
-        room: res?.qrPayload?.room || selectedRoom || 'MAY_CHAM_CONG',
-      });
-      setQrCountdown(remainingSeconds);
-      qrAutoRetryAttemptsRef.current = 0;
-    } catch (err: any) {
-      if (!qrDisplayActiveRef.current) return;
-      const errorMessage =
-        err?.response?.data?.message || err?.message || 'Không thể sinh mã QR động.';
-      const nextAttempt = qrAutoRetryAttemptsRef.current + 1;
-      if (nextAttempt <= MAX_DYNAMIC_QR_RETRIES) {
-        qrAutoRetryAttemptsRef.current = nextAttempt;
-        const retryDelayMs = 1000 * 2 ** (nextAttempt - 1);
-        toast.error(
-          `${errorMessage} Tự động thử lại lần ${nextAttempt}/${MAX_DYNAMIC_QR_RETRIES} sau ${retryDelayMs / 1000} giây.`
-        );
-        qrRetryTimeoutRef.current = setTimeout(() => {
-          qrRetryTimeoutRef.current = null;
-          void requestDynamicQr();
-        }, retryDelayMs);
-      } else {
-        toast.error(
-          `${errorMessage} Đã hết số lần thử tự động; bấm “Tạo mã mới” để thử lại.`
-        );
-      }
-    } finally {
-      qrRefreshInFlightRef.current = false;
-      if (qrDisplayActiveRef.current) setLoadingDynamicQr(false);
-    }
-  }, [selectedRoom]);
-
-  const loadDynamicQr = useCallback(() => {
-    if (qrRetryTimeoutRef.current) {
-      clearTimeout(qrRetryTimeoutRef.current);
-      qrRetryTimeoutRef.current = null;
-    }
-    qrAutoRetryAttemptsRef.current = 0;
-    void requestDynamicQr();
-  }, [requestDynamicQr]);
-
-  useEffect(() => {
-    const isDisplayMode =
-      mode === 'qr' && qrSubMode === 'display' && allowKioskQrDisplay;
-    qrDisplayActiveRef.current = isDisplayMode;
-    if (!isDisplayMode && qrRetryTimeoutRef.current) {
-      clearTimeout(qrRetryTimeoutRef.current);
-      qrRetryTimeoutRef.current = null;
-    }
-    return () => {
-      qrDisplayActiveRef.current = false;
-      if (qrRetryTimeoutRef.current) {
-        clearTimeout(qrRetryTimeoutRef.current);
-        qrRetryTimeoutRef.current = null;
-      }
-    };
-  }, [allowKioskQrDisplay, mode, qrSubMode]);
-
-  useEffect(() => {
-    if (mode === 'qr' && qrSubMode === 'display') {
-      loadDynamicQr();
-    }
-  }, [mode, qrSubMode, loadDynamicQr]);
-
-  useEffect(() => {
-    if (mode !== 'qr' || qrSubMode !== 'display' || !dynamicQrData || loadingDynamicQr) return;
-    const updateCountdown = () => {
-      if (qrExpiresAtRef.current === null) {
-        setQrCountdown(0);
-        return;
-      }
-      setQrCountdown(Math.max(0, Math.ceil((qrExpiresAtRef.current - Date.now()) / 1000)));
-    };
-    const timer = setInterval(() => {
-      updateCountdown();
-    }, 1000);
-    document.addEventListener('visibilitychange', updateCountdown);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', updateCountdown);
-    };
-  }, [mode, qrSubMode, dynamicQrData, loadingDynamicQr]);
-
-  useEffect(() => {
-    if (
-      mode !== 'qr' ||
-      qrSubMode !== 'display' ||
-      !dynamicQrData ||
-      qrCountdown > 0 ||
-      loadingDynamicQr
-    ) {
-      return;
-    }
-    void loadDynamicQr();
-  }, [mode, qrSubMode, dynamicQrData, qrCountdown, loadingDynamicQr, loadDynamicQr]);
-
-  const handleCopyToken = async () => {
-    if (!dynamicQrData?.qrToken) return;
-    try {
-      await navigator.clipboard.writeText(dynamicQrData.qrToken);
-      setCopiedToken(true);
-      toast.success('Đã sao chép mã QR Token!');
-      setTimeout(() => setCopiedToken(false), 2000);
-    } catch {
-      toast.error('Không thể sao chép vào bộ nhớ tạm.');
-    }
-  };
 
   const handleQrImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -613,7 +419,7 @@ export function useDiemDanhTrucTuyenVaQr({
         });
         if (code?.data) {
           setQrTokenInput(code.data);
-          submitQrToken(code.data);
+          void submitQrToken(code.data);
         } else {
           toast.error('Không tìm thấy mã QR hợp lệ trong ảnh đã chọn.');
         }
@@ -651,15 +457,7 @@ export function useDiemDanhTrucTuyenVaQr({
     qrVideoRef,
     qrCanvasRef,
     qrFileInputRef,
-    dynamicQrData,
-    qrCountdown,
-    loadingDynamicQr,
-    copiedToken,
-    isKioskFullscreen,
-    setIsKioskFullscreen,
-    availableRooms,
-    selectedRoom,
-    setSelectedRoom,
+    ...kioskQr,
     distanceMeters,
     isInsideCampus,
     refreshLocation,
@@ -667,8 +465,6 @@ export function useDiemDanhTrucTuyenVaQr({
     startQrCamera,
     handleOnlineSubmit,
     submitQrToken,
-    loadDynamicQr,
-    handleCopyToken,
     handleQrImageUpload,
   };
 }

@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
 import { canApproveLeaveRequest } from '../../../utils/phanQuyen';
+import type { LeaveRequestData } from '@/services/donNghiPhep.api';
+import type { ScheduleItem, UserProfile } from '@/types/index';
+import type { NhanSuTongQuan } from '@/utils/thongKeTongQuan.utils';
 import { LEAVE_TYPE_META, formatRoomDisplay, formatShortDateDDMM } from './tongQuan.helpers';
 
 // =============================================================================
@@ -17,13 +20,13 @@ import { LEAVE_TYPE_META, formatRoomDisplay, formatShortDateDDMM } from './tongQ
 // =============================================================================
 
 export interface TongQuanBottomSectionProps {
-  user: any;
+  user: UserProfile | null;
   isPersonalView: boolean;
   currentDateStr: string;
-  todaySchedules: any[];
-  pendingLeaveList: any[];
+  todaySchedules: ScheduleItem[];
+  pendingLeaveList: LeaveRequestData[];
   pendingLeaveCount: number;
-  allUsersList: any[];
+  allUsersList: NhanSuTongQuan[];
   isApprovingId: string | null;
   onQuickApproveLeave: (id: string) => void;
   onNavigateSchedules: () => void;
@@ -207,10 +210,10 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
 
           <div className="flex flex-col gap-2.5">
             {pendingLeaveList.length > 0 ? (
-              pendingLeaveList.slice(0, 4).map((reqItem: any) => {
+              pendingLeaveList.slice(0, 4).map((reqItem) => {
                 const staffName = reqItem.nguoi_dung?.ho_ten || 'Cán bộ';
                 const staffCode = reqItem.nguoi_dung?.ma_can_bo || 'CB';
-                const matchedUser = allUsersList.find((u: any) => String(u.id) === String(reqItem.nguoi_dung?.id || reqItem.nguoi_dung_id));
+                const matchedUser = allUsersList.find((u) => String(u.id) === String(reqItem.nguoi_dung?.id || reqItem.nguoi_dung_id));
                 const staffAvatar = reqItem.nguoi_dung?.anh_dai_dien || matchedUser?.anh_dai_dien || null;
                 const isApproving = isApprovingId === reqItem.id;
                 const typeMeta = LEAVE_TYPE_META[reqItem.loai_don] || {

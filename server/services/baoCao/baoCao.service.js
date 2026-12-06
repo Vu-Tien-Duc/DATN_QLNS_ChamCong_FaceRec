@@ -8,10 +8,6 @@ const {
   VaiTroNguoiDung,
 } = require('../../models');
 const { buildAttendanceDateFilter } = require('../../utils/thoiGianChamCong.utils');
-const { isValidUuid } = require('../../utils/hoTroSequelize');
-const { getDeanDepartmentIds, getDeanScopedUserIds } = require('../../utils/phamViTruongKhoa');
-const { PERMISSIONS, hasPermission } = require('../../config/permissions');
-const { UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const ServiceError = require('../../utils/loiNghiepVu');
 const {
   toDateKey,
@@ -19,6 +15,11 @@ const {
   resolveDepartmentIdsTree,
   computeWeeklyTrendBuckets,
 } = require('./dinhDangBaoCao.helper');
+const {
+  validateReportFilterParams,
+  resolveAttendanceReportTargetUserIds,
+  resolveDepartmentAndUserScope,
+} = require('./truyVanDuLieuBaoCao.helper');
 const { calculateLeaveDays, getHolidayDateSet } = require('../donNghiPhep/tinhPhepNam.helper');
 const xuatBaoCaoExcelService = require('./xuatBaoCaoExcel.service');
 
@@ -30,100 +31,8 @@ const getAttendanceReportData = async (payload = {}) => {
   const to = payload.den_ngay;
   const currentUser = payload.currentUser;
 
-  if (userId && !isValidUuid(String(userId))) {
-    throw new ServiceError('Mã người dùng (nguoi_dung_id) không đúng định dạng UUID.', 400, 'INVALID_USER_ID');
-  }
-  if (departmentId && !isValidUuid(String(departmentId))) {
-    throw new ServiceError('Mã đơn vị (don_vi_id) không đúng định dạng UUID.', 400, 'INVALID_DEPARTMENT_ID');
-  }
-
-  let targetUserIds = [];
-  const canViewAll =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_TOAN_TRUONG) || hasAnyActiveRole(currentUser, ['admin', 'bgh']);
-  const canViewDept =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_DON_VI) || hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES);
-
-  if (canViewAll) {
-    if (userId) {
-      const targetUser = await NguoiDung.findByPk(userId, {
-        attributes: ['id', 'vai_tro_chinh', 'kich_hoat', 'trang_thai_lam_viec'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds =
-        targetUser && !isSystemAdminUser(targetUser) ? [targetUser.id] : [];
-    } else if (departmentId) {
-      const departmentIds = await resolveDepartmentIdsTree(departmentId);
-      const departmentUsers = await NguoiDung.findAll({
-        where: {
-          don_vi_chinh_id: { [Op.in]: departmentIds.length ? departmentIds : ['00000000-0000-0000-0000-000000000000'] },
-          kich_hoat: true,
-          trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
-          vai_tro_chinh: { [Op.notIn]: ['admin', 'bgh'] },
-        },
-        attributes: ['id', 'ma_can_bo', 'email', 'vai_tro_chinh', 'ho_ten'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds = departmentUsers.filter((u) => !isSystemAdminUser(u)).map((user) => user.id);
-    } else {
-      const allUsers = await NguoiDung.findAll({
-        where: {
-          kich_hoat: true,
-          trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
-          vai_tro_chinh: { [Op.notIn]: ['admin', 'bgh'] },
-        },
-        attributes: ['id', 'ma_can_bo', 'email', 'vai_tro_chinh', 'ho_ten'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds = allUsers.filter((u) => !isSystemAdminUser(u)).map((user) => user.id);
-    }
-  } else if (canViewDept) {
-    const [scopedDepartmentIds, scopedUserIds] = await Promise.all([
-      getDeanDepartmentIds(currentUser),
-      getDeanScopedUserIds(currentUser),
-    ]);
-    if (userId) {
-      if (!scopedUserIds.map(String).includes(String(userId))) {
-        throw new ServiceError('Bạn không có quyền xem thống kê của nhân sự ngoài khoa / đơn vị.', 403);
-      }
-      const targetUser = await NguoiDung.findByPk(userId, {
-        attributes: ['id', 'vai_tro_chinh'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds = targetUser && !isSystemAdminUser(targetUser) ? [targetUser.id] : [];
-    } else if (departmentId) {
-      if (!scopedDepartmentIds.some((id) => String(id) === String(departmentId))) {
-        throw new ServiceError('Bạn không có quyền xem thống kê của đơn vị ngoài khoa.', 403);
-      }
-      const subDeptIds = await resolveDepartmentIdsTree(departmentId);
-      const allowedDeptSet = new Set(scopedDepartmentIds.map(String));
-      const filteredDeptIds = subDeptIds.filter((id) => allowedDeptSet.has(String(id)));
-      const deptUsers = await NguoiDung.findAll({
-        where: {
-          don_vi_chinh_id: { [Op.in]: filteredDeptIds.length ? filteredDeptIds : ['00000000-0000-0000-0000-000000000000'] },
-          kich_hoat: true,
-          trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
-          vai_tro_chinh: { [Op.notIn]: ['admin', 'bgh'] },
-        },
-        attributes: ['id', 'vai_tro_chinh'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds = deptUsers.filter((u) => !isSystemAdminUser(u)).map((u) => u.id);
-    } else if (scopedUserIds.length > 0) {
-      const deptUsers = await NguoiDung.findAll({
-        where: {
-          id: { [Op.in]: scopedUserIds },
-          kich_hoat: true,
-          trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
-          vai_tro_chinh: { [Op.notIn]: ['admin', 'bgh'] },
-        },
-        attributes: ['id', 'vai_tro_chinh'],
-        include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
-      });
-      targetUserIds = deptUsers.filter((u) => !isSystemAdminUser(u)).map((u) => u.id);
-    }
-  } else {
-    targetUserIds = [currentUser.id];
-  }
+  validateReportFilterParams({ userId, departmentId });
+  const targetUserIds = await resolveAttendanceReportTargetUserIds({ userId, departmentId, currentUser });
 
   let fromDate = null;
   let toDate = null;
@@ -336,49 +245,25 @@ const getMonthlyReportData = async (payload = {}) => {
   const limit = payload.limit;
   const currentUser = payload.currentUser;
 
-  if (departmentId && !isValidUuid(String(departmentId))) {
-    throw new ServiceError('Mã đơn vị (don_vi_id) không đúng định dạng UUID.', 400, 'INVALID_DEPARTMENT_ID');
-  }
-
-  const parsedMonth = monthInput !== undefined && monthInput !== '' ? parseInt(monthInput, 10) : null;
-  if (parsedMonth !== null && (Number.isNaN(parsedMonth) || parsedMonth < 1 || parsedMonth > 12)) {
-    throw new ServiceError('Tháng (thang) không hợp lệ. Vui lòng cung cấp số nguyên từ 1 đến 12.', 400);
-  }
-  const parsedYear = yearInput !== undefined && yearInput !== '' ? parseInt(yearInput, 10) : null;
-  if (parsedYear !== null && (Number.isNaN(parsedYear) || parsedYear < 2000 || parsedYear > 2100)) {
-    throw new ServiceError('Năm (nam) không hợp lệ. Vui lòng cung cấp năm từ 2000 đến 2100.', 400);
-  }
+  const { month: parsedMonth, year: parsedYear } = validateReportFilterParams({
+    departmentId,
+    rawMonth: monthInput,
+    rawYear: yearInput,
+  });
   const nowVN = new Date(Date.now() + 7 * 60 * 60 * 1000);
   const month = parsedMonth || nowVN.getUTCMonth() + 1;
   const year = parsedYear || nowVN.getUTCFullYear();
 
-  let departmentFilter = departmentId || null;
-  const canViewAll =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_TOAN_TRUONG) || hasAnyActiveRole(currentUser, ['admin', 'bgh']);
-  const canViewDept =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_DON_VI) || hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES);
+  const { departmentFilter, targetUserIds } = await resolveDepartmentAndUserScope({
+    departmentId,
+    currentUser,
+    outOfScopeDeptMsg: 'Bạn không có quyền xem báo cáo của đơn vị ngoài khoa.',
+    enforceSelfDeptCheck: true,
+  });
 
   const options = {};
-  if (!canViewAll && canViewDept) {
-    const scopedDepartmentIds = await getDeanDepartmentIds(currentUser);
-    if (departmentFilter) {
-      if (!scopedDepartmentIds.some((id) => String(id) === String(departmentFilter))) {
-        throw new ServiceError('Bạn không có quyền xem báo cáo của đơn vị ngoài khoa.', 403);
-      }
-      const subDeptIds = await resolveDepartmentIdsTree(departmentFilter);
-      const allowedSet = new Set(scopedDepartmentIds.map(String));
-      departmentFilter = subDeptIds.filter((id) => allowedSet.has(String(id)));
-    } else {
-      departmentFilter = scopedDepartmentIds;
-    }
-  } else if (!canViewAll && !canViewDept) {
-    const myDeptId =
-      currentUser.don_vi_chinh_id || (await NguoiDung.findByPk(currentUser.id))?.don_vi_chinh_id;
-    if (departmentFilter && String(departmentFilter) !== String(myDeptId)) {
-      throw new ServiceError('Bạn chỉ có thể xem báo cáo chấm công của bản thân.', 403);
-    }
-    departmentFilter = null;
-    options.nguoi_dung_id = currentUser.id;
+  if (targetUserIds.length === 1 && departmentFilter === null) {
+    options.nguoi_dung_id = targetUserIds[0];
   }
 
   if (page !== undefined || limit !== undefined) {

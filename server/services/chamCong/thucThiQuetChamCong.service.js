@@ -5,8 +5,6 @@ const {
   LuotQuetChamCong,
   LichTrinh,
   CaLamViec,
-  NguoiDung,
-  NhatKyKiemToan,
 } = require('../../models');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
@@ -28,6 +26,8 @@ const {
 } = require('../../utils/thoiGianChamCong.utils');
 const { evaluateUserScheduleForCheckIn } = require('./dieuKienLichChamCong.service');
 const { kiemTraChoPhepCheckOut } = require('./khoiCaDay.service');
+const { isDuplicateKeyError } = require('./khoaIdempotencyChamCong.helper');
+const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
 
 const defaultMakeError = (message, statusCode = 400, errorCode = null) =>
   new ServiceError(message, statusCode, errorCode);
@@ -371,12 +371,7 @@ const executePunchPersistence = async ({
         return targetAttendance;
       });
     } catch (createErr) {
-      if (
-        currentUser &&
-        (createErr.name === 'SequelizeUniqueConstraintError' ||
-          createErr?.parent?.number === 2627 ||
-          createErr?.parent?.number === 2601)
-      ) {
+      if (currentUser && isDuplicateKeyError(createErr)) {
         throw makeError(
           `Cán bộ ${currentUser.ho_ten} đã có bản ghi điểm danh ca làm việc ngày hôm nay rồi.`,
           409,
@@ -387,57 +382,27 @@ const executePunchPersistence = async ({
     }
   }
 
-  NhatKyKiemToan.create({
-    nguoi_thuc_hien_id: nguoi_dung_id,
-    loai_chu_the: 'user',
-    hanh_dong: `${auditActionPrefix}_${actionType}`,
-    doi_tuong_id: String(attendanceRecord.id),
-    loai_doi_tuong: 'nhat_ky_cham_cong',
+  await publishAttendanceSideEffects({
+    attendanceRecord,
+    nguoi_dung_id,
+    currentUser,
+    actionType,
+    method: canonicalMethod,
+    punchTime,
+    aiResult,
+    evidenceRef,
+    isFraud: geoCheck.isFraud,
+    fraudReason: geoCheck.fraudReason,
+    emitNewPunchEvent: true,
+    auditAction: `${auditActionPrefix}_${actionType}`,
     dia_chi_ip,
-    chi_tiet: {
+    auditDetail: {
       do_tin_cay_ai: aiResult?.similarity ?? null,
       co_gian_lan: geoCheck.isFraud,
       ly_do_gian_lan: geoCheck.fraudReason,
       ...auditExtra,
     },
-  }).catch((err) => console.error('[AuditLog Punch Error]:', err.message));
-
-  try {
-    const { emitNewPunch, emitAttendanceUpdate } = require('../../config/socket');
-    const emitWithUser = (userDoc) => {
-      emitNewPunch({
-        id: attendanceRecord.id,
-        nguoi_dung_id,
-        ho_ten: userDoc?.ho_ten || 'Cán bộ',
-        ma_can_bo: userDoc?.ma_can_bo || null,
-        anh_dai_dien: userDoc?.anh_dai_dien || null,
-        don_vi_chinh_id: userDoc?.don_vi_chinh_id || null,
-        loai_quet: actionType,
-        phuong_thuc: canonicalMethod,
-        thoi_gian_quet: punchTime,
-        trang_thai: attendanceRecord.trang_thai,
-        do_tin_cay_ai: aiResult?.similarity ?? 1.0,
-        co_gian_lan: geoCheck.isFraud,
-        ly_do_gian_lan: geoCheck.fraudReason,
-        anh_minh_chung: evidenceRef,
-      });
-      emitAttendanceUpdate({
-        ...(attendanceRecord.toJSON ? attendanceRecord.toJSON() : attendanceRecord),
-        don_vi_chinh_id: userDoc?.don_vi_chinh_id || null,
-      });
-    };
-
-    if (currentUser) {
-      emitWithUser(currentUser);
-    } else {
-      NguoiDung.findByPk(nguoi_dung_id, {
-        attributes: ['id', 'ho_ten', 'ma_can_bo', 'anh_dai_dien', 'don_vi_chinh_id'],
-        raw: true,
-      })
-        .then(emitWithUser)
-        .catch(() => {});
-    }
-  } catch {}
+  });
 
   return { actionType, attendanceRecord, geoCheck };
 };

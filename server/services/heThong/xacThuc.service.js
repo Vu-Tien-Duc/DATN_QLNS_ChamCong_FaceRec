@@ -478,6 +478,7 @@ const updateAvatar = async ({ nguoi_dung_id, anh_dai_dien, imageBuffer, file, ip
   }
 
   let finalAvatarPath = user.anh_dai_dien;
+  let uploadedObjectKey = null;
   const bufferToSave = imageBuffer || (file && file.buffer ? file.buffer : null);
 
   if (bufferToSave) {
@@ -490,7 +491,8 @@ const updateAvatar = async ({ nguoi_dung_id, anh_dai_dien, imageBuffer, file, ip
     }
     const fileName = `avatar-${nguoi_dung_id}-${Date.now()}.${signature.ext}`;
 
-    await minioStorage.putObject(`avatars/${fileName}`, bufferToSave, signature.mimeType, {
+    uploadedObjectKey = `avatars/${fileName}`;
+    await minioStorage.putObject(uploadedObjectKey, bufferToSave, signature.mimeType, {
       nguoi_dung_id: String(nguoi_dung_id),
       category: 'avatar',
     });
@@ -503,7 +505,15 @@ const updateAvatar = async ({ nguoi_dung_id, anh_dai_dien, imageBuffer, file, ip
   }
 
   user.anh_dai_dien = finalAvatarPath;
-  await user.save();
+  try {
+    await user.save();
+  } catch (saveErr) {
+    // Compensation: dọn object vừa tải lên MinIO nếu ghi SQL thất bại để tránh rác lưu trữ
+    if (uploadedObjectKey && typeof minioStorage.removeObject === 'function') {
+      await minioStorage.removeObject(uploadedObjectKey).catch(() => {});
+    }
+    throw saveErr;
+  }
 
   NhatKyKiemToan.create({
     nguoi_thuc_hien_id: user.id,

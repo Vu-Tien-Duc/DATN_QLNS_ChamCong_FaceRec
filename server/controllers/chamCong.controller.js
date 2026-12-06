@@ -12,6 +12,14 @@ const {
   getCampusConfig,
 } = require('../services/chamCong');
 const {
+  assertPersonalAttendanceAllowed,
+  assertDynamicQrGenerationAllowed,
+  resolveAttendanceTarget,
+  parseCoordinatesFromBody,
+  extractImageBuffer,
+  resolveFaceAttendanceAction,
+} = require('../services/chamCong/dauVaoChamCong.helper');
+const {
   issueLivenessChallenge,
   verifyLivenessChallenge,
   consumeLivenessTicket,
@@ -20,89 +28,6 @@ const { getFaissStats, ensureRamCacheWarm } = require('../services/khuonMat/ketN
 const { runDailyAbsentCheck } = require('../services/heThong/tacVuDinhKy.service');
 const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
 const { sendSuccess, sendError } = require('../utils/phanHoiHttp');
-const { ServiceError } = require('../utils/thoiGianChamCong.utils');
-const {
-  assertValidGpsCoordinates,
-  assertReliableGpsAccuracy,
-  normalizeAttendanceAction,
-} = require('../utils/chamCongDauVao.utils');
-const { isUserInDeanScope } = require('../utils/phamViTruongKhoa');
-const { hasAnyActiveRole, UNIT_LEADER_ROLES } = require('../utils/vaiTro.utils');
-
-const NON_ATTENDANCE_ROLES = ['admin'];
-const KIOSK_QR_ROLES = ['admin'];
-
-// Xác định người dùng mục tiêu và kiểm tra phạm vi lãnh đạo đơn vị khi xem/chấm công hộ
-const resolveAttendanceTarget = async (req, requestedUserId) => {
-  const isTopAdmin = hasAnyActiveRole(req.user, ['admin', 'bgh']);
-  const isAdminOrLeader = isTopAdmin || hasAnyActiveRole(req.user, UNIT_LEADER_ROLES);
-  const selfUserId = req.user.id;
-  const targetUserId = (isAdminOrLeader && requestedUserId) ? requestedUserId : selfUserId;
-
-  if (requestedUserId && isAdminOrLeader && String(targetUserId) !== String(selfUserId) && !isTopAdmin) {
-    const inScope = await isUserInDeanScope(req.user, targetUserId);
-    if (!inScope) {
-      throw new ServiceError('Bạn chỉ có quyền chấm công hộ cho nhân sự trong phạm vi đơn vị quản lý.', 403);
-    }
-  }
-
-  return { targetUserId, isAdminOrLeader };
-};
-
-// Chuẩn hóa tọa độ GPS từ req.body (hỗ trợ vi_do/kinh_do rời hoặc toa_do dạng object / chuỗi JSON)
-const parseCoordinatesFromBody = (body = {}) => {
-  let toaDoObj = body?.toa_do ?? null;
-  if (typeof toaDoObj === 'string') {
-    const trimmed = toaDoObj.trim();
-    if (trimmed) {
-      try {
-        toaDoObj = JSON.parse(trimmed);
-      } catch {
-        toaDoObj = null;
-      }
-    } else {
-      toaDoObj = null;
-    }
-  }
-  const hasToaDoObj = toaDoObj && typeof toaDoObj === 'object' && !Array.isArray(toaDoObj);
-  const rawLat = body?.vi_do !== undefined && body?.vi_do !== '' ? body.vi_do : (hasToaDoObj ? toaDoObj.vi_do : undefined);
-  const rawLng = body?.kinh_do !== undefined && body?.kinh_do !== '' ? body.kinh_do : (hasToaDoObj ? toaDoObj.kinh_do : undefined);
-  const rawAcc = body?.do_chinh_xac !== undefined && body?.do_chinh_xac !== ''
-    ? body.do_chinh_xac
-    : (hasToaDoObj ? toaDoObj.do_chinh_xac : undefined);
-
-  const lat = rawLat !== undefined && rawLat !== null ? Number(rawLat) : undefined;
-  const lng = rawLng !== undefined && rawLng !== null ? Number(rawLng) : undefined;
-  const accuracy = rawAcc !== undefined && rawAcc !== null ? Number(rawAcc) : undefined;
-  const hasCoordinateInput =
-    (rawLat !== undefined && rawLat !== null && rawLat !== '') ||
-    (rawLng !== undefined && rawLng !== null && rawLng !== '');
-  if (hasCoordinateInput) {
-    assertValidGpsCoordinates(lat, lng);
-  }
-  const hasAccuracyInput = rawAcc !== undefined && rawAcc !== null && rawAcc !== '';
-  if (hasAccuracyInput && (!Number.isFinite(accuracy) || accuracy < 0)) {
-    assertReliableGpsAccuracy(accuracy, { required: true });
-  }
-
-  return {
-    vi_do: Number.isFinite(lat) ? lat : null,
-    kinh_do: Number.isFinite(lng) ? lng : null,
-    do_chinh_xac: Number.isFinite(accuracy) ? accuracy : null,
-    location: Number.isFinite(lat) && Number.isFinite(lng)
-      ? { lat, lng, ...(Number.isFinite(accuracy) ? { accuracy } : {}) }
-      : null,
-  };
-};
-
-const extractImageBuffer = (req) => {
-  if (req.file && req.file.buffer) return req.file.buffer;
-  if (req.body?.image) {
-    const base64Data = String(req.body.image).replace(/^data:image\/\w+;base64,/, '');
-    return Buffer.from(base64Data, 'base64');
-  }
-  return null;
-};
 
 // POST /api/cham-cong/khuon-mat - Điểm danh khuôn mặt trên tài khoản đang đăng nhập (khuôn mặt phải khớp chính chủ)
 const faceRecognizeAttendance = async (req, res) => {
@@ -110,15 +35,7 @@ const faceRecognizeAttendance = async (req, res) => {
   if (!callerId) {
     return sendError(res, 'Vui lòng đăng nhập để chấm công bằng khuôn mặt.', null, 401);
   }
-  if (hasAnyActiveRole(req.user, NON_ATTENDANCE_ROLES)) {
-    return sendError(
-      res,
-      'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện chấm công cá nhân.',
-      null,
-      403,
-      'ATTENDANCE_ROLE_FORBIDDEN'
-    );
-  }
+  assertPersonalAttendanceAllowed(req.user);
 
   const imageBuffer = extractImageBuffer(req);
   const { location } = parseCoordinatesFromBody(req.body);
@@ -126,20 +43,12 @@ const faceRecognizeAttendance = async (req, res) => {
   const reqIp = req.ip || req.connection?.remoteAddress || '127.0.0.1';
   const useQueue = req.query?.bat_dong_bo === 'true' || req.body?.dung_hang_doi === true;
   const verifyOnly = req.body?.xac_thuc_chi_xem === true || req.body?.xac_thuc_chi_xem === 'true';
-  const actionFromPath =
-    req.originalUrl?.includes('tan-ca') || req.path?.includes('tan-ca')
-      ? 'check_out'
-      : req.originalUrl?.includes('vao-ca') || req.path?.includes('vao-ca')
-      ? 'check_in'
-      : null;
-  const rawRequestedAction = req.body?.loai_thao_tac;
-  const hasRequestedAction =
-    rawRequestedAction !== undefined &&
-    rawRequestedAction !== null &&
-    (typeof rawRequestedAction !== 'string' || rawRequestedAction.trim() !== '');
-  const requestedAction = verifyOnly
-    ? null
-    : normalizeAttendanceAction(hasRequestedAction ? rawRequestedAction : actionFromPath);
+  const requestedAction = resolveFaceAttendanceAction({
+    originalUrl: req.originalUrl,
+    path: req.path,
+    requestedAction: req.body?.loai_thao_tac,
+    verifyOnly,
+  });
 
   if (!verifyOnly) {
     await consumeLivenessTicket(req.body?.livenessTicket || req.body?.ve_mat_that, callerId);
@@ -185,16 +94,9 @@ const checkIn = async (req, res) => {
     nguoi_dung_id,
   } = req.body || {};
 
-  const { targetUserId, isAdminOrLeader } = await resolveAttendanceTarget(req, nguoi_dung_id);
-
-  if (String(targetUserId) === String(req.user?.id || '') && hasAnyActiveRole(req.user, NON_ATTENDANCE_ROLES)) {
-    return sendError(
-      res,
-      'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện chấm công cá nhân.',
-      null,
-      403,
-      'ATTENDANCE_ROLE_FORBIDDEN'
-    );
+  const { targetUserId, isAdminOrLeader } = await resolveAttendanceTarget(req.user, nguoi_dung_id);
+  if (String(targetUserId) === String(req.user?.id || '')) {
+    assertPersonalAttendanceAllowed(req.user);
   }
 
   const { vi_do: resolvedViDo, kinh_do: resolvedKinhDo, do_chinh_xac: resolvedDoChinhXac } = parseCoordinatesFromBody(req.body);
@@ -227,16 +129,9 @@ const checkOut = async (req, res) => {
     nguoi_dung_id,
   } = req.body || {};
 
-  const { targetUserId, isAdminOrLeader } = await resolveAttendanceTarget(req, nguoi_dung_id);
-
-  if (String(targetUserId) === String(req.user?.id || '') && hasAnyActiveRole(req.user, NON_ATTENDANCE_ROLES)) {
-    return sendError(
-      res,
-      'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện chấm công cá nhân.',
-      null,
-      403,
-      'ATTENDANCE_ROLE_FORBIDDEN'
-    );
+  const { targetUserId, isAdminOrLeader } = await resolveAttendanceTarget(req.user, nguoi_dung_id);
+  if (String(targetUserId) === String(req.user?.id || '')) {
+    assertPersonalAttendanceAllowed(req.user);
   }
 
   const { vi_do: resolvedViDo, kinh_do: resolvedKinhDo, do_chinh_xac: resolvedDoChinhXac } = parseCoordinatesFromBody(req.body);
@@ -290,15 +185,11 @@ const getAttendanceHistory = async (req, res) => {
 
 // GET /api/cham-cong/lich-su-cua-toi - Lịch sử chấm công của chính người dùng đang đăng nhập
 const getMyAttendanceHistory = async (req, res) => {
-  if (hasAnyActiveRole(req.user, NON_ATTENDANCE_ROLES)) {
-    return sendError(
-      res,
-      'Tài khoản Quản trị viên IT / Kiểm toán không có dữ liệu chấm công cá nhân.',
-      null,
-      403,
-      'AUTH_FORBIDDEN'
-    );
-  }
+  assertPersonalAttendanceAllowed(
+    req.user,
+    'Tài khoản Quản trị viên IT / Kiểm toán không có dữ liệu chấm công cá nhân.',
+    'AUTH_FORBIDDEN'
+  );
   const { trang_thai, tu_ngay, den_ngay, phuong_thuc, co_gian_lan, trang = 1, gioi_han = 20 } = req.query || {};
   const result = await fetchAttendanceHistory({
     nguoi_dung_id: req.user?.id,
@@ -351,15 +242,10 @@ const updateAttendanceByAdmin = async (req, res) => {
 
 // POST /api/cham-cong/qr/quet-ma - Chấm công bằng mã QR động TOTP
 const scanQRCode = async (req, res) => {
-  if (hasAnyActiveRole(req.user, NON_ATTENDANCE_ROLES)) {
-    return sendError(
-      res,
-      'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện quét mã QR chấm công cá nhân.',
-      null,
-      403,
-      'ATTENDANCE_ROLE_FORBIDDEN'
-    );
-  }
+  assertPersonalAttendanceAllowed(
+    req.user,
+    'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện quét mã QR chấm công cá nhân.'
+  );
 
   const { ma_qr: resolvedToken, thiet_bi_id: resolvedThietBiId = 'MOBILE_APP_QR' } = req.body || {};
   const { vi_do: resolvedViDo, kinh_do: resolvedKinhDo, do_chinh_xac: resolvedDoChinhXac } = parseCoordinatesFromBody(req.body);
@@ -378,15 +264,7 @@ const scanQRCode = async (req, res) => {
 
 // GET /api/cham-cong/qr/tao-ma - Sinh mã QR động cho ca làm việc hoặc phòng học
 const getDynamicQRCode = async (req, res) => {
-  if (req.user && !hasAnyActiveRole(req.user, KIOSK_QR_ROLES)) {
-    return sendError(
-      res,
-      'Bạn không có quyền phát mã QR điểm danh động.',
-      null,
-      403,
-      'QR_GENERATE_FORBIDDEN'
-    );
-  }
+  assertDynamicQrGenerationAllowed(req.user);
 
   const { ca_id, lich_trinh_id, phong_hoc } = req.query;
   const qrResult = await generateDynamicQRCode({ ca_id, lich_trinh_id, phong_hoc, currentUser: req.user });

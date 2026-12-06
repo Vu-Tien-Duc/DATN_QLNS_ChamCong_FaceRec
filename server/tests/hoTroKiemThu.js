@@ -917,7 +917,10 @@ const createRealTestContext = async (deps = {}) => {
         }
 
         if (deletableAttIds.length > 0) {
-          await MNhatKyChamCong.update({ don_tu_id: null }, { where: { id: { [Op.in]: deletableAttIds } }, ...txOpt });
+          await MNhatKyChamCong.update(
+            { don_tu_id: null },
+            { where: { id: { [Op.in]: deletableAttIds } }, validate: false, ...txOpt }
+          );
         }
 
         if (deletableLeaveIds.length > 0) {

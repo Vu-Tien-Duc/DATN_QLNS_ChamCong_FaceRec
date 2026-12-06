@@ -1,4 +1,5 @@
 import { apiClient } from './ketNoiApi';
+import type { ScheduleItem } from '@/types/index';
 
 export interface FaceDetectPoseResponse {
   face_detected: boolean;
@@ -19,8 +20,18 @@ export interface FaceDetectPoseResponse {
     score?: number;
     reasons?: string[];
   } | null;
-  quality?: Record<string, any> | null;
+  quality?: Record<string, unknown> | null;
   message?: string;
+}
+
+export interface AttendancePunchRecordSummary {
+  id?: string;
+  ngay_cong?: string;
+  thoi_gian_vao?: string;
+  thoi_gian_ra?: string;
+  trang_thai?: 'on_time' | 'late' | 'early_leave' | 'thieu_check_out' | 'absent' | 'excused_absence' | string;
+  di_muon_phut?: number;
+  ve_som_phut?: number;
 }
 
 export interface AttendancePunchResult {
@@ -48,16 +59,12 @@ export interface AttendancePunchResult {
   diem_nguoi_that?: number;
   co_gian_lan?: boolean;
   ly_do_gian_lan?: string | null;
-  ket_qua?: any;
-  record?: {
-    id?: string;
-    ngay_cong?: string;
-    thoi_gian_vao?: string;
-    thoi_gian_ra?: string;
-    trang_thai?: 'on_time' | 'late' | 'early_leave' | 'thieu_check_out' | 'absent' | 'excused_absence' | string;
-    di_muon_phut?: number;
-    ve_som_phut?: number;
-  };
+  ket_qua?: unknown;
+  record?: AttendancePunchRecordSummary;
+  attendanceLog?: AttendancePunchRecordSummary;
+  log?: AttendancePunchRecordSummary;
+  attendance?: AttendancePunchRecordSummary;
+  nhat_ky_cham_cong?: AttendancePunchRecordSummary;
 }
 
 export interface AttendancePunchLogItem {
@@ -173,14 +180,200 @@ export interface AttendanceHistoryParams {
   gioi_han?: number;
 }
 
+export interface AttendancePaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface AttendanceHistoryResult {
   records: AttendanceHistoryItem[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
+  pagination: AttendancePaginationMeta;
+}
+
+export interface CampusConfigResponse {
+  name?: string;
+  ten_co_so?: string;
+  lat?: number;
+  vi_do?: number;
+  lng?: number;
+  kinh_do?: number;
+  toa_do?: { vi_do?: number; kinh_do?: number };
+  radiusMeters?: number;
+  ban_kinh_met?: number;
+  la_du_phong?: boolean;
+  data?: CampusConfigResponse;
+}
+
+export interface AbsentCronResult {
+  processedCount?: number;
+  message?: string;
+  data?: AbsentCronResult;
+  [key: string]: unknown;
+}
+
+export interface VectorIndexStatsResponse {
+  totalVectors?: number;
+  total_vectors?: number;
+  totalUsers?: number;
+  inMemory?: boolean;
+  lastSyncedAt?: string | null;
+  stats?: VectorIndexStatsResponse;
+  data?: VectorIndexStatsResponse;
+  [key: string]: unknown;
+}
+
+export interface VectorIndexSyncResponse {
+  success?: boolean;
+  syncedCount?: number;
+  message?: string;
+  stats?: VectorIndexStatsResponse;
+}
+
+export interface AttendanceManualActionPayload {
+  nguoi_dung_id?: string;
+  ca_id?: string;
+  lich_trinh_id?: string;
+  cham_cong_id?: string;
+  phuong_thuc?: string;
+  thiet_bi_id?: string;
+  vi_do?: number;
+  kinh_do?: number;
+  do_chinh_xac?: number;
+  toa_do?: { vi_do: number; kinh_do: number; do_chinh_xac?: number };
+}
+
+export interface AttendanceActionResponse {
+  success?: boolean;
+  action?: 'check_in' | 'check_out' | string;
+  message?: string;
+  attendanceLog?: AttendancePunchRecordSummary;
+  nhat_ky_cham_cong?: AttendancePunchRecordSummary;
+  attendance?: AttendancePunchRecordSummary;
+  log?: AttendancePunchRecordSummary;
+  record?: AttendancePunchRecordSummary;
+}
+
+export interface DynamicQrResponse {
+  qrToken?: string;
+  ma_qr?: string;
+  expiresIn?: number;
+  qrPayload?: { room?: string };
+}
+
+export interface LivenessChallengeResponse {
+  challenge: string;
+  challengeToken: string;
+  expiresInSeconds: number;
+}
+
+export interface LivenessVerifyResponse {
+  passed: boolean;
+  baselinePassed: boolean;
+  baselinePose: string;
+  detectedPose: string;
+  expectedChallenge: string;
+  livenessTicket?: string;
+}
+
+export interface QueueStatsResponse {
+  waiting?: number;
+  active?: number;
+  completed?: number;
+  failed?: number;
+  isRedisConnected?: boolean;
+  [key: string]: unknown;
+}
+
+export interface KhoiHomNayResponse {
+  co_the_check_in: boolean;
+  trang_thai: string;
+  thong_bao?: string;
+  khoi?: {
+    ds_lich_trinh_id: string[];
+    gio_bat_dau: string;
+    gio_ket_thuc: string;
+    co_so?: string;
+  } | null;
+  lich_trinh_chon?: ScheduleItem | null;
+  ca?: { id: string; ten_ca: string; gio_bat_dau: string; gio_ket_thuc: string } | null;
+  lich_trinh_sap_toi?: ScheduleItem | null;
+  ds_lich_bi_huy?: ScheduleItem[];
+}
+
+interface RawApiEnvelope<T> {
+  success?: boolean;
+  message?: string;
+  data?: T;
+}
+
+function unwrapEnvelope<T>(raw: RawApiEnvelope<T> | T): T {
+  if (raw && typeof raw === 'object' && 'data' in raw && (raw as RawApiEnvelope<T>).data !== undefined) {
+    return (raw as RawApiEnvelope<T>).data as T;
+  }
+  return raw as T;
+}
+
+function mergeEnvelopeStatus<T extends object>(raw: RawApiEnvelope<T> | T): T {
+  const payload = unwrapEnvelope(raw);
+  if (raw && typeof raw === 'object' && payload && typeof payload === 'object') {
+    const env = raw as RawApiEnvelope<T>;
+    const mutable = payload as Record<string, unknown>;
+    if (env.success !== undefined && mutable.success === undefined) {
+      mutable.success = env.success;
+    }
+    if (env.message && !mutable.message) {
+      mutable.message = env.message;
+    }
+  }
+  return payload;
+}
+
+function appendCommonPunchFields(
+  formData: FormData,
+  options?: {
+    location?: { lat: number; lng: number; accuracy?: number } | null;
+    deviceId?: string;
+    livenessTicket?: string;
+  }
+) {
+  if (options?.location) {
+    formData.append('vi_do', String(options.location.lat));
+    formData.append('kinh_do', String(options.location.lng));
+    if (Number.isFinite(options.location.accuracy)) {
+      formData.append('do_chinh_xac', String(options.location.accuracy));
+    }
+  }
+  if (options?.deviceId) {
+    formData.append('thiet_bi_id', options.deviceId);
+  }
+  if (options?.livenessTicket) {
+    formData.append('livenessTicket', options.livenessTicket);
+  }
+}
+
+function parseHistoryResult(
+  raw: RawApiEnvelope<{ records?: AttendanceHistoryItem[]; pagination?: AttendancePaginationMeta } | AttendanceHistoryItem[]>,
+  page = 1,
+  limit = 20
+): AttendanceHistoryResult {
+  const data = unwrapEnvelope(raw);
+  const records = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.records)
+      ? data.records
+      : [];
+  const pagination =
+    !Array.isArray(data) && data?.pagination
+      ? data.pagination
+      : {
+          total: records.length,
+          page,
+          limit,
+          totalPages: Math.ceil(records.length / limit) || 1,
+        };
+  return { records, pagination };
 }
 
 export const attendanceApi = {
@@ -201,23 +394,7 @@ export const attendanceApi = {
     const formData = new FormData();
     formData.append('image', imageBlob, 'attendance.jpg');
     formData.append('loai_thao_tac', options?.actionType || 'check_in');
-
-    if (options?.location) {
-      formData.append('vi_do', String(options.location.lat));
-      formData.append('kinh_do', String(options.location.lng));
-      if (Number.isFinite(options.location.accuracy)) {
-        formData.append('do_chinh_xac', String(options.location.accuracy));
-      }
-    }
-
-    if (options?.deviceId) {
-      formData.append('thiet_bi_id', options.deviceId);
-    }
-
-    if (options?.livenessTicket) {
-      formData.append('livenessTicket', options.livenessTicket);
-    }
-
+    appendCommonPunchFields(formData, options);
     if (options?.verifyOnly) {
       formData.append('xac_thuc_chi_xem', 'true');
     }
@@ -226,17 +403,10 @@ export const attendanceApi = {
     if (options?.useQueue) queryParams.append('bat_dong_bo', 'true');
 
     const url = `/cham-cong/khuon-mat${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
-    const res = await apiClient.post<any>(url, formData, {
+    const res = await apiClient.post<RawApiEnvelope<AttendancePunchResult>>(url, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    const payload = res.data?.data || res.data;
-    if (res.data?.success !== undefined && payload.success === undefined) {
-      payload.success = res.data.success;
-    }
-    if (res.data?.message && !payload.message) {
-      payload.message = res.data.message;
-    }
-    return payload as AttendancePunchResult;
+    return mergeEnvelopeStatus(res.data);
   },
 
   /**
@@ -254,48 +424,22 @@ export const attendanceApi = {
     const formData = new FormData();
     formData.append('image', imageBlob, 'attendance.jpg');
     formData.append('loai_thao_tac', options?.actionType || 'check_out');
+    appendCommonPunchFields(formData, options);
 
-    if (options?.location) {
-      formData.append('vi_do', String(options.location.lat));
-      formData.append('kinh_do', String(options.location.lng));
-      if (Number.isFinite(options.location.accuracy)) {
-        formData.append('do_chinh_xac', String(options.location.accuracy));
-      }
-    }
-    if (options?.deviceId) {
-      formData.append('thiet_bi_id', options.deviceId);
-    }
-    if (options?.livenessTicket) {
-      formData.append('livenessTicket', options.livenessTicket);
-    }
-
-    const res = await apiClient.post<any>('/cham-cong/khuon-mat', formData, {
+    const res = await apiClient.post<RawApiEnvelope<AttendancePunchResult>>('/cham-cong/khuon-mat', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    const payload = res.data?.data || res.data;
-    if (res.data?.success !== undefined && payload.success === undefined) {
-      payload.success = res.data.success;
-    }
-    if (res.data?.message && !payload.message) {
-      payload.message = res.data.message;
-    }
-    return payload as AttendancePunchResult;
+    return mergeEnvelopeStatus(res.data);
   },
 
   /**
    * Lấy lịch sử chấm công chi tiết theo phân quyền và bộ lọc (from, to, status, method, isFraud, pagination)
    */
   async getAttendanceHistory(params?: AttendanceHistoryParams): Promise<AttendanceHistoryResult> {
-    const res = await apiClient.get<any>('/cham-cong/lich-su', { params });
-    const data = res.data?.data || res.data;
-    const records = Array.isArray(data?.records) ? data.records : (Array.isArray(data) ? data : []);
-    const pagination = data?.pagination || {
-      total: records.length,
-      page: params?.trang || 1,
-      limit: params?.gioi_han || 20,
-      totalPages: Math.ceil(records.length / (params?.gioi_han || 20)) || 1,
-    };
-    return { records, pagination };
+    const res = await apiClient.get<
+      RawApiEnvelope<{ records?: AttendanceHistoryItem[]; pagination?: AttendancePaginationMeta } | AttendanceHistoryItem[]>
+    >('/cham-cong/lich-su', { params });
+    return parseHistoryResult(res.data, params?.trang, params?.gioi_han);
   },
 
   /**
@@ -308,61 +452,33 @@ export const attendanceApi = {
     phuong_thuc?: string;
     trang?: number;
     gioi_han?: number;
-  }): Promise<{ records: AttendanceHistoryItem[]; pagination: any }> {
-    const res = await apiClient.get<any>('/cham-cong/lich-su-cua-toi', { params });
-    const data = res.data?.data || res.data;
-    const records = Array.isArray(data?.records) ? data.records : (Array.isArray(data) ? data : []);
-    const pagination = data?.pagination || {
-      total: records.length,
-      page: params?.trang || 1,
-      limit: params?.gioi_han || 20,
-      totalPages: Math.ceil(records.length / (params?.gioi_han || 20)) || 1,
-    };
-    return { records, pagination };
+  }): Promise<AttendanceHistoryResult> {
+    const res = await apiClient.get<
+      RawApiEnvelope<{ records?: AttendanceHistoryItem[]; pagination?: AttendancePaginationMeta } | AttendanceHistoryItem[]>
+    >('/cham-cong/lich-su-cua-toi', { params });
+    return parseHistoryResult(res.data, params?.trang, params?.gioi_han);
   },
 
   /**
    * Điểm danh Check-in qua Web/Thủ công (hỗ trợ kèm tọa độ GPS)
    */
-  async manualCheckIn(payload?: {
-    nguoi_dung_id?: string;
-    ca_id?: string;
-    lich_trinh_id?: string;
-    phuong_thuc?: string;
-    thiet_bi_id?: string;
-    vi_do?: number;
-    kinh_do?: number;
-    do_chinh_xac?: number;
-    toa_do?: { vi_do: number; kinh_do: number };
-  }): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/vao-ca', payload || { phuong_thuc: 'thu_cong_admin' });
-    const data = res.data?.data || res.data;
-    if (res.data?.message && data && typeof data === 'object' && !data.message) {
-      data.message = res.data.message;
-    }
-    return data;
+  async manualCheckIn(payload?: AttendanceManualActionPayload): Promise<AttendanceActionResponse> {
+    const res = await apiClient.post<RawApiEnvelope<AttendanceActionResponse>>(
+      '/cham-cong/vao-ca',
+      payload || { phuong_thuc: 'thu_cong_admin' }
+    );
+    return mergeEnvelopeStatus(res.data);
   },
 
   /**
    * Điểm danh Check-out qua Web/Thủ công (hỗ trợ kèm tọa độ GPS)
    */
-  async manualCheckOut(payload?: {
-    nguoi_dung_id?: string;
-    ca_id?: string;
-    cham_cong_id?: string;
-    phuong_thuc?: string;
-    thiet_bi_id?: string;
-    vi_do?: number;
-    kinh_do?: number;
-    do_chinh_xac?: number;
-    toa_do?: { vi_do: number; kinh_do: number };
-  }): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/tan-ca', payload || { phuong_thuc: 'thu_cong_admin' });
-    const data = res.data?.data || res.data;
-    if (res.data?.message && data && typeof data === 'object' && !data.message) {
-      data.message = res.data.message;
-    }
-    return data;
+  async manualCheckOut(payload?: AttendanceManualActionPayload): Promise<AttendanceActionResponse> {
+    const res = await apiClient.post<RawApiEnvelope<AttendanceActionResponse>>(
+      '/cham-cong/tan-ca',
+      payload || { phuong_thuc: 'thu_cong_admin' }
+    );
+    return mergeEnvelopeStatus(res.data);
   },
 
   /**
@@ -372,25 +488,25 @@ export const attendanceApi = {
     ma_qr: string;
     toa_do?: { vi_do: number; kinh_do: number; do_chinh_xac?: number };
     thiet_bi_id?: string;
-  }): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/qr/quet-ma', payload);
-    return res.data?.data || res.data;
+  }): Promise<AttendanceActionResponse> {
+    const res = await apiClient.post<RawApiEnvelope<AttendanceActionResponse>>('/cham-cong/qr/quet-ma', payload);
+    return mergeEnvelopeStatus(res.data);
   },
 
   /**
    * Sinh mã QR động TOTP (hiệu lực 20s)
    */
-  async generateQRCode(params?: { phong_hoc?: string; ca_id?: string; lich_trinh_id?: string }): Promise<any> {
-    const res = await apiClient.get<any>('/cham-cong/qr/tao-ma', { params });
-    return res.data?.data || res.data;
+  async generateQRCode(params?: { phong_hoc?: string; ca_id?: string; lich_trinh_id?: string }): Promise<DynamicQrResponse> {
+    const res = await apiClient.get<RawApiEnvelope<DynamicQrResponse>>('/cham-cong/qr/tao-ma', { params });
+    return unwrapEnvelope(res.data);
   },
 
   /**
    * Lấy thử thách Liveness ngẫu nhiên (LOOK_UP / LOOK_DOWN / TURN_LEFT / TURN_RIGHT) kèm chữ ký HMAC hạn 120s
    */
-  async getLivenessChallenge(): Promise<{ challenge: string; challengeToken: string; expiresInSeconds: number }> {
-    const res = await apiClient.get<any>('/cham-cong/thu-thach-mat-that');
-    return res.data?.data || res.data;
+  async getLivenessChallenge(): Promise<LivenessChallengeResponse> {
+    const res = await apiClient.get<RawApiEnvelope<LivenessChallengeResponse>>('/cham-cong/thu-thach-mat-that');
+    return unwrapEnvelope(res.data);
   },
 
   /**
@@ -400,30 +516,23 @@ export const attendanceApi = {
     baselineImageBlob: Blob,
     challengeImageBlob: Blob,
     challengeToken: string
-  ): Promise<{
-    passed: boolean;
-    baselinePassed: boolean;
-    baselinePose: string;
-    detectedPose: string;
-    expectedChallenge: string;
-    livenessTicket?: string;
-  }> {
+  ): Promise<LivenessVerifyResponse> {
     const formData = new FormData();
     formData.append('baseline_image', baselineImageBlob, 'liveness-baseline.jpg');
     formData.append('image', challengeImageBlob, 'liveness-challenge.jpg');
     formData.append('challengeToken', challengeToken);
-    const res = await apiClient.post<any>('/cham-cong/xac-thuc-mat-that', formData, {
+    const res = await apiClient.post<RawApiEnvelope<LivenessVerifyResponse>>('/cham-cong/xac-thuc-mat-that', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return res.data?.data || res.data;
+    return unwrapEnvelope(res.data);
   },
 
   /**
    * Lấy cấu hình Geofence GPS khuôn viên trường (Campus Config)
    */
-  async getCampusConfig(): Promise<any> {
-    const res = await apiClient.get<any>('/cham-cong/cau-hinh-khuon-vien');
-    return res.data?.data || res.data;
+  async getCampusConfig(): Promise<CampusConfigResponse> {
+    const res = await apiClient.get<RawApiEnvelope<CampusConfigResponse>>('/cham-cong/cau-hinh-khuon-vien');
+    return unwrapEnvelope(res.data);
   },
 
   /**
@@ -439,17 +548,20 @@ export const attendanceApi = {
       ly_do_ghi_de?: string;
       don_tu_id?: string;
     }
-  ): Promise<any> {
-    const res = await apiClient.put<any>(`/cham-cong/${id}/dieu-chinh`, payload);
-    return res.data?.data || res.data;
+  ): Promise<AttendanceHistoryItem> {
+    const res = await apiClient.put<RawApiEnvelope<AttendanceHistoryItem>>(`/cham-cong/${id}/dieu-chinh`, payload);
+    return unwrapEnvelope(res.data);
   },
 
   /**
    * [Admin] Kích hoạt tiến trình quét vắng mặt tự động theo ngày
    */
-  async triggerAbsentCron(date?: string): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/quet-vang-mat', { ngay: date });
-    return res.data?.data || res.data;
+  async triggerAbsentCron(date?: string): Promise<AbsentCronResult> {
+    const res = await apiClient.post<RawApiEnvelope<AbsentCronResult>>(
+      '/cham-cong/quet-vang-mat',
+      { ngay: date }
+    );
+    return mergeEnvelopeStatus(res.data);
   },
 
   async getAttendanceEvidence(id: string): Promise<{ blob: Blob; url: string } | null> {
@@ -461,38 +573,26 @@ export const attendanceApi = {
     return { blob, url: URL.createObjectURL(blob) };
   },
 
-  async getVectorIndexStats(): Promise<any> {
-    const res = await apiClient.get<any>('/cham-cong/chi-so-vector/thong-ke');
-    return res.data?.data || res.data;
+  async getVectorIndexStats(): Promise<VectorIndexStatsResponse> {
+    const res = await apiClient.get<RawApiEnvelope<VectorIndexStatsResponse>>('/cham-cong/chi-so-vector/thong-ke');
+    return unwrapEnvelope(res.data);
   },
 
-  async syncVectorIndex(): Promise<any> {
-    const res = await apiClient.post<any>('/cham-cong/chi-so-vector/dong-bo');
-    return res.data?.data || res.data;
+  async syncVectorIndex(): Promise<VectorIndexSyncResponse> {
+    const res = await apiClient.post<RawApiEnvelope<VectorIndexSyncResponse>>(
+      '/cham-cong/chi-so-vector/dong-bo'
+    );
+    return mergeEnvelopeStatus(res.data);
   },
 
-  async getQueueStats(): Promise<any> {
-    const res = await apiClient.get<any>('/cham-cong/hang-doi/thong-ke');
-    return res.data?.data || res.data;
+  async getQueueStats(): Promise<QueueStatsResponse> {
+    const res = await apiClient.get<RawApiEnvelope<QueueStatsResponse>>('/cham-cong/hang-doi/thong-ke');
+    return unwrapEnvelope(res.data);
   },
 
   /** C1: Lấy thông tin khối ca hôm nay của người dùng hiện tại (dùng trên màn hình quét mặt) */
-  async getKhoiHomNay(): Promise<{
-    co_the_check_in: boolean;
-    trang_thai: string;
-    thong_bao?: string;
-    khoi?: {
-      ds_lich_trinh_id: string[];
-      gio_bat_dau: string;
-      gio_ket_thuc: string;
-      co_so?: string;
-    } | null;
-    lich_trinh_chon?: any;
-    ca?: { id: string; ten_ca: string; gio_bat_dau: string; gio_ket_thuc: string } | null;
-    lich_trinh_sap_toi?: any;
-    ds_lich_bi_huy?: any[];
-  }> {
-    const res = await apiClient.get<any>('/cham-cong/khoi-hom-nay');
-    return res.data?.data || res.data;
+  async getKhoiHomNay(): Promise<KhoiHomNayResponse> {
+    const res = await apiClient.get<RawApiEnvelope<KhoiHomNayResponse>>('/cham-cong/khoi-hom-nay');
+    return unwrapEnvelope(res.data);
   },
 };

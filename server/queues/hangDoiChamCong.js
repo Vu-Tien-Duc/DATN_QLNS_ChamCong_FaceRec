@@ -1,5 +1,4 @@
-// Hàng đợi xử lý điểm danh giờ cao điểm (BullMQ + Redis), tự động fallback xử lý đồng bộ khi Redis offline
-
+// Hàng đợi xử lý điểm danh giờ cao điểm (BullMQ + Redis), tự động fallback xử lý đồng bộ khi Redis offline.
 const { Queue, Worker, UnrecoverableError } = require('bullmq');
 const { isRedisReady } = require('../config/redis');
 const {
@@ -7,57 +6,13 @@ const {
   runWithAuditRequestContext,
   extractSessionIdFromUserAgent,
 } = require('../utils/nguCanhKiemToan');
-
-const DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS = 5000;
-const queuedJobIdsBySession = new Map();
-const unverifiedEnqueueSessions = new Set();
-const inFlightEnqueuesBySession = new Map();
-let globalInFlightEnqueues = 0;
-
-const incrementInFlightEnqueue = (sessionId) => {
-  globalInFlightEnqueues += 1;
-  if (!sessionId) return;
-  const sid = String(sessionId);
-  inFlightEnqueuesBySession.set(sid, (inFlightEnqueuesBySession.get(sid) || 0) + 1);
-};
-
-const decrementInFlightEnqueue = (sessionId) => {
-  globalInFlightEnqueues = Math.max(0, globalInFlightEnqueues - 1);
-  if (!sessionId) return;
-  const sid = String(sessionId);
-  const next = (inFlightEnqueuesBySession.get(sid) || 0) - 1;
-  if (next <= 0) {
-    inFlightEnqueuesBySession.delete(sid);
-  } else {
-    inFlightEnqueuesBySession.set(sid, next);
-  }
-};
-
-const getSessionInFlightEnqueueCount = (sessionId) => {
-  if (!sessionId) return 0;
-  return inFlightEnqueuesBySession.get(String(sessionId)) || 0;
-};
-
-const getPendingBullMqWorkCount = () =>
-  globalInFlightEnqueues + queuedJobIdsBySession.size + unverifiedEnqueueSessions.size;
-
-class BullMqDrainError extends Error {
-  constructor(message, code = 'BULLMQ_DRAIN_TIMEOUT', details = {}) {
-    super(message);
-    this.name = 'BullMqDrainError';
-    this.code = code;
-    this.details = details;
-  }
-}
-
-const recordSessionJob = (sessionId, jobId) => {
-  if (!sessionId || !jobId) return;
-  const sid = String(sessionId);
-  if (!queuedJobIdsBySession.has(sid)) {
-    queuedJobIdsBySession.set(sid, new Set());
-  }
-  queuedJobIdsBySession.get(sid).add(String(jobId));
-};
+const { buildPunchIdempotencyKey } = require('../services/chamCong/khoaIdempotencyChamCong.helper');
+const {
+  DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS,
+  BullMqDrainError,
+  isJobOwnedByTestSession,
+  createQueueSessionMonitor,
+} = require('./giamSatHangDoiChamCong.helper');
 
 const QUEUE_NAME = 'attendance-punch-queue';
 const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
@@ -138,8 +93,13 @@ const getPunchQueue = () => {
   return punchQueue;
 };
 
+const sessionMonitor = createQueueSessionMonitor({
+  getQueue: getPunchQueue,
+  isRedisReadyFn: isRedisReady,
+});
+
 // Xử lý 1 lượt điểm danh: ủy quyền cho lõi thucThiQuetChamCong dùng chung, lỗi nghiệp vụ ném UnrecoverableError
-const processPunchJobData = async (jobData) => {
+const processPunchJobData = async (jobData, deps = {}) => {
   const workerContext = jobData?.auditMeta
     ? {
         userAgent: jobData.auditMeta.userAgent || null,
@@ -171,12 +131,12 @@ const processPunchJobData = async (jobData) => {
       evidenceRef,
     } = jobData;
 
-    const { preparePunchContext, executePunchPersistence } = require('../services/chamCong/thucThiQuetChamCong.service');
+    const punchExecutor = deps.punchExecutor || require('../services/chamCong/thucThiQuetChamCong.service');
     const { normalizeAttendanceMethod } = require('../utils/thoiGianChamCong.utils');
     const canonicalMethod = normalizeAttendanceMethod(type || 'face_ai');
     const makeUnrecoverable = (msg) => new UnrecoverableError(msg);
 
-    const context = await preparePunchContext({
+    const context = await punchExecutor.preparePunchContext({
       nguoi_dung_id,
       currentUser: null,
       requestedAction: requestedAction || punchType || null,
@@ -186,7 +146,7 @@ const processPunchJobData = async (jobData) => {
       makeError: makeUnrecoverable,
     });
 
-    const { actionType, attendanceRecord, geoCheck } = await executePunchPersistence({
+    const { actionType, attendanceRecord, geoCheck } = await punchExecutor.executePunchPersistence({
       nguoi_dung_id,
       currentUser: null,
       context,
@@ -215,8 +175,11 @@ const processPunchJobData = async (jobData) => {
   });
 };
 
-// Đưa lượt điểm danh vào hàng đợi BullMQ; nếu Redis offline thì xử lý đồng bộ ngay
-const addPunchJob = async (jobData, { queue: injectedQueue = null } = {}) => {
+// Đưa lượt điểm danh vào hàng đợi BullMQ; nếu Redis offline hoặc timeout thì xử lý đồng bộ ngay
+const addPunchJob = async (
+  jobData,
+  { queue: injectedQueue = null, processJobFn = processPunchJobData, enqueueTimeoutMs = 1500 } = {}
+) => {
   const reqCtx = getAuditRequestContext();
   const resolvedSessionId =
     jobData?.auditMeta?.testSessionId ||
@@ -247,22 +210,29 @@ const addPunchJob = async (jobData, { queue: injectedQueue = null } = {}) => {
         };
 
   const queue = injectedQueue || getPunchQueue();
-  incrementInFlightEnqueue(resolvedSessionId);
+  sessionMonitor.incrementInFlightEnqueue(resolvedSessionId);
   try {
     if (queue) {
       let timeoutId = null;
       const jobUserId = payloadWithAudit?.nguoi_dung_id || 'unknown';
+      const resolvedJobId = payloadWithAudit?.idempotencyKey
+        ? String(payloadWithAudit.idempotencyKey)
+        : buildPunchIdempotencyKey({
+            nguoi_dung_id: jobUserId,
+            action: payloadWithAudit?.requestedAction || payloadWithAudit?.punchType || 'auto',
+            punchTime: payloadWithAudit?.punchTime || new Date(),
+          });
       const jobPromise = queue.add(
         `punch-${jobUserId}-${Date.now()}`,
         payloadWithAudit,
-        payloadWithAudit?.idempotencyKey ? { jobId: String(payloadWithAudit.idempotencyKey) } : undefined
+        { jobId: resolvedJobId }
       );
       try {
         const timeoutPromise = new Promise((_, reject) => {
-          timeoutId = setTimeout(() => reject(new Error('Queue add timed out')), 1500);
+          timeoutId = setTimeout(() => reject(new Error('Queue add timed out')), enqueueTimeoutMs);
         });
         const job = await Promise.race([jobPromise, timeoutPromise]);
-        recordSessionJob(resolvedSessionId, job?.id);
+        sessionMonitor.recordSessionJob(resolvedSessionId, job?.id);
         try {
           const { emitQueueStats } = require('../config/socket');
           getPunchQueueStats().then((stats) => emitQueueStats(stats)).catch(() => {});
@@ -275,9 +245,7 @@ const addPunchJob = async (jobData, { queue: injectedQueue = null } = {}) => {
           status: 'QUEUED',
         };
       } catch (queueError) {
-        if (resolvedSessionId) {
-          unverifiedEnqueueSessions.add(String(resolvedSessionId));
-        }
+        sessionMonitor.markSessionUnverified(resolvedSessionId);
         jobPromise.then((lateJob) => lateJob?.remove().catch(() => {})).catch(() => {});
         if (process.env.NODE_ENV !== 'test') {
           console.warn(`[BullMQ] Không thể đẩy job vào hàng đợi: ${queueError.message}. Kích hoạt xử lý đồng bộ Fallback.`);
@@ -289,7 +257,7 @@ const addPunchJob = async (jobData, { queue: injectedQueue = null } = {}) => {
 
     // Xử lý đồng bộ trực tiếp khi BullMQ không khả dụng
     try {
-      const syncResult = await processPunchJobData(payloadWithAudit);
+      const syncResult = await processJobFn(payloadWithAudit);
       return {
         success: true,
         queued: false,
@@ -309,7 +277,7 @@ const addPunchJob = async (jobData, { queue: injectedQueue = null } = {}) => {
       };
     }
   } finally {
-    decrementInFlightEnqueue(resolvedSessionId);
+    sessionMonitor.decrementInFlightEnqueue(resolvedSessionId);
   }
 };
 
@@ -354,8 +322,8 @@ const startPunchWorker = (concurrency = 5) => {
 };
 
 // Thống kê số lượng job hiện có trong hàng đợi
-const getPunchQueueStats = async () => {
-  const queue = getPunchQueue();
+const getPunchQueueStats = async ({ queue: injectedQueue = null } = {}) => {
+  const queue = injectedQueue || getPunchQueue();
   if (!queue) {
     return {
       status: 'OFFLINE',
@@ -393,221 +361,6 @@ const getPunchQueueStats = async () => {
   }
 };
 
-const isJobOwnedByTestSession = (job, sessionId, trackedJobIdSet) => {
-  if (!job || !sessionId) return false;
-  const metaSessionId = job?.data?.auditMeta?.testSessionId;
-  if (metaSessionId && String(metaSessionId) === sessionId) {
-    return true;
-  }
-  const uaSessionId = extractSessionIdFromUserAgent(job?.data?.auditMeta?.userAgent);
-  if (uaSessionId && uaSessionId === sessionId) {
-    return true;
-  }
-  if (job.id && trackedJobIdSet && trackedJobIdSet.has(String(job.id))) {
-    return true;
-  }
-  return false;
-};
-
-/**
- * Đợi toàn bộ BullMQ job thuộc phiên kiểm thử (active, waiting, delayed...) hoàn tất trước khi teardown xóa dữ liệu.
- * Tuyệt đối không đóng Queue/Worker dùng chung của ứng dụng và không động chạm job của phiên khác hoặc job hệ thống.
- */
-const waitForSessionPunchJobs = async ({
-  testSessionId,
-  timeoutMs = DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS,
-  pollIntervalMs = 50,
-  queue = null,
-  unrefTimers = false,
-} = {}) => {
-  const sessionId = String(testSessionId || '').trim();
-  if (!sessionId) {
-    return { verified: true, mode: 'NO_SESSION_ID', pendingCount: 0, completedCount: 0, failedCount: 0 };
-  }
-
-  const sleepStep = (ms) =>
-    new Promise((resolve) => {
-      const t = setTimeout(resolve, ms);
-      if (unrefTimers && typeof t.unref === 'function') {
-        t.unref();
-      }
-    });
-
-  const trackedJobIdSet = queuedJobIdsBySession.get(sessionId) || new Set();
-  const hasUnverifiedEnqueue = unverifiedEnqueueSessions.has(sessionId);
-  const parsedTimeout = Number(timeoutMs);
-  const boundedTimeoutMs = Number.isFinite(parsedTimeout) && parsedTimeout > 0
-    ? parsedTimeout
-    : DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS;
-  const deadline = Date.now() + boundedTimeoutMs;
-
-  if (!queue && process.env.DISABLE_BULLMQ === 'true') {
-    while (getSessionInFlightEnqueueCount(sessionId) > 0) {
-      const rem = deadline - Date.now();
-      if (rem <= 0) {
-        throw new BullMqDrainError(
-          `[BullMQ Teardown Guard] Hết thời gian chờ (${boundedTimeoutMs}ms) tác vụ điểm danh đồng bộ đang xử lý cho phiên '${sessionId}'.`,
-          'BULLMQ_DRAIN_TIMEOUT',
-          { sessionId }
-        );
-      }
-      await sleepStep(Math.min(pollIntervalMs, rem));
-    }
-    queuedJobIdsBySession.delete(sessionId);
-    unverifiedEnqueueSessions.delete(sessionId);
-    return { verified: true, mode: 'BULLMQ_DISABLED', pendingCount: 0, completedCount: 0, failedCount: 0 };
-  }
-
-  let activeQueue = queue || getPunchQueue();
-  while (!activeQueue && getSessionInFlightEnqueueCount(sessionId) > 0) {
-    const rem = deadline - Date.now();
-    if (rem <= 0) {
-      throw new BullMqDrainError(
-        `[BullMQ Teardown Guard] Hết thời gian chờ (${boundedTimeoutMs}ms) lời gọi addPunchJob đang in-flight cho phiên '${sessionId}'.`,
-        'BULLMQ_DRAIN_TIMEOUT',
-        { sessionId }
-      );
-    }
-    await sleepStep(Math.min(pollIntervalMs, rem));
-    activeQueue = queue || getPunchQueue();
-  }
-
-  const latestTrackedJobIdSet = queuedJobIdsBySession.get(sessionId) || trackedJobIdSet;
-  const latestUnverified = unverifiedEnqueueSessions.has(sessionId) || hasUnverifiedEnqueue;
-  if (!activeQueue) {
-    if (latestTrackedJobIdSet.size > 0 || latestUnverified || isRedisReady()) {
-      throw new BullMqDrainError(
-        `[BullMQ Teardown Guard] Không thể kết nối hàng đợi BullMQ để xác minh hoàn tất job cho phiên '${sessionId}'; dừng teardown để tránh xóa dữ liệu khi job còn chạy nền.`,
-        'BULLMQ_UNVERIFIED',
-        { sessionId, trackedJobCount: latestTrackedJobIdSet.size }
-      );
-    }
-    return { verified: true, mode: 'REDIS_OFFLINE_NO_JOBS', pendingCount: 0, completedCount: 0, failedCount: 0 };
-  }
-
-  const pendingStates = ['active', 'waiting', 'delayed', 'prioritized', 'waiting-children'];
-  const terminalStates = new Set(['completed', 'failed']);
-
-  const inspectQueueForSession = async () => {
-    const remaining = Math.max(1, deadline - Date.now());
-    let timerId = null;
-    try {
-      const work = async () => {
-        const activeOrWaiting = await activeQueue.getJobs(pendingStates);
-        const sessionTrackedSet = queuedJobIdsBySession.get(sessionId) || latestTrackedJobIdSet;
-
-        const pendingMap = new Map();
-        for (const job of activeOrWaiting || []) {
-          if (isJobOwnedByTestSession(job, sessionId, sessionTrackedSet)) {
-            pendingMap.set(String(job.id), job);
-          }
-        }
-
-        if (typeof activeQueue.getJob === 'function' && sessionTrackedSet.size > 0) {
-          for (const jid of sessionTrackedSet) {
-            if (pendingMap.has(jid)) continue;
-            const job = await activeQueue.getJob(jid);
-            if (!job) continue;
-            const state = typeof job.getState === 'function' ? await job.getState() : job.state;
-            if (state && !terminalStates.has(state)) {
-              pendingMap.set(String(job.id), job);
-            }
-          }
-        }
-
-        return {
-          pendingIds: Array.from(pendingMap.keys()),
-          sessionTrackedSet,
-        };
-      };
-
-      return await Promise.race([
-        work(),
-        new Promise((_, reject) => {
-          timerId = setTimeout(() => {
-            reject(
-              new BullMqDrainError(
-                `[BullMQ Teardown Guard] Hết thời gian chờ (${boundedTimeoutMs}ms) kiểm tra hàng đợi BullMQ cho phiên '${sessionId}'.`,
-                'BULLMQ_DRAIN_TIMEOUT',
-                { sessionId }
-              )
-            );
-          }, remaining);
-          if (unrefTimers && typeof timerId.unref === 'function') {
-            timerId.unref();
-          }
-        }),
-      ]);
-    } finally {
-      if (timerId) clearTimeout(timerId);
-    }
-  };
-
-  while (true) {
-    let snapshot;
-    try {
-      snapshot = await inspectQueueForSession();
-    } catch (err) {
-      if (err instanceof BullMqDrainError) {
-        throw err;
-      }
-      throw new BullMqDrainError(
-        `[BullMQ Teardown Guard] Lỗi xác minh trạng thái job BullMQ cho phiên '${sessionId}': ${err.message}`,
-        'BULLMQ_UNVERIFIED',
-        { sessionId, cause: err.message }
-      );
-    }
-
-    const inFlightCount = getSessionInFlightEnqueueCount(sessionId);
-    if (snapshot.pendingIds.length === 0 && inFlightCount === 0) {
-      let completedCount = 0;
-      let failedCount = 0;
-      if (typeof activeQueue.getJobs === 'function') {
-        const [completedJobs, failedJobs] = await Promise.all([
-          activeQueue.getJobs(['completed']).catch(() => []),
-          activeQueue.getJobs(['failed']).catch(() => []),
-        ]);
-        completedCount = (completedJobs || []).filter((j) =>
-          isJobOwnedByTestSession(j, sessionId, snapshot.sessionTrackedSet)
-        ).length;
-        failedCount = (failedJobs || []).filter((j) =>
-          isJobOwnedByTestSession(j, sessionId, snapshot.sessionTrackedSet)
-        ).length;
-      }
-      queuedJobIdsBySession.delete(sessionId);
-      unverifiedEnqueueSessions.delete(sessionId);
-      return {
-        verified: true,
-        mode: 'BULLMQ_DRAINED',
-        pendingCount: 0,
-        completedCount,
-        failedCount,
-      };
-    }
-
-    const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) {
-      const pendingDesc = snapshot.pendingIds.length > 0
-        ? ` (${snapshot.pendingIds.join(', ')})`
-        : ' (vẫn còn addPunchJob đang in-flight)';
-      throw new BullMqDrainError(
-        `[BullMQ Teardown Guard] Hết thời gian chờ (${boundedTimeoutMs}ms) khi vẫn còn ${snapshot.pendingIds.length + inFlightCount} job BullMQ đang chờ/chạy thuộc phiên '${sessionId}'${pendingDesc}.`,
-        'BULLMQ_DRAIN_TIMEOUT',
-        { sessionId, pendingIds: snapshot.pendingIds, inFlightCount }
-      );
-    }
-
-    await sleepStep(Math.min(pollIntervalMs, remainingMs));
-  }
-};
-
-const clearBullMqSessionTrackingForTest = () => {
-  queuedJobIdsBySession.clear();
-  unverifiedEnqueueSessions.clear();
-  inFlightEnqueuesBySession.clear();
-  globalInFlightEnqueues = 0;
-};
-
 // Đóng worker và hàng đợi an toàn khi tắt server
 const closePunchQueue = async () => {
   if (punchWorker) {
@@ -627,14 +380,15 @@ const closePunchQueue = async () => {
 module.exports = {
   DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS,
   BullMqDrainError,
+  isJobOwnedByTestSession,
   getPunchQueue,
   addPunchJob,
   startPunchWorker,
   processPunchJobData,
   getPunchQueueStats,
-  waitForSessionPunchJobs,
-  getPendingBullMqWorkCount,
-  clearBullMqSessionTrackingForTest,
+  waitForSessionPunchJobs: sessionMonitor.waitForSessionPunchJobs,
+  getPendingBullMqWorkCount: sessionMonitor.getPendingBullMqWorkCount,
+  clearBullMqSessionTrackingForTest: sessionMonitor.clearBullMqSessionTrackingForTest,
   closePunchQueue,
   QUEUE_NAME,
 };

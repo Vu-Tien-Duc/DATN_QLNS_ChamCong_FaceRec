@@ -10,7 +10,8 @@ const {
   registerFaceImagesForUser,
   removeFaceDescriptorForUser,
 } = require('../services/nhanSu/nguoiDung.service');
-const { sendSuccess, sendError } = require('../utils/phanHoiHttp');
+const { assertBiometricConsentND13 } = require('../services/nhanSu/nguoiDungValidation.helper');
+const { sendSuccess } = require('../utils/phanHoiHttp');
 
 // Lọc các trường thông tin nhân sự hợp lệ từ request body
 const mapUserBodyToCanonical = (body) => {
@@ -100,16 +101,7 @@ const registerFaceDescriptor = async (req, res) => {
     dong_y_thu_thap,
   } = req.body || {};
 
-  const consentAgreed = dong_y_thu_thap === true || dong_y_thu_thap === 'true';
-  if (!consentAgreed) {
-    return sendError(
-      res,
-      'Yêu cầu xác nhận đồng thuận: Phải xác nhận đồng ý thu thập và mã hóa dữ liệu sinh trắc học theo Nghị định 13/2023/NĐ-CP trước khi đăng ký.',
-      null,
-      400,
-      'BIOMETRIC_CONSENT_REQUIRED_ND13'
-    );
-  }
+  assertBiometricConsentND13(dong_y_thu_thap);
 
   const files = req.files || (req.file ? [req.file] : []);
   const result =

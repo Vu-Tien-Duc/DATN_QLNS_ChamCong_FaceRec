@@ -87,6 +87,16 @@ Rà soát `server/app.js`, `server/config/`, middleware, lỗi nghiệp vụ, tr
 
 **Nghiệm thu:** kiểm thử lỗi/status; nghiệp vụ mục tiêu chạy với adapter giả; cấu hình production không suy giảm.
 
+**Kết quả nghiệm thu lại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 1.** Lần nghiệm thu sơ bộ có giới hạn bên dưới được thay thế bằng đợt đo/kiểm thử bổ sung. Bằng chứng chi tiết và số liệu đã hiệu chỉnh nằm tại [`dot-1-loi-cau-hinh-seam-2026-12-06.md`](./dot-1-loi-cau-hinh-seam-2026-12-06.md).
+
+- Xác minh an toàn trước integration test: đặt `NODE_ENV=test`; cấu hình `DB_TEST_NAME=DATN_QLNS_ChamCong_FaceRec_test` khác DB chính; kết nối chỉ đọc chạy `SELECT DB_NAME()` và xác nhận đúng test DB. Test context xác minh lại DB trước request và teardown.
+- Chạy runtime contract thật trên Express + SQL Server test DB cùng unit/seam tests: **19/19 PASS**. Bao gồm health/cache headers, 400/401/403/404/409, đăng nhập/phiên token, các endpoint nhân sự/danh mục mục tiêu, file 404 và trạng thái Face Service.
+- Chạy lại coverage trên baseline ref trong worktree tách biệt (7 unit tests) và trên Đợt 1 (19 tests); đo/so sánh complexity, coupling, duplication trên phạm vi đã nêu. Coverage được đối soát với log thực tế và hiệu chỉnh trong báo cáo; đây là số đo theo phạm vi file Đợt 1, không phải coverage 100% toàn dự án.
+- `npm run lint`: exit 0, **46 warnings** (khớp baseline); `npm run build`: **PASS**; `git diff --check HEAD~1 HEAD`: **PASS**.
+- Đợt 1 nằm trong commit `a38f0a55b28afb9d8dea43f4677f725d37444b98` trên branch `refactor/dot-1-loi-cau-hinh-seam`; source worktree sạch khi xác minh. Báo cáo coverage đã hiệu chỉnh theo lần đo này.
+
+Giới hạn được giữ rõ: Face Service không chạy nên health route trả 503; success path Node ↔ Face Service thuộc cổng kiểm thử riêng của Đợt 4. SMTP/MinIO thật không được gọi; nghiệp vụ mục tiêu của Đợt 1 đã chạy bằng adapter giả. Không tìm thấy GitHub PR cho branch Đợt 1; theo quy trình mỗi đợt phải có PR/phạm vi review riêng, vì vậy **kiểm thử kỹ thuật đạt nhưng cổng review/PR chưa đóng**. Chưa bắt đầu Đợt 2 — Nhân sự và danh mục.
+
 ### Đợt 2 — Nhân sự và danh mục
 
 Rà soát service và hook trong miền nhân sự: người dùng, phòng ban, lịch trình, môn học, ca làm việc và ngày nghỉ.
@@ -97,6 +107,13 @@ Rà soát service và hook trong miền nhân sự: người dùng, phòng ban, 
 - Test CRUD, phân trang, phạm vi đơn vị, xung đột lịch và dữ liệu import.
 
 **Nghiệm thu:** contract API, quyền và dữ liệu CRUD giống baseline.
+
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 2 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-2-nhan-su-danh-muc-2026-12-06.md`](./dot-2-nhan-su-danh-muc-2026-12-06.md).
+
+- Đã tách quy tắc domain thuần cho lịch trình (`lichTrinhValidation.helper.js`, 0 phụ thuộc DB) và nhập Excel nhân sự (`nguoiDungNhapExcel.helper.js` + DI seam `createExcelUserImporter`); chuyển kiểm tra đồng thuận Nghị định 13 (`assertBiometricConsentND13`) khỏi `nguoiDung.controller.js` sang `nguoiDungValidation.helper.js`.
+- Đã tách 3 hook form/modal độc lập ở Frontend (`useBieuMauNguoiDung.ts`, `useBieuMauLichTrinh.ts`, `useBieuMauNgayNghiLe.ts`) giữ nguyên 100% API trả về của các hook trang, đồng thời cấu hình Vitest + `@testing-library/react` (`npm run test:client`).
+- Kết quả kiểm thử & cổng chất lượng: `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **35/35 PASS** (gồm 8 unit test + 8 runtime CRUD/RBAC/xung đột/Excel/công khai Đợt 2; line coverage cả 16 file `server/services/nhanSu/` đạt 65.66%–100.00%); `npm run test:client` đạt **5/5 PASS**; `npm run build` **PASS**; `npm run lint` đạt **0 errors, 43 warnings** (-3 warnings so với baseline); Avg Cyclomatic Complexity trên tập file Đợt 2 giảm `116.3 → 76.0` (-34.7%).
+- Giới hạn giữ rõ: Redis cục bộ dùng In-Memory Fallback, Python Face Service không chạy trong phiên test (thuộc Đợt 4); cổng review/PR riêng cho Đợt 1 và Đợt 2 cần đóng trên GitHub trước khi chuyển sang Đợt 3.
 
 ### Đợt 3 — Chấm công, queue và cron
 
@@ -109,6 +126,13 @@ Rà soát `server/services/chamCong/`, `server/queues/` và `server/services/heT
 - Test quét lặp, retry, đánh vắng, chốt công, concurrency và lỗi queue.
 
 **Nghiệm thu:** không sinh bản ghi/side-effect trùng; transaction và retry được kiểm chứng bằng test/log.
+
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 3 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-3-cham-cong-queue-cron-2026-12-06.md`](./dot-3-cham-cong-queue-cron-2026-12-06.md).
+
+- Đã chuẩn hóa idempotency & distributed lock (`khoaIdempotencyChamCong.helper.js`), tách hậu xử lý sau commit (`hauXuLyChamCong.helper.js`) khỏi 4 service chấm công, làm mỏng `chamCong.controller.js` (`523 → 401` dòng; complexity `160 → 83`) qua `dauVaoChamCong.helper.js`.
+- Đã tách theo dõi phiên/drain guard (`giamSatHangDoiChamCong.helper.js`) khỏi `hangDoiChamCong.js` (`641 → 395` dòng) và tách cron orchestration (`dieuPhoiCron.service.js`) khỏi `tacVuDinhKy.service.js` (`475 → 363` dòng).
+- Kết quả kiểm thử & cổng chất lượng: `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **46/46 PASS** (gồm 8 unit/seam/concurrency tests + 3 runtime HTTP/SQL tests quét lặp, concurrency check-in, QR replay 409 và cron đánh vắng/thiếu check-out idempotent); `npm run test:client` **5/5 PASS**; `npm run build` **PASS**; `npm run lint` **0 errors, 43 warnings**; Avg Cyclomatic Complexity giảm `126.0 → 75.2` (-40.3%), Duplication giảm `4.81% → 3.82%`.
+- Giới hạn giữ rõ: Redis server cục bộ chưa bật nên nhánh BullMQ thật chạy qua seam/fallback đồng bộ; luồng Node ↔ Face Service thật thuộc Đợt 4.
 
 ### Đợt 4 — Face Service và luồng Node ↔ Python
 
@@ -123,6 +147,13 @@ Rà soát `face-service/app.py`, `face-service/routers/`, `face-service/services
 
 **Nghiệm thu:** contract hai chiều tương thích; test Face Service không cần model thật khi chạy unit test; không suy giảm bảo mật.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 4 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-4-face-service-node-python-2026-12-06.md`](./dot-4-face-service-node-python-2026-12-06.md).
+
+- Đã tách 3 Use Case (`EnrollmentUseCase`, `RecognitionUseCase`, `LivenessPoseUseCase`) trong `face-service/services/use_cases.py`, quản lý `FaceEngine` và `MemoryVectorIndex` qua `FaceServiceContainer` / `app.state.container` (`face-service/dependencies.py`, `create_app()` + `lifespan` trong `face-service/app.py`), xóa **100% (10 → 0)** singleton import ngầm khỏi toàn bộ 6 FastAPI router (`739 → 285` LOC, `-61.4%`; Cyclomatic Complexity `104 → 10`, `-90.4%`).
+- Đã định nghĩa hợp đồng Node ↔ Python `v2.5.0` (`server/services/khuonMat/hopDongDichVuKhuonMat.js`) cùng DI factory `createFaceServiceClient` (`server/services/khuonMat/ketNoiDichVuKhuonMat.js`) kiểm tra schema runtime (`502 FACE_SERVICE_SCHEMA_INVALID`), `401/403` (`FACE_SERVICE_AUTH_ERROR`), timeout `504` (`FACE_SERVICE_TIMEOUT`), offline `503` (`FACE_SERVICE_UNAVAILABLE`) và tự phục hồi RAM cache (`ensureRamCacheWarm`); bổ sung dọn file ảnh tạm trong `detectPose` (`khuonMat.controller.js`) và xác minh AES-256-GCM + kiểm soát GPS/geofence ở backend.
+- Kết quả kiểm thử & cổng chất lượng: Python `unittest` (`face-service/tests/`) đạt **6/6 PASS** (không tải model InsightFace thật) + `py_compile` **PASS**; Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **52/52 PASS** (line coverage `ketNoiDichVuKhuonMat.js` **96.82%**, `maHoaSinhTrac.js` **95.00%**, `hopDongDichVuKhuonMat.js` **87.50%**); `npm run test:client` **5/5 PASS**; `npm run build` **PASS**; `npm run lint` **0 errors, 43 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Inference ONNX InsightFace (`buffalo_s`) trực tiếp ở chế độ live service là `NOT RUN` trong CI unit test; Redis cục bộ dùng `In-Memory Fallback`.
+
 ### Đợt 5 — Nghỉ phép, dạy bù, đổi ca
 
 Rà soát `server/services/donNghiPhep/`, controller/route và `src/hooks/useTrangDonNghiPhep.ts`.
@@ -134,6 +165,13 @@ Rà soát `server/services/donNghiPhep/`, controller/route và `src/hooks/useTra
 - Test role, đơn trùng, xung đột lịch, optimistic version, attachment và hoàn tác.
 
 **Nghiệm thu:** API contract, quy trình duyệt và tác động dữ liệu giữ nguyên baseline.
+
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 5 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-5-nghi-phep-day-bu-doi-ca-2026-12-06.md`](./dot-5-nghi-phep-day-bu-doi-ca-2026-12-06.md).
+
+- Đã tách hoàn toàn Query sang `server/services/donNghiPhep/truyVanDonNghiPhep.service.js`, tách quy tắc tạo đơn đặc thù theo loại đơn (`nghi_phep`, `day_bu`, `doi_ca`, `giai_trinh_*`) sang `quyTacTaoDon.helper.js`, tách quyền duyệt & Optimistic Locking sang `quyenVaPhienBanDon.helper.js`, làm mỏng `donNghiPhep.service.js` (`613 → 260` LOC, `-57.6%`) và `dongBoChamCongDonTu.helper.js` (`556 → 380` LOC, `-31.7%`), chuẩn hóa atomicity giao dịch + audit/email sau commit trong `pheDuyetDon.service.js` (`dupBlocks 25 → 11`, `-56.0%`).
+- Đã tách Frontend hook `useTrangDonNghiPhep.ts` (`800 → 386` LOC, `-51.8%`) thành 2 hook chuyên biệt rõ ranh giới: `useBieuMauDonNghiPhep.ts` (161 LOC) và `useThaoTacDuyetDon.ts` (328 LOC), giữ nguyên 100% return contract UI; trung bình Cyclomatic Complexity giảm `160.5 → 69.1` (`-56.9%`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **58/58 PASS** (gồm 4 unit/seam tests + 2 runtime HTTP/SQL tests quyền, attachment, trùng đơn 409, duyệt 2 cấp Khoa → BGH, optimistic version 409, đồng bộ & hoàn tác `NhatKyChamCong` + `NgoaiLeLichTrinh`, từ chối đơn); Frontend Vitest `npm run test:client` đạt **7/7 PASS**; `npm run build` **PASS** (5.75s); `npm run lint` **0 errors, 42 warnings** (-1 warning); `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Redis cục bộ dùng `In-Memory Fallback`, MinIO/SMTP live không gọi ra mạng trong integration test (upload MinIO xác thực bằng DI seam); nhánh phụ `giai_trinh_thieu_check_out` và các endpoint GET danh sách/chi tiết (`truyVanDonNghiPhep.service.js` 40.98%) chưa có integration test riêng.
 
 ### Đợt 6 — Lương và báo cáo
 
@@ -147,6 +185,14 @@ Rà soát `server/services/phieuLuong/`, `server/services/baoCao/` và frontend 
 
 **Nghiệm thu:** tổng số liệu, làm tròn, quyền phạm vi, trạng thái kỳ và file xuất khớp baseline.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 6 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-6-luong-va-bao-cao-2026-12-06.md`](./dot-6-luong-va-bao-cao-2026-12-06.md).
+
+- Đã tách bộ tính toán thuần (0 import DB) `server/services/phieuLuong/mayTinhLuongThue.utils.js` (thuế TNCN 5 bậc, trần bảo hiểm 20×, phụ cấp, vượt giờ, làm tròn khớp baseline), làm mỏng `tinhThueVaLuong.helper.js` (`640 → 415` LOC, `-35.2%`), tách vòng đời kỳ lương sang `trangThaiKyLuong.service.js` (`lockMonthlyPayroll`, `unlockMonthlyPayroll`, `markPayrollAsPaid` kèm transaction nguyên tử + sửa lỗi thật `validate: false` khi bulk update `NhatKyChamCong.da_chot`) và làm mỏng `phieuLuong.service.js` (`545 → 173` LOC, `-68.3%`; dupBlocks `31 → 0`).
+- Đã tách lớp phân quyền phạm vi & truy vấn báo cáo sang `server/services/baoCao/truyVanDuLieuBaoCao.helper.js` dùng chung cho `baoCao.service.js` (`398 → 283` LOC, dupBlocks `7 → 0`) và `xuatBaoCaoExcel.service.js` (`530 → 474` LOC).
+- Đã tách Frontend hook `useThaoTacPhieuLuong.ts` (344 LOC) khỏi `useTrangPhieuLuong.ts` (`526 → 230` LOC, `-56.3%`; CC `158 → 54`, `-65.8%`) và dọn 2 unused setters trong `useTrangBaoCao.ts`; trung bình Cyclomatic Complexity giảm `138.8 → 80.9` (`-41.7%`), tổng block trùng lặp giảm `51 → 25` (`-51.0%`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **62/62 PASS** (gồm 3 unit test calculator/formatter với `mayTinhLuongThue.utils.js` **94.41%** coverage + 1 runtime HTTP/SQL suite retry idempotent, Khóa/Mở/Chi trả, RBAC và báo cáo với `baoCao.controller.js` **100%**, `phieuLuong.service.js` **95.93%**); `npm run test:client` **8/8 PASS**; `npm run build` **PASS** (6.01s); `npm run lint` **0 errors, 40 warnings** (-2 warnings); `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Redis cục bộ dùng `In-Memory Fallback`; đóng gói binary `.xlsx` và in HTML qua iframe ẩn phía trình duyệt không chạy headless browser.
+
 ### Đợt 7 — Auth, tệp, audit và thông báo
 
 Rà soát `server/services/heThong/`, cấu hình MinIO/Redis, auth, notification và audit.
@@ -158,6 +204,13 @@ Rà soát `server/services/heThong/`, cấu hình MinIO/Redis, auth, notificatio
 
 **Nghiệm thu:** không có đường tải tệp bỏ qua quyền; lỗi hạ tầng không bị báo thành thành công.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 7 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-7-auth-tep-audit-thong-bao-2026-12-06.md`](./dot-7-auth-tep-audit-thong-bao-2026-12-06.md).
+
+- Đã tách hoàn toàn quyết định quyền tải tệp & phân loại tệp nhạy cảm (`FILE_SENSITIVITY_LEVELS`, `classifyFileByName`, `authorizeDownloadPolicy`) sang `server/services/heThong/chinhSachQuyenTep.helper.js`, làm mỏng `taiTep.controller.js` (`172 → 128` LOC, `-25.6%`, `dupBlocks 5 → 0`) qua 1 cổng kiểm tra quyền duy nhất và bổ sung `readStoredFileStream` trong `taiTep.service.js` phân biệt rạch ròi `404 FILE_NOT_FOUND` vs `503 STORAGE_UNAVAILABLE` (không che giấu lỗi hạ tầng).
+- Đã tách điều phối gửi email sang `server/services/heThong/dieuPhoiGuiEmail.helper.js` (`sendMailWithRetryAndIdempotency` hỗ trợ retry + idempotency key + ném `503 EMAIL_DELIVERY_FAILED` khi lỗi SMTP và `executePostCommitSideEffect` chuẩn hóa trạng thái `completed`/`degraded` sau commit SQL), nối vào `guiEmail.service.js`; bổ sung compensation xóa object MinIO trong `xacThuc.service.js:updateAvatar` nếu `user.save()` thất bại.
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **67/67 PASS** (gồm 3 unit/seam tests với `dieuPhoiGuiEmail.helper.js` **95.54%**, `chinhSachQuyenTep.helper.js` **93.22%** + 2 runtime HTTP/SQL tests Auth rotation/logout, 6 tuyến tải tệp nhạy cảm chặn 401/403, Audit RBAC & Thông báo); `npm run test:client` **8/8 PASS**; `npm run build` **PASS** (5.67s); `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: MinIO/SMTP/Redis live không bật trong CI (kiểm chứng lỗi 404/503 storage và retry/idempotency/503 email bằng DI seam; Redis dùng `In-Memory Fallback`).
+
 ### Đợt 8 — AI và RAG
 
 Rà soát `server/services/ai/` và các API/hook liên quan.
@@ -168,6 +221,14 @@ Rà soát `server/services/ai/` và các API/hook liên quan.
 - Test provider timeout/auth, failover, stream cancel, RAG thiếu bằng chứng và nguồn trích dẫn.
 
 **Nghiệm thu:** thêm provider hoặc thay thứ tự fallback không yêu cầu sửa toàn bộ luồng xử lý hội thoại.
+
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 8 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-8-ai-va-rag-2026-12-06.md`](./dot-8-ai-va-rag-2026-12-06.md).
+
+- Đã chuẩn hóa hợp đồng adapter nhà cung cấp tại `server/services/ai/hopDongNhaCungCapAi.helper.js` (gồm `normalizeProviderError`, `createGeminiProviderAdapter`, `createOpenAICompatibleProviderAdapter`, `createOfflineMockProviderAdapter` cắt đứt reverse dependency sang `nguCanhAi.service.js`) và rút gọn `server/services/ai/nhaCungCapAi.service.js` (`481 → 335` LOC, CC `126 → 70`, dupBlocks `17 → 5`) thành AI Gateway thuần (`createAiGateway` + `registerProvider`) hỗ trợ thêm nhà cung cấp hoặc đổi thứ tự failover không cần sửa luồng hội thoại.
+- Đã tách chuẩn bị hội thoại/RAG (`chuanBiHoiThoaiAi.helper.js`), vòng đời SSE streaming & header tệp (`luongSseAi.helper.js`), kiểm toán không chặn (`kiemToanAi.helper.js`) và rút gọn `troLyAi.service.js` (`536 → 257` LOC, CC `103 → 13`, `dupBlocks 8 → 0`), `troLyAi.controller.js` (`282 → 223` LOC, CC `79 → 51`).
+- Đã tách pipeline RAG theo từng chặng: chấm điểm/xếp hạng thuần 0 DB (`xepHangRag.helper.js`, **90.86%**), nạp tài liệu + compensation xóa MinIO khi SQL lỗi (`napTaiLieuRag.helper.js`, **83.49%**), rút gọn `khoTriThucRag.service.js` (`491 → 162` LOC, CC `101 → 20`) thành retriever có RBAC defense-in-depth + facade tương thích ngược; tách frontend hook `src/hooks/useTaiLieuRagTrongHopThoai.ts` từ `useHopThoaiAi.ts` (`485 → 409` LOC, CC `125 → 90`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` đạt **74/74 PASS (12 suites)** trên `DATN_QLNS_ChamCong_FaceRec_test` (gồm 5 unit/seam tests + 2 runtime HTTP/SQL/SSE tests Đợt 8); `npm run test:client` **10/10 PASS (4 suites)**; `npm run build` **PASS (6.26s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Không gọi live network tới Gemini/Groq/DeepSeek hay MinIO/Redis cục bộ (`NOT RUN` đối với live external providers); toàn bộ kịch bản timeout, 401/403 auth, failover, stream cancel, thiếu bằng chứng RAG, nguồn trích dẫn và MinIO rollback đã kiểm chứng xác định qua DI seam và SQL test DB.
 
 ### Đợt 9 — Frontend toàn hệ thống
 
@@ -181,6 +242,14 @@ Rà soát hook, page, component, API service và store trong `src/`.
 
 **Nghiệm thu:** typecheck, lint, build; các luồng chính và contract API giữ nguyên.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 9 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-9-frontend-toan-he-thong-2026-12-06.md`](./dot-9-frontend-toan-he-thong-2026-12-06.md).
+
+- Đã tách toàn bộ logic thuần thống kê & lọc phạm vi đa cấp từ `src/hooks/useTrangTongQuan.ts` (`642 → 425` LOC, CC `202 → 106`, `dupBlocks 6 → 0`, `any 29 → 0`) sang `src/utils/thongKeTongQuan.utils.ts` và chuẩn hóa props DTO cho `src/pages/tongQuan/components/MucDuoiTongQuan.tsx` (`any 7 → 1`).
+- Đã chuẩn hóa `src/services/chamCong.api.ts` thành API service thuần với hệ thống interface DTO tường minh và helper nội bộ (`unwrapEnvelope`, `mergeEnvelopeStatus`, `appendCommonPunchFields`, `parseHistoryResult`), loại bỏ hoàn toàn `any` (`32 → 0`) và giảm khối lặp (`dupBlocks 34 → 6`).
+- Đã tách vòng đời Kiosk QR động (`src/hooks/useKioskQrDong.ts`) khỏi `src/hooks/useDiemDanhTrucTuyenVaQr.ts` (`675 → 471` LOC, CC `209 → 136`, `any 7 → 0`), thay lời gọi raw `apiClient.post` bằng `attendanceApi.manualCheckIn`/`manualCheckOut`; bổ sung helper tạo tin nhắn cho `useHopThoaiAi.ts` trong `troLyAi.helpers.ts`.
+- Kết quả kiểm thử & cổng chất lượng: `npm run test:client` đạt **13/13 PASS (5 suites)** (gồm pure dashboard stats + `useTrangTongQuan` loading/error/retry/RBAC/no-duplicate API calls + `useKioskQrDong` retry); `npm run build` **PASS (6.24s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Vitest kiểm chứng trên JSDOM với API/Socket seam (WebRTC camera & Socket realtime trên trình duyệt thật không chạy trong Vitest; `npm test` backend giữ kết quả **74/74 PASS** từ `72d2ff6` vì Đợt 9 không sửa `server/`). Các hook camera/WebGL đặc thù (`useDangKyKhuonMat.ts`, `useQuetChamCong.ts`) tạm giữ nguyên để không xáo trộn vòng đời canvas của nhận diện khuôn mặt.
+
 ### Đợt 10 — Startup và phát hành
 
 Rà soát `startup/`, Docker Compose, health check và cấu hình môi trường.
@@ -190,6 +259,13 @@ Rà soát `startup/`, Docker Compose, health check và cấu hình môi trườn
 - Không dừng nhầm tiến trình hoặc xóa volume/dữ liệu.
 
 **Nghiệm thu:** khởi động/dừng có log và kết quả kiểm tra rõ; dữ liệu được bảo toàn.
+
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 10 (hoàn tất toàn bộ 10/10 đợt trong kế hoạch).** Bằng chứng chi tiết nằm tại [`dot-10-startup-va-phat-hanh-2026-12-06.md`](./dot-10-startup-va-phat-hanh-2026-12-06.md).
+
+- Đã tách `startup/` theo nguyên tắc đơn trách nhiệm: `startup/lib/startupConfig.js` (**98.45%** cov), `startup/lib/portAndEnvCheck.js` (**74.80%** cov, loại bỏ 40 dòng dead code ở `01_check_environment.bat` `135 → 22` LOC), `startup/lib/serviceHealth.js` (**75.12%** cov, dùng chung giữa `wait-services.js`/`06_wait_services.bat` `137 → 37` LOC và `open-browser.js`), và `startup/lib/processLifecycle.js` (**75.00%** cov) + `startup/STOP_SYSTEM.bat` chỉ dừng đúng PID do phiên startup khởi tạo và giữ nguyên volume MinIO/SQL.
+- Đã sửa rò rỉ timer khi import `startup/open-browser.js`, bổ sung xử lý `SIGINT`/`SIGTERM`, tracking PID ở `03/04/05_*.bat`, đồng bộ biến môi trường thực tế (`BIOMETRIC_ENCRYPTION_KEY`, `QR_SECRET`, `AI_DEFAULT_PROVIDER`, `GEMINI/GROQ/DEEPSEEK_API_KEY`) across `.env.example`, `.env.docker.example` và `docker-compose.yml`.
+- Kết quả kiểm thử & cổng chất lượng toàn hệ thống: `npm test` đạt **79/79 PASS (12 suites)** trên `DATN_QLNS_ChamCong_FaceRec_test` (gồm 5 tests Đợt 10 kiểm chứng `.env`, cổng TCP chiếm thật, DB 503, MinIO timeout, `AbortSignal` và bảo toàn volume); `npm run test:client` **13/13 PASS (5 suites)**; Python `face-service` **6/6 OK**; `npm run build` **PASS (7.23s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Không chạy live `docker compose up` toàn cụm hay double-click phiên `START_SYSTEM.bat` trên GUI Windows (`NOT RUN`); toàn bộ điều kiện lỗi giữa chừng, xung đột cổng TCP thật và dừng an toàn đã được kiểm chứng tự động qua `dot10StartupPhatHanh.test.js`.
 
 ## 5. Cổng kiểm soát bắt buộc cho mọi đợt
 

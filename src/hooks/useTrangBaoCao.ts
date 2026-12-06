@@ -34,8 +34,8 @@ export function useTrangBaoCao() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Data States
-  const [summaryData, setSummaryData] = useState<AttendanceReportSummary | null>(null);
-  const [monthlyData, setMonthlyData] = useState<MonthlyReportResponse | null>(null);
+  const [summaryData] = useState<AttendanceReportSummary | null>(null);
+  const [monthlyData] = useState<MonthlyReportResponse | null>(null);
   const [exportData, setExportData] = useState<ExportReportDataResponse | null>(null);
 
   // Search keyword in table

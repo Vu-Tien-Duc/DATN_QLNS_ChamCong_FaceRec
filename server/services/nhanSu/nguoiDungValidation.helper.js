@@ -425,6 +425,18 @@ const validateProfileNumericFields = ({ he_so_luong, so_nguoi_phu_thuoc, han_muc
 };
 
 
+// Kiểm tra xác nhận đồng thuận thu thập dữ liệu sinh trắc học theo Nghị định 13/2023/NĐ-CP
+const assertBiometricConsentND13 = (dongYThuThap) => {
+  const consentAgreed = dongYThuThap === true || dongYThuThap === 'true';
+  if (!consentAgreed) {
+    throw new ServiceError(
+      'Yêu cầu xác nhận đồng thuận: Phải xác nhận đồng ý thu thập và mã hóa dữ liệu sinh trắc học theo Nghị định 13/2023/NĐ-CP trước khi đăng ký.',
+      400,
+      'BIOMETRIC_CONSENT_REQUIRED_ND13'
+    );
+  }
+};
+
 module.exports = {
   EMAIL_REGEX,
   PHONE_REGEX,
@@ -447,4 +459,5 @@ module.exports = {
   validateDepartmentRoleRule,
   normalizeAndValidateRoleRows,
   validateProfileNumericFields,
+  assertBiometricConsentND13,
 };

@@ -11,12 +11,11 @@ const {
   LichTrinh,
 } = require('../../models');
 const { buildAttendanceDateFilter } = require('../../utils/thoiGianChamCong.utils');
-const { isValidUuid } = require('../../utils/hoTroSequelize');
-const { getDeanDepartmentIds, getDeanScopedUserIds } = require('../../utils/phamViTruongKhoa');
-const { PERMISSIONS, hasPermission } = require('../../config/permissions');
-const { UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
-const ServiceError = require('../../utils/loiNghiepVu');
 const { calculateLeaveDays, getHolidayDateSet } = require('../donNghiPhep/tinhPhepNam.helper');
+const {
+  validateReportFilterParams,
+  resolveDepartmentAndUserScope,
+} = require('./truyVanDuLieuBaoCao.helper');
 const {
   calculateCalendarDays,
   toDateKey,
@@ -449,69 +448,14 @@ const getExportReportDataForUser = async ({ query = {}, currentUser }) => {
   const rawMonth = query.thang;
   const rawYear = query.nam;
 
-  if (userId && !isValidUuid(String(userId))) {
-    throw new ServiceError('Mã người dùng (nguoi_dung_id) không đúng định dạng UUID.', 400, 'INVALID_USER_ID');
-  }
-  if (departmentId && !isValidUuid(String(departmentId))) {
-    throw new ServiceError('Mã đơn vị (don_vi_id) không đúng định dạng UUID.', 400, 'INVALID_DEPARTMENT_ID');
-  }
-  if (from && Number.isNaN(new Date(from).getTime())) {
-    throw new ServiceError('Ngày bắt đầu (tu_ngay) không đúng định dạng ngày hợp lệ.', 400);
-  }
-  if (to && Number.isNaN(new Date(to).getTime())) {
-    throw new ServiceError('Ngày kết thúc (den_ngay) không đúng định dạng ngày hợp lệ.', 400);
-  }
-
-  let month;
-  if (rawMonth !== undefined && rawMonth !== '') {
-    const parsedM = parseInt(rawMonth, 10);
-    if (Number.isNaN(parsedM) || parsedM < 1 || parsedM > 12) {
-      throw new ServiceError('Tháng (thang) không hợp lệ (1-12).', 400);
-    }
-    month = parsedM;
-  }
-  let year;
-  if (rawYear !== undefined && rawYear !== '') {
-    const parsedY = parseInt(rawYear, 10);
-    if (Number.isNaN(parsedY) || parsedY < 2000 || parsedY > 2100) {
-      throw new ServiceError('Năm (nam) không hợp lệ (2000-2100).', 400);
-    }
-    year = parsedY;
-  }
-
-  let targetUserIds = [];
-  let departmentFilter = departmentId || null;
-  const canViewAll =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_TOAN_TRUONG) || hasAnyActiveRole(currentUser, ['admin', 'bgh']);
-  const canViewDept =
-    hasPermission(currentUser, PERMISSIONS.CONG_XEM_DON_VI) || hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES);
-
-  if (canViewAll) {
-    if (userId) targetUserIds = [userId];
-  } else if (canViewDept) {
-    const [scopedUserIds, scopedDepartmentIds] = await Promise.all([
-      getDeanScopedUserIds(currentUser),
-      getDeanDepartmentIds(currentUser),
-    ]);
-    if (userId) {
-      if (!scopedUserIds.map(String).includes(String(userId))) {
-        throw new ServiceError('Bạn không có quyền xuất dữ liệu của nhân sự ngoài khoa.', 403);
-      }
-      targetUserIds = [userId];
-    }
-    if (departmentId) {
-      if (!scopedDepartmentIds.some((id) => String(id) === String(departmentId))) {
-        throw new ServiceError('Bạn không có quyền xuất báo cáo của đơn vị ngoài khoa.', 403);
-      }
-      const subDeptIds = await resolveDepartmentIdsTree(departmentId);
-      const allowedSet = new Set(scopedDepartmentIds.map(String));
-      departmentFilter = subDeptIds.filter((id) => allowedSet.has(String(id)));
-    } else {
-      departmentFilter = scopedDepartmentIds;
-    }
-  } else {
-    targetUserIds = [currentUser.id];
-  }
+  const { month, year } = validateReportFilterParams({ userId, departmentId, from, to, rawMonth, rawYear });
+  const { departmentFilter, targetUserIds } = await resolveDepartmentAndUserScope({
+    userId,
+    departmentId,
+    currentUser,
+    outOfScopeUserMsg: 'Bạn không có quyền xuất dữ liệu của nhân sự ngoài khoa.',
+    outOfScopeDeptMsg: 'Bạn không có quyền xuất báo cáo của đơn vị ngoài khoa.',
+  });
 
   return generateExportReportData({
     month,
