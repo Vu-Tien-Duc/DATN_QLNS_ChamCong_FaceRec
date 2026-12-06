@@ -129,8 +129,9 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
             variant="primary"
             onClick={onConfirm}
             isLoading={isSubmittingManual}
+            disabled={!coords}
           >
-            Xác Nhận Điểm Danh
+            {coords ? 'Xác Nhận Điểm Danh' : 'Chưa có vị trí GPS'}
           </Button>
         </div>
       </div>

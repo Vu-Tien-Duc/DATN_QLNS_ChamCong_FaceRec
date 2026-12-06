@@ -261,8 +261,8 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
     <button
       type="button"
       onClick={onSubmitOnline}
-      disabled={isSubmitting}
-      className={`w-full h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+      disabled={isSubmitting || gpsLoading || !coords}
+      className={`w-full h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
         actionType === 'check_out' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-brand-600 hover:bg-brand-700'
       }`}
     >
@@ -270,6 +270,16 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
         <>
           <RefreshCw className="w-4 h-4 animate-spin" />
           <span>Đang ghi nhận điểm danh...</span>
+        </>
+      ) : gpsLoading ? (
+        <>
+          <Navigation className="w-4 h-4 animate-pulse" />
+          <span>Đang lấy tọa độ GPS...</span>
+        </>
+      ) : !coords ? (
+        <>
+          <MapPin className="w-4 h-4" />
+          <span>Chưa lấy được vị trí GPS</span>
         </>
       ) : actionType === 'check_out' ? (
         <>

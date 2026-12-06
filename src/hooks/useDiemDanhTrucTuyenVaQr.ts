@@ -258,22 +258,27 @@ export function useDiemDanhTrucTuyenVaQr({
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const { location: currentCoords } = await refreshLocation();
+      const gpsResult = await refreshLocation();
+      const currentCoords = gpsResult.location;
+      if (!currentCoords) {
+        audioFeedback.playWarningBeep();
+        toast.error(gpsResult.error || 'Chưa lấy được vị trí GPS. Vui lòng bật định vị và thử lại.');
+        return;
+      }
+
       const payload: AttendanceManualActionPayload = {
         phuong_thuc: 'gps_mobile',
         thiet_bi_id: 'WEB_ONLINE',
-      };
-      if (selectedShiftId) payload.ca_id = selectedShiftId;
-      if (currentCoords) {
-        payload.vi_do = currentCoords.lat;
-        payload.kinh_do = currentCoords.lng;
-        payload.toa_do = {
+        vi_do: currentCoords.lat,
+        kinh_do: currentCoords.lng,
+        do_chinh_xac: currentCoords.accuracy,
+        toa_do: {
           vi_do: currentCoords.lat,
           kinh_do: currentCoords.lng,
           do_chinh_xac: currentCoords.accuracy,
-        };
-        payload.do_chinh_xac = currentCoords.accuracy;
-      }
+        },
+      };
+      if (selectedShiftId) payload.ca_id = selectedShiftId;
 
       const data =
         actionType === 'check_out'

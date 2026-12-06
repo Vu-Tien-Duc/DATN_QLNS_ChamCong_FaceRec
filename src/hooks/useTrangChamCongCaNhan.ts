@@ -287,6 +287,10 @@ export function useTrangChamCongCaNhan() {
   // HANDLERS: MANUAL CHECK-IN & CHECK-OUT & QR SCAN
   // ===========================================================================
   const handleManualPunch = async () => {
+    if (!coords) {
+      toast.error('Chưa lấy được vị trí GPS. Vui lòng bật định vị và thử lại.');
+      return;
+    }
     setIsSubmittingManual(true);
     try {
       const payload: {
