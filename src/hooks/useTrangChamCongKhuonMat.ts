@@ -251,7 +251,8 @@ export function useTrangChamCongKhuonMat() {
 
         setCapturedPreview(capture.dataUrl);
 
-        const { location: coords } = await getReliableAttendanceLocation();
+        const gpsResult = await getReliableAttendanceLocation();
+        const coords = gpsResult.location;
 
         const livenessOutcome = await performLivenessChallengeWithPolling({
           captureFrame: async () => {
@@ -278,20 +279,27 @@ export function useTrangChamCongKhuonMat() {
 
         const recognitionBlob = livenessOutcome.baselineBlob || capture.blob;
         let res: AttendancePunchResult;
-        if (actionType === 'check_out') {
-          res = await attendanceApi.checkOutWithFace(recognitionBlob, {
-            actionType: 'check_out',
-            location: coords,
-            deviceId: 'STATION_CAMERA_01',
-            livenessTicket: livenessOutcome.livenessTicket,
-          });
-        } else {
-          res = await attendanceApi.checkInWithFace(recognitionBlob, {
-            actionType: 'check_in',
-            location: coords,
-            deviceId: 'STATION_CAMERA_01',
-            livenessTicket: livenessOutcome.livenessTicket,
-          });
+        try {
+          if (actionType === 'check_out') {
+            res = await attendanceApi.checkOutWithFace(recognitionBlob, {
+              actionType: 'check_out',
+              location: coords,
+              deviceId: 'STATION_CAMERA_01',
+              livenessTicket: livenessOutcome.livenessTicket,
+            });
+          } else {
+            res = await attendanceApi.checkInWithFace(recognitionBlob, {
+              actionType: 'check_in',
+              location: coords,
+              deviceId: 'STATION_CAMERA_01',
+              livenessTicket: livenessOutcome.livenessTicket,
+            });
+          }
+        } catch (apiErr: any) {
+          if (apiErr?.response?.data?.errorCode === 'ATTENDANCE_GPS_REQUIRED' && gpsResult.error) {
+            throw new Error(gpsResult.error);
+          }
+          throw apiErr;
         }
 
         if (res && res.success) {

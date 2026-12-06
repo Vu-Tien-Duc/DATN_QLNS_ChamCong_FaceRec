@@ -71,6 +71,7 @@ export function useQuetChamCong({
   const [confirming, setConfirming] = useState<boolean>(false);
   const pendingBlobRef = useRef<Blob | null>(null);
   const pendingLivenessTicketRef = useRef<string | null>(null);
+  const prefetchedGpsRef = useRef<{ location: { lat: number; lng: number; accuracy: number } | null; error: string | null; fetchedAt: number } | null>(null);
 
   const stableFaceCountRef = useRef<number>(0);
   const isExecutingRef = useRef<boolean>(false);
@@ -474,9 +475,17 @@ export function useQuetChamCong({
       setFaceDetected(false);
       pendingBlobRef.current = null;
       pendingLivenessTicketRef.current = null;
+      prefetchedGpsRef.current = null;
       stableFaceCountRef.current = 0;
       isExecutingRef.current = false;
       cooldownUntilRef.current = Date.now() + 600;
+
+      // Lấy sẵn tọa độ GPS nền trong lúc quét khuôn mặt để nút xác nhận phản hồi tức thì
+      void getReliableAttendanceLocation().then((res) => {
+        if (!isCancelled && res.location) {
+          prefetchedGpsRef.current = { ...res, fetchedAt: Date.now() };
+        }
+      });
 
       const alreadyRegistered = Boolean(authUser?.da_dang_ky_face);
       if (alreadyRegistered) {
@@ -540,23 +549,37 @@ export function useQuetChamCong({
       const blob = pendingBlobRef.current || (await captureHighQualityBlob());
       if (!blob) throw new Error('Không tìm thấy dữ liệu ảnh để hoàn tất.');
 
-      const { location: coords } = await getReliableAttendanceLocation();
+      const cachedGps = prefetchedGpsRef.current;
+      const isFreshCachedGps =
+        cachedGps &&
+        cachedGps.location &&
+        !cachedGps.error &&
+        Date.now() - cachedGps.fetchedAt < 45_000;
+      const gpsResult = isFreshCachedGps ? cachedGps : await getReliableAttendanceLocation();
+      const coords = gpsResult.location;
       const isCheckIn = activeMode === 'check-in';
       const livenessTicket = pendingLivenessTicketRef.current || undefined;
 
       let res: any;
-      if (isCheckIn) {
-        res = await attendanceApi.checkInWithFace(blob, {
-          location: coords,
-          deviceId: 'MODAL_SCANNER_01',
-          livenessTicket,
-        });
-      } else {
-        res = await attendanceApi.checkOutWithFace(blob, {
-          location: coords,
-          deviceId: 'MODAL_SCANNER_01',
-          livenessTicket,
-        });
+      try {
+        if (isCheckIn) {
+          res = await attendanceApi.checkInWithFace(blob, {
+            location: coords,
+            deviceId: 'MODAL_SCANNER_01',
+            livenessTicket,
+          });
+        } else {
+          res = await attendanceApi.checkOutWithFace(blob, {
+            location: coords,
+            deviceId: 'MODAL_SCANNER_01',
+            livenessTicket,
+          });
+        }
+      } catch (apiErr: any) {
+        if (apiErr?.response?.data?.errorCode === 'ATTENDANCE_GPS_REQUIRED' && gpsResult.error) {
+          throw new Error(gpsResult.error);
+        }
+        throw apiErr;
       }
 
       if (res && res.success) {
