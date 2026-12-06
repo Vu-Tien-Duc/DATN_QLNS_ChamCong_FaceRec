@@ -242,6 +242,14 @@ Rà soát hook, page, component, API service và store trong `src/`.
 
 **Nghiệm thu:** typecheck, lint, build; các luồng chính và contract API giữ nguyên.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 9 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-9-frontend-toan-he-thong-2026-12-06.md`](./dot-9-frontend-toan-he-thong-2026-12-06.md).
+
+- Đã tách toàn bộ logic thuần thống kê & lọc phạm vi đa cấp từ `src/hooks/useTrangTongQuan.ts` (`642 → 425` LOC, CC `202 → 106`, `dupBlocks 6 → 0`, `any 29 → 0`) sang `src/utils/thongKeTongQuan.utils.ts` và chuẩn hóa props DTO cho `src/pages/tongQuan/components/MucDuoiTongQuan.tsx` (`any 7 → 1`).
+- Đã chuẩn hóa `src/services/chamCong.api.ts` thành API service thuần với hệ thống interface DTO tường minh và helper nội bộ (`unwrapEnvelope`, `mergeEnvelopeStatus`, `appendCommonPunchFields`, `parseHistoryResult`), loại bỏ hoàn toàn `any` (`32 → 0`) và giảm khối lặp (`dupBlocks 34 → 6`).
+- Đã tách vòng đời Kiosk QR động (`src/hooks/useKioskQrDong.ts`) khỏi `src/hooks/useDiemDanhTrucTuyenVaQr.ts` (`675 → 471` LOC, CC `209 → 136`, `any 7 → 0`), thay lời gọi raw `apiClient.post` bằng `attendanceApi.manualCheckIn`/`manualCheckOut`; bổ sung helper tạo tin nhắn cho `useHopThoaiAi.ts` trong `troLyAi.helpers.ts`.
+- Kết quả kiểm thử & cổng chất lượng: `npm run test:client` đạt **13/13 PASS (5 suites)** (gồm pure dashboard stats + `useTrangTongQuan` loading/error/retry/RBAC/no-duplicate API calls + `useKioskQrDong` retry); `npm run build` **PASS (6.24s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Vitest kiểm chứng trên JSDOM với API/Socket seam (WebRTC camera & Socket realtime trên trình duyệt thật không chạy trong Vitest; `npm test` backend giữ kết quả **74/74 PASS** từ `72d2ff6` vì Đợt 9 không sửa `server/`). Các hook camera/WebGL đặc thù (`useDangKyKhuonMat.ts`, `useQuetChamCong.ts`) tạm giữ nguyên để không xáo trộn vòng đời canvas của nhận diện khuôn mặt.
+
 ### Đợt 10 — Startup và phát hành
 
 Rà soát `startup/`, Docker Compose, health check và cấu hình môi trường.

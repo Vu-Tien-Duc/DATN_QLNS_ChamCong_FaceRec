@@ -58,6 +58,17 @@ export const formatBytesShort = (bytes = 0) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+export const formatChatTimeLabel = (date: Date = new Date()): string =>
+  date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+export const buildAssistantChatMessage = (
+  fields: Omit<AIChatMessage, 'role' | 'timestamp'> & { timestamp?: string }
+): AIChatMessage => ({
+  role: 'assistant',
+  timestamp: fields.timestamp || formatChatTimeLabel(),
+  ...fields,
+});
+
 const LATEX_SYMBOLS: Record<string, string> = {
   '\\leq': '≤',
   '\\le': '≤',

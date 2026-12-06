@@ -6,6 +6,8 @@ import {
   getHistoryStorageKey,
   loadStoredMessages,
   saveStoredMessages,
+  formatChatTimeLabel,
+  buildAssistantChatMessage,
 } from '@/components/troLyAi/troLyAi.helpers';
 import { useTaiLieuRagTrongHopThoai } from './useTaiLieuRagTrongHopThoai';
 
@@ -199,7 +201,7 @@ export function useHopThoaiAi() {
       id: `user-${Date.now()}`,
       role: 'user',
       content: displayContent,
-      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: formatChatTimeLabel(),
       attachmentPreview: fileToSend
         ? {
             type: fileToSend.type.startsWith('image/') ? 'image' : 'document',
@@ -261,12 +263,7 @@ export function useHopThoaiAi() {
               setStreamingMessageId(aiMsgId);
               setMessages((prev) => [
                 ...prev,
-                {
-                  id: aiMsgId,
-                  role: 'assistant',
-                  content: delta,
-                  timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-                },
+                buildAssistantChatMessage({ id: aiMsgId, content: delta }),
               ]);
               return;
             }
@@ -278,10 +275,8 @@ export function useHopThoaiAi() {
       );
 
       if (res.success && res.data) {
-        const finalTimestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-        const finalMessage: AIChatMessage = {
+        const finalMessage = buildAssistantChatMessage({
           id: aiMsgId,
-          role: 'assistant',
           content: res.data.reply,
           mode: res.data.mode,
           provider: res.data.provider,
@@ -289,8 +284,7 @@ export function useHopThoaiAi() {
           response_mode: res.data.response_mode,
           sources: res.data.sources,
           fallbackErrors: res.data.fallbackErrors,
-          timestamp: finalTimestamp,
-        };
+        });
         setMessages((prev) =>
           hasCreatedStreamBubble ? prev.map((m) => (m.id === aiMsgId ? finalMessage : m)) : [...prev, finalMessage]
         );
@@ -312,13 +306,11 @@ export function useHopThoaiAi() {
           )
         );
       } else {
-        const errorMessage: AIChatMessage = {
+        const errorMessage = buildAssistantChatMessage({
           id: `err-${Date.now()}`,
-          role: 'assistant',
           content: `⚠️ Lỗi xử lý: "${errText}". Vui lòng thử lại.`,
           isError: true,
-          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        };
+        });
         setMessages((prev) => [...prev, errorMessage]);
       }
     } finally {
