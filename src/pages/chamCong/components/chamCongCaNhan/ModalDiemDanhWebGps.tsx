@@ -105,7 +105,10 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
           </div>
           {campusDistance !== null && (
             <p className="text-[11px] text-slate-400">
-              Khoảng cách tới {campusName}: ~{campusDistance} mét
+              Khoảng cách tới {campusName}: ~
+              {campusDistance >= 1000
+                ? `${(campusDistance / 1000).toFixed(2)} km`
+                : `${campusDistance} m`}
             </p>
           )}
         </div>

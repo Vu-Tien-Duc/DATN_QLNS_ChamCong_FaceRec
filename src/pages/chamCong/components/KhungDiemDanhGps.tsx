@@ -174,28 +174,40 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
         </button>
       </div>
 
-      {gpsError ? (
+      {gpsError && (
         <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{gpsError}</span>
         </div>
-      ) : coords ? (
+      )}
+
+      {coords ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
           <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
             <div className="text-[10px] font-medium text-slate-400 uppercase">Tọa độ hiện tại</div>
             <div className="text-xs font-mono font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
               {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
             </div>
+            {typeof coords.accuracy === 'number' && Number.isFinite(coords.accuracy) && (
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Sai số ±{Math.round(coords.accuracy)} m
+              </div>
+            )}
           </div>
           <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-            <div className="text-[10px] font-medium text-slate-400 uppercase">Khoảng cách</div>
+            <div className="text-[10px] font-medium text-slate-400 uppercase">Khoảng cách tới cơ sở</div>
             <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-100 mt-0.5">
               {distanceMeters !== null
                 ? distanceMeters >= 1000
-                  ? `${(distanceMeters / 1000).toFixed(2)} km`
-                  : `${distanceMeters} m`
+                  ? `Cách ${(distanceMeters / 1000).toFixed(2)} km`
+                  : `Cách ${distanceMeters} m`
                 : '—'}
             </div>
+            {campus && distanceMeters !== null && (
+              <div className="text-[10px] text-slate-400 mt-0.5">
+                Giới hạn {campus.radiusMeters} m
+              </div>
+            )}
           </div>
           <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
             <div className="text-[10px] font-medium text-slate-400 uppercase">Trạng thái vị trí</div>
@@ -220,12 +232,12 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
             </div>
           </div>
         </div>
-      ) : (
+      ) : !gpsError ? (
         <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 py-1">
           <Navigation className="w-3.5 h-3.5 animate-pulse text-brand-500" />
           <span>Đang lấy tọa độ GPS từ thiết bị...</span>
         </div>
-      )}
+      ) : null}
     </div>
 
     <div className="space-y-1.5">
