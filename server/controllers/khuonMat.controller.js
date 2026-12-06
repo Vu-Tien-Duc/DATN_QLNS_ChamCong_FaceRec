@@ -72,6 +72,10 @@ const detectPose = async (req, res) => {
       offline: true,
       error: err.message,
     });
+  } finally {
+    if (req.file && req.file.path) {
+      fs.promises.unlink(req.file.path).catch(() => {});
+    }
   }
 };
 

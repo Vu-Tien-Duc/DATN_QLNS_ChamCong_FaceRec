@@ -236,6 +236,7 @@ const processFaceAttendance = async ({
 
 module.exports = {
   processFaceAttendance,
+  mapAiMismatchResponse,
   scanCooldownMap,
   resetCooldown,
 };

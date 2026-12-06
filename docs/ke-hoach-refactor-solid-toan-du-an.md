@@ -147,6 +147,13 @@ Rà soát `face-service/app.py`, `face-service/routers/`, `face-service/services
 
 **Nghiệm thu:** contract hai chiều tương thích; test Face Service không cần model thật khi chạy unit test; không suy giảm bảo mật.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 4 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-4-face-service-node-python-2026-12-06.md`](./dot-4-face-service-node-python-2026-12-06.md).
+
+- Đã tách 3 Use Case (`EnrollmentUseCase`, `RecognitionUseCase`, `LivenessPoseUseCase`) trong `face-service/services/use_cases.py`, quản lý `FaceEngine` và `MemoryVectorIndex` qua `FaceServiceContainer` / `app.state.container` (`face-service/dependencies.py`, `create_app()` + `lifespan` trong `face-service/app.py`), xóa **100% (10 → 0)** singleton import ngầm khỏi toàn bộ 6 FastAPI router (`739 → 285` LOC, `-61.4%`; Cyclomatic Complexity `104 → 10`, `-90.4%`).
+- Đã định nghĩa hợp đồng Node ↔ Python `v2.5.0` (`server/services/khuonMat/hopDongDichVuKhuonMat.js`) cùng DI factory `createFaceServiceClient` (`server/services/khuonMat/ketNoiDichVuKhuonMat.js`) kiểm tra schema runtime (`502 FACE_SERVICE_SCHEMA_INVALID`), `401/403` (`FACE_SERVICE_AUTH_ERROR`), timeout `504` (`FACE_SERVICE_TIMEOUT`), offline `503` (`FACE_SERVICE_UNAVAILABLE`) và tự phục hồi RAM cache (`ensureRamCacheWarm`); bổ sung dọn file ảnh tạm trong `detectPose` (`khuonMat.controller.js`) và xác minh AES-256-GCM + kiểm soát GPS/geofence ở backend.
+- Kết quả kiểm thử & cổng chất lượng: Python `unittest` (`face-service/tests/`) đạt **6/6 PASS** (không tải model InsightFace thật) + `py_compile` **PASS**; Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **52/52 PASS** (line coverage `ketNoiDichVuKhuonMat.js` **96.82%**, `maHoaSinhTrac.js` **95.00%**, `hopDongDichVuKhuonMat.js` **87.50%**); `npm run test:client` **5/5 PASS**; `npm run build` **PASS**; `npm run lint` **0 errors, 43 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Inference ONNX InsightFace (`buffalo_s`) trực tiếp ở chế độ live service là `NOT RUN` trong CI unit test; Redis cục bộ dùng `In-Memory Fallback`.
+
 ### Đợt 5 — Nghỉ phép, dạy bù, đổi ca
 
 Rà soát `server/services/donNghiPhep/`, controller/route và `src/hooks/useTrangDonNghiPhep.ts`.
