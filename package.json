@@ -20,6 +20,7 @@
     "seed": "node server/utils/khoiTaoDuLieuMau.js",
     "seed:test": "node server/utils/chaySeedTest.js",
     "schema:test": "node server/utils/khoiTaoSchemaTest.js",
+    "test:client": "vitest run --config vitest.config.mts",
     "test": "node -e \"process.env.NODE_ENV='test'; require('dotenv').config({quiet:true}); const t=String(process.env.DB_TEST_NAME||'').trim(); const d=String(process.env.DB_NAME||'DATN_QLNS_ChamCong_FaceRec').trim(); const p=String(process.env.DB_PROD_NAME||'').trim(); const bad=new Set([d,p,'DATN_QLNS_ChamCong_FaceRec'].filter(Boolean).map(x=>x.toLowerCase())); if(!t||bad.has(t.toLowerCase())){console.error('[Test Safety Guard] Bat buoc cau hinh DB_TEST_NAME rieng biet (khac DB_NAME/production) truoc khi chay npm test.'); process.exit(1);}\" && node --test --test-concurrency=1 server/tests/*.test.js"
   },
   "nodemonConfig": {
@@ -91,17 +92,20 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.5",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.6.1",
     "concurrently": "^10.0.5",
+    "jsdom": "^31.0.1",
     "nodemon": "^3.1.14",
     "oxlint": "^1.81.0",
     "postcss": "^8.5.28",
     "tailwindcss": "^3.4.17",
     "typescript": "~6.0.2",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vitest": "^5.1.2"
   }
 }

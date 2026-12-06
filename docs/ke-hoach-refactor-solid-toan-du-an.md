@@ -108,6 +108,13 @@ Rà soát service và hook trong miền nhân sự: người dùng, phòng ban, 
 
 **Nghiệm thu:** contract API, quyền và dữ liệu CRUD giống baseline.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 2 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-2-nhan-su-danh-muc-2026-12-06.md`](./dot-2-nhan-su-danh-muc-2026-12-06.md).
+
+- Đã tách quy tắc domain thuần cho lịch trình (`lichTrinhValidation.helper.js`, 0 phụ thuộc DB) và nhập Excel nhân sự (`nguoiDungNhapExcel.helper.js` + DI seam `createExcelUserImporter`); chuyển kiểm tra đồng thuận Nghị định 13 (`assertBiometricConsentND13`) khỏi `nguoiDung.controller.js` sang `nguoiDungValidation.helper.js`.
+- Đã tách 3 hook form/modal độc lập ở Frontend (`useBieuMauNguoiDung.ts`, `useBieuMauLichTrinh.ts`, `useBieuMauNgayNghiLe.ts`) giữ nguyên 100% API trả về của các hook trang, đồng thời cấu hình Vitest + `@testing-library/react` (`npm run test:client`).
+- Kết quả kiểm thử & cổng chất lượng: `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **35/35 PASS** (gồm 8 unit test + 8 runtime CRUD/RBAC/xung đột/Excel/công khai Đợt 2; line coverage cả 16 file `server/services/nhanSu/` đạt 65.66%–100.00%); `npm run test:client` đạt **5/5 PASS**; `npm run build` **PASS**; `npm run lint` đạt **0 errors, 43 warnings** (-3 warnings so với baseline); Avg Cyclomatic Complexity trên tập file Đợt 2 giảm `116.3 → 76.0` (-34.7%).
+- Giới hạn giữ rõ: Redis cục bộ dùng In-Memory Fallback, Python Face Service không chạy trong phiên test (thuộc Đợt 4); cổng review/PR riêng cho Đợt 1 và Đợt 2 cần đóng trên GitHub trước khi chuyển sang Đợt 3.
+
 ### Đợt 3 — Chấm công, queue và cron
 
 Rà soát `server/services/chamCong/`, `server/queues/` và `server/services/heThong/tacVuDinhKy.service.js`.

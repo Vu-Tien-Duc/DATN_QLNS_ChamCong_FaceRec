@@ -15,8 +15,17 @@ const { runInTransaction } = require('../../utils/giaoDichDb');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize');
-const { isValidCalendarDate } = require('./ngayNghiLe.service');
 const ServiceError = require('../../utils/loiNghiepVu');
+const {
+  timeStringToMinutes,
+  assertSubjectRequiredIfLecturer,
+  assertTeachingCapableTarget,
+  isAdminShiftName,
+  extractPeriodRangeFromShiftName,
+  resolveNonRecurringSingleDate,
+  validateScheduleTimeAndDates,
+  validateAcademicYearAndSemester,
+} = require('./lichTrinhValidation.helper');
 const {
   INCLUDE_SCHEDULE,
   fetchScheduleById,
@@ -25,18 +34,9 @@ const {
   isUnitLeaderOnly,
   assertNotSelfModifyingSchedule,
   formatScheduleOutput,
-  timeStringToMinutes,
-  assertSubjectRequiredIfLecturer,
-  assertTeachingCapableTarget,
-  isAdminShiftName,
-  extractPeriodRangeFromShiftName,
-  resolveNonRecurringSingleDate,
-  validateHolidayForScheduleDate,
   validateAndResolveMakeupSchedule,
   detectScheduleConflicts,
   applyLecturerAndSubstituteFilter,
-  validateScheduleTimeAndDates,
-  validateAcademicYearAndSemester,
 } = require('./lichTrinhXungDot.helper');
 const { addScheduleException, fetchTodaySchedules } = require('./lichTrinhNgoaiLe.helper');
 

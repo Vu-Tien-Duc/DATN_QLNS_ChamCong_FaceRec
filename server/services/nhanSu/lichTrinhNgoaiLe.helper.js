@@ -3,7 +3,6 @@ const { Op } = require('sequelize');
 const {
   LichTrinh,
   NgoaiLeLichTrinh,
-  VaiTroNguoiDung,
   CaLamViec,
   NguoiDung,
   DonNghiPhep,
@@ -16,8 +15,12 @@ const { getVietnamTime, getVietnamDayRange } = require('../../utils/thoiGianCham
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { GLOBAL_ADMIN_ROLES, UNIT_LEADER_ROLES, ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
-const { isValidCalendarDate } = require('./ngayNghiLe.service');
 const ServiceError = require('../../utils/loiNghiepVu');
+const {
+  isValidCalendarDate,
+  isTeachingCapableUser,
+  isAdminShiftName,
+} = require('./lichTrinhValidation.helper');
 const {
   INCLUDE_SCHEDULE,
   INCLUDE_USER_SCHEDULE_CHECK,
@@ -25,8 +28,6 @@ const {
   validateHolidayForScheduleDate,
   fetchScheduleById,
   isUnitLeaderOnly,
-  isTeachingCapableUser,
-  isAdminShiftName,
   formatScheduleOutput,
   detectScheduleConflicts,
 } = require('./lichTrinhXungDot.helper');
