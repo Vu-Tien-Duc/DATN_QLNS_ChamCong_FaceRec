@@ -31,6 +31,7 @@ export const KhungDiemDanhTrucTuyenVaQr: React.FC<KhungDiemDanhTrucTuyenVaQrProp
     coords,
     gpsLoading,
     gpsError,
+    gpsPermission,
     shifts,
     selectedShiftId,
     setSelectedShiftId,
@@ -95,6 +96,7 @@ export const KhungDiemDanhTrucTuyenVaQr: React.FC<KhungDiemDanhTrucTuyenVaQrProp
         coords={coords}
         gpsLoading={gpsLoading}
         gpsError={gpsError}
+        gpsPermission={gpsPermission}
         distanceMeters={distanceMeters}
         isInsideCampus={isInsideCampus}
         shifts={shifts}

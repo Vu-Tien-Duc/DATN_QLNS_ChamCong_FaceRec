@@ -4,9 +4,18 @@ export interface AttendanceGpsLocation {
   accuracy: number;
 }
 
+export type GpsPermissionState =
+  | 'granted'
+  | 'prompt'
+  | 'denied'
+  | 'insecure'
+  | 'unsupported'
+  | 'unknown';
+
 export interface AttendanceGpsResult {
   location: AttendanceGpsLocation | null;
   error: string | null;
+  permissionState?: GpsPermissionState;
 }
 
 export const MAX_GPS_ACCURACY_METERS = 50;
@@ -39,18 +48,69 @@ const readCurrentPosition = () =>
     });
   });
 
-const gpsErrorMessage = (error: unknown) => {
-  if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1) {
-    return 'Bạn chưa cấp quyền truy cập vị trí. Hãy bật GPS và cấp quyền cho trình duyệt.';
+const readGpsErrorCode = (error: unknown): number | null => {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = Number((error as { code?: unknown }).code);
+    return Number.isFinite(code) ? code : null;
   }
-  return 'Không thể xác định vị trí của bạn. Vui lòng bật GPS và cấp quyền truy cập vị trí để tiếp tục chấm công.';
+  return null;
+};
+
+const gpsErrorMessage = (error: unknown) => {
+  const code = readGpsErrorCode(error);
+  if (code === 1) {
+    return 'Bạn chưa cấp quyền truy cập vị trí (GPS). Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ trình duyệt để Cho phép Vị trí và bật GPS trên thiết bị.';
+  }
+  if (code === 2) {
+    return 'Không thu được tín hiệu GPS (có thể Dịch vụ Vị trí / GPS trên thiết bị đang tắt). Vui lòng bật GPS rồi nhấn "Bật GPS & Định vị lại".';
+  }
+  return 'Chưa lấy được tọa độ GPS từ thiết bị. Vui lòng bật GPS/Vị trí và cấp quyền cho trình duyệt để tiếp tục chấm công.';
+};
+
+/**
+ * Kiểm tra trạng thái quyền truy cập GPS của trình duyệt và ngữ cảnh bảo mật (HTTPS/localhost).
+ */
+export const checkAttendanceGpsPermission = async (): Promise<GpsPermissionState> => {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return 'unsupported';
+  }
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    return 'insecure';
+  }
+  if (typeof navigator.permissions?.query === 'function') {
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
+      if (status.state === 'granted' || status.state === 'prompt' || status.state === 'denied') {
+        return status.state;
+      }
+    } catch {
+      // Một số trình duyệt (Safari cũ / WebView) không hỗ trợ query 'geolocation'
+    }
+  }
+  return 'unknown';
 };
 
 export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResult> => {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+  const initialPermission = await checkAttendanceGpsPermission();
+  if (initialPermission === 'unsupported') {
     return {
       location: null,
-      error: 'Trình duyệt không hỗ trợ định vị GPS. Vui lòng dùng thiết bị có hỗ trợ vị trí.',
+      error: 'Trình duyệt không hỗ trợ định vị GPS. Vui lòng dùng thiết bị hoặc trình duyệt có hỗ trợ vị trí.',
+      permissionState: 'unsupported',
+    };
+  }
+  if (initialPermission === 'insecure') {
+    return {
+      location: null,
+      error: 'Trình duyệt chặn GPS vì trang chưa chạy qua HTTPS hoặc localhost. Hãy mở bằng https:// hoặc localhost để bật GPS.',
+      permissionState: 'insecure',
+    };
+  }
+  if (initialPermission === 'denied') {
+    return {
+      location: null,
+      error: gpsErrorMessage({ code: 1 }),
+      permissionState: 'denied',
     };
   }
 
@@ -86,7 +146,7 @@ export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResu
             previousAccurateLocation &&
             distanceBetween(previousAccurateLocation, location) <= MAX_STABLE_DRIFT_METERS
           ) {
-            return { location, error: null };
+            return { location, error: null, permissionState: 'granted' };
           }
           previousAccurateLocation = location;
         }
@@ -94,8 +154,13 @@ export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResu
     } catch (error) {
       lastError = error;
       previousAccurateLocation = null;
-      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1) {
-        return { location: null, error: gpsErrorMessage(error) };
+      const code = readGpsErrorCode(error);
+      if (code === 1) {
+        return { location: null, error: gpsErrorMessage(error), permissionState: 'denied' };
+      }
+      if (code === 2) {
+        const latestPerm = await checkAttendanceGpsPermission();
+        return { location: null, error: gpsErrorMessage(error), permissionState: latestPerm };
       }
     }
 
@@ -104,17 +169,21 @@ export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResu
     }
   }
 
+  const finalPermission = await checkAttendanceGpsPermission();
+
   if (lastAccurateLocation) {
     return {
       location: null,
       error: 'Vị trí GPS chưa ổn định. Vui lòng giữ thiết bị cố định và thử định vị lại.',
+      permissionState: finalPermission === 'unknown' ? 'granted' : finalPermission,
     };
   }
   if (lastLowAccuracy) {
     return {
       location: lastLowAccuracy,
-      error: `Tín hiệu GPS hiện chưa đủ chính xác (sai số khoảng ${Math.round(lastLowAccuracy.accuracy)} mét, yêu cầu không quá ${MAX_GPS_ACCURACY_METERS} mét). Vui lòng di chuyển đến khu vực thông thoáng và thử lại.`,
+      error: `Tín hiệu GPS hiện chưa đủ chính xác (sai số khoảng ${Math.round(lastLowAccuracy.accuracy)} mét, yêu cầu không quá ${MAX_GPS_ACCURACY_METERS} mét). Vui lòng bật GPS chính xác cao hoặc di chuyển ra khu vực thoáng hơn rồi thử lại.`,
+      permissionState: finalPermission === 'unknown' ? 'granted' : finalPermission,
     };
   }
-  return { location: null, error: gpsErrorMessage(lastError) };
+  return { location: null, error: gpsErrorMessage(lastError), permissionState: finalPermission };
 };

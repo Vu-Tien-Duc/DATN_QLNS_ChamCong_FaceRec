@@ -14,6 +14,7 @@ import { ShiftItem } from '../../../services/caLamViec.api';
 import { UserProfile } from '../../../types/index';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
 import { CampusConfig } from '../../../hooks/useDiemDanhTrucTuyenVaQr';
+import type { GpsPermissionState } from '../../../utils/attendanceGps';
 
 interface KhungDiemDanhGpsProps {
   embedded: boolean;
@@ -26,6 +27,7 @@ interface KhungDiemDanhGpsProps {
   coords: { lat: number; lng: number; accuracy?: number } | null;
   gpsLoading: boolean;
   gpsError: string;
+  gpsPermission?: GpsPermissionState;
   distanceMeters: number | null;
   isInsideCampus: boolean | null;
   shifts: ShiftItem[];
@@ -47,6 +49,7 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
   coords,
   gpsLoading,
   gpsError,
+  gpsPermission = 'unknown',
   distanceMeters,
   isInsideCampus,
   shifts,
@@ -55,7 +58,10 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
   isSubmitting,
   onRefreshLocation,
   onSubmitOnline,
-}) => (
+}) => {
+  const isGpsReady = Boolean(coords) && !gpsError;
+
+  return (
   <div
     className={
       embedded
@@ -175,9 +181,33 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
       </div>
 
       {gpsError ? (
-        <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{gpsError}</span>
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 space-y-2.5"
+        >
+          <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div className="space-y-1 flex-1">
+              <div className="font-bold">
+                Yêu cầu bật GPS & cấp quyền truy cập vị trí
+              </div>
+              <p className="leading-relaxed text-amber-800 dark:text-amber-300">{gpsError}</p>
+              {gpsPermission === 'denied' && (
+                <p className="text-[11px] text-amber-700/90 dark:text-amber-400">
+                  Mẹo: Bấm biểu tượng ổ khóa 🔒 cạnh thanh địa chỉ trình duyệt → mục Vị trí (Location) → chọn &quot;Cho phép&quot;, sau đó nhấn nút bên dưới.
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onRefreshLocation}
+            disabled={gpsLoading}
+            className="w-full h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <Navigation className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
+            <span>{gpsLoading ? 'Đang yêu cầu mở GPS...' : 'Bật GPS & Lấy Vị Trí Ngay'}</span>
+          </button>
         </div>
       ) : coords ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
@@ -221,9 +251,30 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
           </div>
         </div>
       ) : (
-        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 py-1">
-          <Navigation className="w-3.5 h-3.5 animate-pulse text-brand-500" />
-          <span>Đang lấy tọa độ GPS từ thiết bị...</span>
+        <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 space-y-2.5">
+          <div className="flex items-start gap-2.5 text-xs text-blue-900 dark:text-blue-200">
+            <Navigation className={`w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-blue-400 ${gpsLoading ? 'animate-pulse' : ''}`} />
+            <div className="space-y-0.5 flex-1">
+              <div className="font-bold">
+                {gpsLoading ? 'Đang yêu cầu mở GPS từ thiết bị...' : 'Yêu cầu mở GPS để chấm công trực tuyến'}
+              </div>
+              <p className="text-[11px] text-blue-700 dark:text-blue-300">
+                {gpsPermission === 'prompt'
+                  ? 'Vui lòng chọn "Cho phép / Allow" trên hộp thoại trình duyệt và đảm bảo GPS trên thiết bị đang bật.'
+                  : 'Hệ thống cần xác thực tọa độ GPS hiện tại của bạn trước khi cho phép điểm danh.'}
+              </p>
+            </div>
+          </div>
+          {!gpsLoading && (
+            <button
+              type="button"
+              onClick={onRefreshLocation}
+              className="w-full h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Bật GPS & Cấp Quyền Định Vị</span>
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -246,11 +297,17 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
       </select>
     </div>
 
+    {!isGpsReady && (
+      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300 text-center">
+        Vui lòng bật GPS và cho phép trình duyệt lấy vị trí chính xác để mở khóa chấm công trực tuyến.
+      </p>
+    )}
+
     <button
       type="button"
       onClick={onSubmitOnline}
-      disabled={isSubmitting}
-      className={`w-full h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+      disabled={isSubmitting || gpsLoading || !isGpsReady}
+      className={`w-full h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
         actionType === 'check_out' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-brand-600 hover:bg-brand-700'
       }`}
     >
@@ -258,6 +315,11 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
         <>
           <RefreshCw className="w-4 h-4 animate-spin" />
           <span>Đang ghi nhận điểm danh...</span>
+        </>
+      ) : !isGpsReady ? (
+        <>
+          <Navigation className="w-4 h-4" />
+          <span>{gpsLoading ? 'Đang lấy tọa độ GPS...' : 'Cần Bật GPS Để Xác Nhận'}</span>
         </>
       ) : actionType === 'check_out' ? (
         <>
@@ -272,4 +334,5 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
       )}
     </button>
   </div>
-);
+  );
+};

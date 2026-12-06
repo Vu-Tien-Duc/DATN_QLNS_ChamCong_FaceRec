@@ -1,9 +1,15 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { attendanceApi, AttendanceHistoryItem } from '@/services/chamCong.api';
 import { leaveRequestApi } from '@/services/donNghiPhep.api';
 import { STATUS_CONFIG } from '@/pages/chamCong/components/chamCongCaNhan/chamCongCaNhan.helpers';
+import {
+  getReliableAttendanceLocation,
+  checkAttendanceGpsPermission,
+  type AttendanceGpsResult,
+  type GpsPermissionState,
+} from '@/utils/attendanceGps';
 
 export function useTrangChamCongCaNhan() {
   const { user } = useAuthStore();
@@ -36,8 +42,12 @@ export function useTrangChamCongCaNhan() {
   const [qrInputToken, setQrInputToken] = useState<string>('');
   const [isSubmittingManual, setIsSubmittingManual] = useState<boolean>(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsLoading, setGpsLoading] = useState<boolean>(false);
+  const [gpsError, setGpsError] = useState<string>('');
+  const [gpsPermission, setGpsPermission] = useState<GpsPermissionState>('unknown');
   const [campusDistance, setCampusDistance] = useState<number | null>(null);
   const [campusName, setCampusName] = useState<string>('Cơ sở chấm công');
+  const campusTargetRef = useRef<{ lat: number; lng: number }>({ lat: 20.9752, lng: 105.7628 });
 
   // State modal giải trình thiếu check-out
   const [giaiTrinhModal, setGiaiTrinhModal] = useState<{ open: boolean; nhat_ky_id: string; ngay: string }>({
@@ -57,57 +67,77 @@ export function useTrangChamCongCaNhan() {
     return () => clearInterval(timer);
   }, []);
 
+  const refreshGpsLocation = useCallback(async (): Promise<AttendanceGpsResult> => {
+    const initialPerm = await checkAttendanceGpsPermission();
+    setGpsPermission(initialPerm);
+    setGpsLoading(true);
+    setGpsError('');
+    try {
+      const result = await getReliableAttendanceLocation();
+      if (result.permissionState) {
+        setGpsPermission(result.permissionState);
+      }
+      if (result.location) {
+        const { lat, lng } = result.location;
+        setCoords({ lat, lng });
+
+        const targetLat = campusTargetRef.current.lat;
+        const targetLng = campusTargetRef.current.lng;
+        const R = 6371e3;
+        const phi1 = (lat * Math.PI) / 180;
+        const phi2 = (targetLat * Math.PI) / 180;
+        const dPhi = ((targetLat - lat) * Math.PI) / 180;
+        const dLambda = ((targetLng - lng) * Math.PI) / 180;
+        const a =
+          Math.sin(dPhi / 2) * Math.sin(dPhi / 2) +
+          Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) * Math.sin(dLambda / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        setCampusDistance(Math.round(R * c));
+      } else {
+        setCoords(null);
+        setCampusDistance(null);
+      }
+      setGpsError(result.error || '');
+      return result;
+    } finally {
+      setGpsLoading(false);
+    }
+  }, []);
+
   // Tự động lấy cấu hình khuôn viên & tọa độ GPS của trình duyệt
   useEffect(() => {
     let active = true;
     const initLocation = async () => {
-      let targetLat = 20.9752;
-      let targetLng = 105.7628;
       try {
         const cfg = await attendanceApi.getCampusConfig();
         if (cfg && active) {
           const cfgLat = cfg.lat ?? cfg.vi_do;
           const cfgLng = cfg.lng ?? cfg.kinh_do;
           const cfgName = cfg.name || cfg.ten_co_so;
-          if (typeof cfgLat === 'number') targetLat = cfgLat;
-          if (typeof cfgLng === 'number') targetLng = cfgLng;
+          if (typeof cfgLat === 'number' && typeof cfgLng === 'number') {
+            campusTargetRef.current = { lat: cfgLat, lng: cfgLng };
+          }
           if (cfgName) setCampusName(cfgName);
         }
       } catch {
         // Fallback sang tọa độ mặc định GEOFENCE_TRUONG
       }
 
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            if (!active) return;
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-            setCoords({ lat, lng });
-
-            const R = 6371e3;
-            const phi1 = (lat * Math.PI) / 180;
-            const phi2 = (targetLat * Math.PI) / 180;
-            const dPhi = ((targetLat - lat) * Math.PI) / 180;
-            const dLambda = ((targetLng - lng) * Math.PI) / 180;
-            const a =
-              Math.sin(dPhi / 2) * Math.sin(dPhi / 2) +
-              Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) * Math.sin(dLambda / 2);
-            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            setCampusDistance(Math.round(R * c));
-          },
-          () => {
-            // Bỏ qua nếu từ chối quyền GPS
-          },
-          { enableHighAccuracy: true, timeout: 10000 }
-        );
+      if (active) {
+        await refreshGpsLocation();
       }
     };
     initLocation();
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshGpsLocation]);
+
+  useEffect(() => {
+    if ((isManualModalOpen || isQrModalOpen) && (!coords || gpsError)) {
+      void refreshGpsLocation();
+    }
+  }, [isManualModalOpen, isQrModalOpen, coords, gpsError, refreshGpsLocation]);
 
   // Tính toán khoảng ngày đầu tháng - cuối tháng
   const dateRange = useMemo(() => {
@@ -289,19 +319,26 @@ export function useTrangChamCongCaNhan() {
   const handleManualPunch = async () => {
     setIsSubmittingManual(true);
     try {
-      const payload: {
-        phuong_thuc: string;
-        thiet_bi_id: string;
-        vi_do?: number;
-        kinh_do?: number;
-      } = {
+      const gpsResult = await refreshGpsLocation();
+      if (!gpsResult.location || gpsResult.error) {
+        toast.error(
+          gpsResult.error || 'Chấm công trực tuyến bắt buộc phải bật GPS và cấp quyền vị trí.'
+        );
+        return;
+      }
+
+      const payload = {
         phuong_thuc: 'gps_mobile',
         thiet_bi_id: 'WEB_PORTAL',
+        vi_do: gpsResult.location.lat,
+        kinh_do: gpsResult.location.lng,
+        do_chinh_xac: gpsResult.location.accuracy,
+        toa_do: {
+          vi_do: gpsResult.location.lat,
+          kinh_do: gpsResult.location.lng,
+          do_chinh_xac: gpsResult.location.accuracy,
+        },
       };
-      if (coords) {
-        payload.vi_do = coords.lat;
-        payload.kinh_do = coords.lng;
-      }
 
       if (manualAction === 'check-in') {
         const res = await attendanceApi.manualCheckIn(payload);
@@ -327,13 +364,23 @@ export function useTrangChamCongCaNhan() {
     }
     setIsSubmittingManual(true);
     try {
-      const payload: any = {
+      const gpsResult = await refreshGpsLocation();
+      if (!gpsResult.location || gpsResult.error) {
+        toast.error(
+          gpsResult.error || 'Quét QR điểm danh bắt buộc phải bật GPS và cấp quyền vị trí.'
+        );
+        return;
+      }
+
+      const payload = {
         ma_qr: qrInputToken.trim(),
         thiet_bi_id: 'WEB_SCANNER',
+        toa_do: {
+          vi_do: gpsResult.location.lat,
+          kinh_do: gpsResult.location.lng,
+          do_chinh_xac: gpsResult.location.accuracy,
+        },
       };
-      if (coords) {
-        payload.toa_do = { vi_do: coords.lat, kinh_do: coords.lng };
-      }
       const res = await attendanceApi.scanQRCode(payload);
       toast.success(res.message || 'Điểm danh bằng mã QR thành công!');
       setIsQrModalOpen(false);
@@ -493,6 +540,10 @@ export function useTrangChamCongCaNhan() {
     setQrInputToken,
     isSubmittingManual,
     coords,
+    gpsLoading,
+    gpsError,
+    gpsPermission,
+    refreshGpsLocation,
     campusDistance,
     campusName,
     giaiTrinhModal,

@@ -1,7 +1,8 @@
 import React from 'react';
-import { Laptop, MapPin, X } from 'lucide-react';
+import { AlertTriangle, Laptop, MapPin, Navigation, RefreshCw, X } from 'lucide-react';
 import { Button } from '../../../../components/chung/NutBam';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
+import type { GpsPermissionState } from '../../../../utils/attendanceGps';
 
 // =============================================================================
 // PROPS
@@ -12,6 +13,10 @@ export interface ModalDiemDanhWebGpsProps {
   manualAction: 'check-in' | 'check-out';
   setManualAction: (v: 'check-in' | 'check-out') => void;
   coords: { lat: number; lng: number } | null;
+  gpsLoading?: boolean;
+  gpsError?: string;
+  gpsPermission?: GpsPermissionState;
+  onRefreshLocation?: () => void;
   campusDistance: number | null;
   campusName: string;
   isSubmittingManual: boolean;
@@ -28,6 +33,10 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
   manualAction,
   setManualAction,
   coords,
+  gpsLoading = false,
+  gpsError = '',
+  gpsPermission = 'unknown',
+  onRefreshLocation,
   campusDistance,
   campusName,
   isSubmittingManual,
@@ -35,6 +44,7 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
   onConfirm,
 }) => {
   if (!isOpen) return null;
+  const isGpsReady = Boolean(coords) && !gpsError;
 
   return (
     <Portal>
@@ -89,21 +99,56 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
         </div>
 
         {/* Tọa độ Geolocation */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-xs space-y-1.5">
-          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300 font-semibold">
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 text-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300 font-semibold">
             <span className="flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-indigo-500" />
               Vị trí GPS Hiện Tại:
             </span>
-            {coords ? (
+            {coords && !gpsError ? (
               <span className="text-emerald-600 dark:text-emerald-400 font-mono">
                 {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
               </span>
             ) : (
-              <span className="text-amber-500 italic">Đang lấy tọa độ...</span>
+              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                {gpsLoading ? 'Đang lấy tọa độ...' : 'Chưa bật GPS'}
+              </span>
             )}
           </div>
-          {campusDistance !== null && (
+
+          {(gpsError || !coords) && (
+            <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 space-y-2">
+              <div className="flex items-start gap-2 text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <div className="space-y-1">
+                  <div className="font-bold">Yêu cầu mở GPS để chấm công</div>
+                  <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                    {gpsError ||
+                      (gpsPermission === 'prompt'
+                        ? 'Vui lòng chọn "Cho phép / Allow" trên trình duyệt và bật GPS trên thiết bị.'
+                        : 'Cần xác định tọa độ GPS hợp lệ trước khi xác nhận điểm danh.')}
+                  </p>
+                </div>
+              </div>
+              {onRefreshLocation && (
+                <button
+                  type="button"
+                  onClick={onRefreshLocation}
+                  disabled={gpsLoading}
+                  className="w-full h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {gpsLoading ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Navigation className="w-3.5 h-3.5" />
+                  )}
+                  <span>{gpsLoading ? 'Đang yêu cầu mở GPS...' : 'Bật GPS & Định vị lại'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {campusDistance !== null && !gpsError && (
             <p className="text-[11px] text-slate-400">
               Khoảng cách tới {campusName}: ~{campusDistance} mét
             </p>
@@ -111,7 +156,7 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
         </div>
 
         <p className="text-xs text-slate-400">
-          * Hệ thống sẽ tự động đối soát ca làm việc và lịch công tác phù hợp của bạn trong ngày hôm nay.
+          * Hệ thống bắt buộc định vị GPS và tự động đối soát ca làm việc trong ngày hôm nay.
         </p>
 
         <div className="pt-2 flex justify-end gap-2.5">
@@ -126,8 +171,9 @@ export const ModalDiemDanhWebGps: React.FC<ModalDiemDanhWebGpsProps> = ({
             variant="primary"
             onClick={onConfirm}
             isLoading={isSubmittingManual}
+            disabled={gpsLoading || !isGpsReady}
           >
-            Xác Nhận Điểm Danh
+            {isGpsReady ? 'Xác Nhận Điểm Danh' : 'Cần Bật GPS Để Điểm Danh'}
           </Button>
         </div>
       </div>
