@@ -24,7 +24,10 @@ const checkTcpPortAvailable = (port, host = '127.0.0.1') =>
 
 const checkBinaryOrModule = (execSyncFn, command, args = []) => {
   try {
-    const out = execSyncFn(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 });
+    const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(String(command || ''));
+    const execCmd = isWinCmd ? 'cmd.exe' : command;
+    const execArgs = isWinCmd ? ['/d', '/s', '/c', String(command).replace(/\.cmd$/i, ''), ...args] : args;
+    const out = execSyncFn(execCmd, execArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 });
     return { ok: true, output: String(out || '').trim() };
   } catch (err) {
     return { ok: false, error: err?.message || String(err) };

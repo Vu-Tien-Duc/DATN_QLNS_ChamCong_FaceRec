@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const {
   parseDotEnvContent,
@@ -86,6 +87,19 @@ test('Đợt 10 — portAndEnvCheck: phát hiện cổng bị chiếm thật (TC
     assert.equal(resultWithConflict.conflicts.length, 1);
     assert.equal(resultWithConflict.conflicts[0].name, 'Backend');
     assert.equal(resultWithConflict.conflicts[0].port, occupiedPort);
+
+    // Kiểm tra gọi thật npm.cmd trên Windows (Node 24 không được văng EINVAL)
+    if (process.platform === 'win32') {
+      const realNpmCheck = await checkPortsAndEnvironment({
+        config: cfg,
+        execFn: (cmd, args, opts) => {
+          if (String(cmd).toLowerCase().includes('python')) return 'ok';
+          return execFileSync(cmd, args, opts);
+        },
+        portProbe: async () => ({ free: true, code: null }),
+      });
+      assert.equal(realNpmCheck.missing.includes('npm CLI'), false);
+    }
 
     // Kiểm tra báo thiếu dependencies khi thiếu Python FastAPI
     const missingDeps = await checkPortsAndEnvironment({
