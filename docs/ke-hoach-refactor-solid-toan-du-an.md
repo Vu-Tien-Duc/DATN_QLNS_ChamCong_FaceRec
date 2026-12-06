@@ -185,6 +185,14 @@ Rà soát `server/services/phieuLuong/`, `server/services/baoCao/` và frontend 
 
 **Nghiệm thu:** tổng số liệu, làm tròn, quyền phạm vi, trạng thái kỳ và file xuất khớp baseline.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 6 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-6-luong-va-bao-cao-2026-12-06.md`](./dot-6-luong-va-bao-cao-2026-12-06.md).
+
+- Đã tách bộ tính toán thuần (0 import DB) `server/services/phieuLuong/mayTinhLuongThue.utils.js` (thuế TNCN 5 bậc, trần bảo hiểm 20×, phụ cấp, vượt giờ, làm tròn khớp baseline), làm mỏng `tinhThueVaLuong.helper.js` (`640 → 415` LOC, `-35.2%`), tách vòng đời kỳ lương sang `trangThaiKyLuong.service.js` (`lockMonthlyPayroll`, `unlockMonthlyPayroll`, `markPayrollAsPaid` kèm transaction nguyên tử + sửa lỗi thật `validate: false` khi bulk update `NhatKyChamCong.da_chot`) và làm mỏng `phieuLuong.service.js` (`545 → 173` LOC, `-68.3%`; dupBlocks `31 → 0`).
+- Đã tách lớp phân quyền phạm vi & truy vấn báo cáo sang `server/services/baoCao/truyVanDuLieuBaoCao.helper.js` dùng chung cho `baoCao.service.js` (`398 → 283` LOC, dupBlocks `7 → 0`) và `xuatBaoCaoExcel.service.js` (`530 → 474` LOC).
+- Đã tách Frontend hook `useThaoTacPhieuLuong.ts` (344 LOC) khỏi `useTrangPhieuLuong.ts` (`526 → 230` LOC, `-56.3%`; CC `158 → 54`, `-65.8%`) và dọn 2 unused setters trong `useTrangBaoCao.ts`; trung bình Cyclomatic Complexity giảm `138.8 → 80.9` (`-41.7%`), tổng block trùng lặp giảm `51 → 25` (`-51.0%`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **62/62 PASS** (gồm 3 unit test calculator/formatter với `mayTinhLuongThue.utils.js` **94.41%** coverage + 1 runtime HTTP/SQL suite retry idempotent, Khóa/Mở/Chi trả, RBAC và báo cáo với `baoCao.controller.js` **100%**, `phieuLuong.service.js` **95.93%**); `npm run test:client` **8/8 PASS**; `npm run build` **PASS** (6.01s); `npm run lint` **0 errors, 40 warnings** (-2 warnings); `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Redis cục bộ dùng `In-Memory Fallback`; đóng gói binary `.xlsx` và in HTML qua iframe ẩn phía trình duyệt không chạy headless browser.
+
 ### Đợt 7 — Auth, tệp, audit và thông báo
 
 Rà soát `server/services/heThong/`, cấu hình MinIO/Redis, auth, notification và audit.
