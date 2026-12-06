@@ -1,4 +1,4 @@
-// Lưu trữ tệp lên Object Storage và kiểm tra quyền truy cập tệp riêng tư.
+// Adapter lưu trữ tệp lên Object Storage, tra cứu chủ sở hữu từ DB và đọc stream có phân biệt lỗi 404 vs 503.
 const crypto = require('crypto');
 const path = require('path');
 const { Op } = require('sequelize');
@@ -7,34 +7,33 @@ const { createStorageAdapter } = require('../../seams/storage.seam');
 const { createCacheAdapter } = require('../../seams/cache.seam');
 const defaultModels = require('../../models');
 const { isUserInDeanScope } = require('../../utils/phamViTruongKhoa');
-const { UNIT_LEADER_ROLES, hasAnyActiveRole } = require('../../utils/vaiTro.utils');
-const { PERMISSIONS, getEffectivePermissions } = require('../../config/permissions');
-
 const ServiceError = require('../../utils/loiNghiepVu');
+const {
+  FILE_SENSITIVITY_LEVELS,
+  AVATAR_MIME_TYPES,
+  normalizeSafeAvatarUrl,
+  classifyFileByName,
+  canAccessScopedFile,
+  authorizeDownloadPolicy,
+} = require('./chinhSachQuyenTep.helper');
 
 const PENDING_UPLOAD_OWNER_PREFIX = 'UPLOAD_OWNER:';
-const AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
-const SAFE_INTERNAL_AVATAR_REGEX = /^\/api\/tai-tep\/tep\/avatar-[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)(?:\?v=\d+)?$/i;
-const SAFE_HTTPS_URL_REGEX = /^https:\/\/[^\s<>"']+$/i;
 
-// Kiểm tra và chuẩn hóa URL ảnh đại diện (chỉ chấp nhận tệp nội bộ prefix avatar- hoặc HTTPS hợp lệ)
-const normalizeSafeAvatarUrl = (rawUrl) => {
-  if (rawUrl === null || rawUrl === undefined) return null;
-  if (typeof rawUrl !== 'string') {
-    throw new ServiceError('Đường dẫn ảnh đại diện không hợp lệ.', 400);
-  }
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-  if (
-    trimmed.length > 500 ||
-    (!SAFE_INTERNAL_AVATAR_REGEX.test(trimmed) && !SAFE_HTTPS_URL_REGEX.test(trimmed))
-  ) {
-    throw new ServiceError(
-      'Đường dẫn ảnh đại diện không hợp lệ. Chỉ chấp nhận tệp ảnh đại diện (/api/tai-tep/tep/avatar-...) hoặc URL HTTPS.',
-      400
-    );
-  }
-  return trimmed;
+// Phân biệt lỗi không tìm thấy tệp (404) với lỗi hạ tầng lưu trữ không khả dụng (503)
+const isStorageNotFoundError = (err) => {
+  const code = String(err?.code || err?.Code || err?.errorCode || '').toLowerCase();
+  const name = String(err?.name || '').toLowerCase();
+  const status = Number(err?.statusCode || err?.status || 0);
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    status === 404 ||
+    code === 'nosuchkey' ||
+    code === 'notfound' ||
+    code === 'enoent' ||
+    name === 'nosuchkey' ||
+    msg.includes('not found') ||
+    msg.includes('specified key does not exist')
+  );
 };
 
 const createFileStorageService = ({
@@ -78,26 +77,16 @@ const createFileStorageService = ({
     };
   };
 
-  // Xác định bucket prefix và chính sách kiểm soát quyền tải của tệp theo tên tệp
+  // Xác định bucket prefix, độ nhạy cảm và chủ sở hữu tệp để làm đầu vào cho lớp quyết định quyền
   const resolveDownloadPolicy = async (safeFilename) => {
-    const isFaceImage = safeFilename.startsWith('face-');
-    const isAttendanceEvidence = safeFilename.startsWith('attendance-');
-    const isAvatarImage = safeFilename.startsWith('avatar-');
-    const objectKey = isFaceImage
-      ? `khuon_mat/${safeFilename}`
-      : isAttendanceEvidence
-        ? `minh_chung/${safeFilename}`
-        : isAvatarImage
-          ? `avatars/${safeFilename}`
-          : `tep_dinh_kem/${safeFilename}`;
+    const { category, objectKey, sensitivity } = classifyFileByName(safeFilename);
 
-    // Chỉ tệp có tiền tố avatar- mới được phép truy cập công khai
-    if (isAvatarImage) {
-      return { objectKey, access: 'public' };
+    if (category === 'avatar') {
+      return { objectKey, access: 'public', sensitivity };
     }
 
     const likePattern = `%${safeFilename}%`;
-    if (isAttendanceEvidence) {
+    if (category === 'attendance_evidence') {
       const punchLog = await LuotQuetChamCong.findOne({
         where: { anh_minh_chung: { [Op.like]: likePattern } },
         attributes: ['id', 'nguoi_dung_id'],
@@ -105,11 +94,12 @@ const createFileStorageService = ({
       return {
         objectKey,
         access: 'attendance_evidence',
+        sensitivity,
         ownerId: punchLog?.nguoi_dung_id ? String(punchLog.nguoi_dung_id) : null,
       };
     }
 
-    if (isFaceImage) {
+    if (category === 'face') {
       const faceTemplate = await MauKhuonMat.findOne({
         where: { anh_dai_dien: { [Op.like]: likePattern } },
         attributes: ['id', 'nguoi_dung_id'],
@@ -117,6 +107,7 @@ const createFileStorageService = ({
       return {
         objectKey,
         access: 'face',
+        sensitivity,
         ownerId: faceTemplate ? String(faceTemplate.nguoi_dung_id) : null,
       };
     }
@@ -129,68 +120,73 @@ const createFileStorageService = ({
       if (safeFilename.startsWith('attachment-')) {
         const pendingOwnerId = await cache.get(`${PENDING_UPLOAD_OWNER_PREFIX}${safeFilename}`).catch(() => null);
         if (pendingOwnerId) {
-          return { objectKey, access: 'pending_attachment', ownerId: String(pendingOwnerId) };
+          return {
+            objectKey,
+            access: 'pending_attachment',
+            sensitivity: FILE_SENSITIVITY_LEVELS.PRIVATE_PENDING,
+            ownerId: String(pendingOwnerId),
+          };
         }
       }
-      return { objectKey, access: 'restricted_admin' };
+      return {
+        objectKey,
+        access: 'restricted_admin',
+        sensitivity: FILE_SENSITIVITY_LEVELS.RESTRICTED_INTERNAL,
+      };
     }
 
     return {
       objectKey,
       access: 'leave_attachment',
+      sensitivity,
       ownerId: String(leaveRequest.nguoi_dung_id),
     };
   };
 
-  // Kiểm tra người dùng hiện tại có quyền xem tệp riêng tư thuộc một chủ sở hữu
-  const canAccessScopedFile = async (
-    currentUser,
-    ownerId,
-    { allowTccb = false, requireLeaveApprovalAuthority = false } = {}
-  ) => {
-    const currentUserId = String(currentUser.id);
-
-    if (hasAnyActiveRole(currentUser, ['admin', 'bgh'])) return { allowed: true };
-    if (allowTccb && hasAnyActiveRole(currentUser, ['tccb'])) return { allowed: true };
-    if (ownerId && ownerId === currentUserId) return { allowed: true };
-
-    if (hasAnyActiveRole(currentUser, UNIT_LEADER_ROLES)) {
-      if (requireLeaveApprovalAuthority) {
-        const perms = getEffectivePermissions(currentUser);
-        if (!perms.has(PERMISSIONS.DON_TU_DUYET_CAP_1)) {
-          return {
-            allowed: false,
-            message: 'Phó đơn vị chưa được ủy quyền không có quyền xem tệp đính kèm đơn nghỉ phép của người khác.',
-          };
-        }
+  // Đọc stream object từ Storage và phân biệt rạch ròi 404 (không tồn tại) vs 503 (hạ tầng lỗi)
+  const readStoredFileStream = async (objectKey) => {
+    try {
+      return await storage.getObjectStream(objectKey);
+    } catch (err) {
+      if (isStorageNotFoundError(err)) {
+        throw new ServiceError(
+          'Không tìm thấy tệp trên hệ thống lưu trữ Object Storage.',
+          404,
+          'FILE_NOT_FOUND'
+        );
       }
-      if (!ownerId) {
-        return { allowed: false, message: 'Không xác định được chủ sở hữu tệp để kiểm tra phạm vi khoa.' };
-      }
-      const inScope = await checkDeanScope(currentUser, ownerId);
-      return inScope
-        ? { allowed: true }
-        : { allowed: false, message: 'Bạn không có quyền xem tài liệu ngoài khoa.' };
+      throw new ServiceError(
+        'Hệ thống lưu trữ Object Storage tạm thời không khả dụng.',
+        503,
+        'STORAGE_UNAVAILABLE'
+      );
     }
-    return { allowed: false, message: 'Bạn không có quyền xem tài liệu của người khác.' };
   };
 
   const canAccessLeaveAttachment = (currentUser, ownerId) =>
     canAccessScopedFile(currentUser, ownerId, {
       allowTccb: false,
       requireLeaveApprovalAuthority: true,
+      checkDeanScope,
     });
 
   const canAccessAttendanceEvidence = (currentUser, ownerId) =>
-    canAccessScopedFile(currentUser, ownerId, { allowTccb: true });
+    canAccessScopedFile(currentUser, ownerId, { allowTccb: true, checkDeanScope });
 
   const canAccessFaceImage = (currentUser, ownerId) =>
-    canAccessScopedFile(currentUser, ownerId, { allowTccb: true });
+    canAccessScopedFile(currentUser, ownerId, { allowTccb: true, checkDeanScope });
+
+  const authorizePolicy = (currentUser, policy) =>
+    authorizeDownloadPolicy(currentUser, policy, { checkDeanScope });
 
   return {
+    FILE_SENSITIVITY_LEVELS,
     normalizeSafeAvatarUrl,
+    classifyFileByName,
     saveUploadedAttachment,
     resolveDownloadPolicy,
+    readStoredFileStream,
+    authorizeDownloadPolicy: authorizePolicy,
     canAccessLeaveAttachment,
     canAccessAttendanceEvidence,
     canAccessFaceImage,
@@ -202,4 +198,5 @@ const defaultService = createFileStorageService();
 module.exports = {
   ...defaultService,
   createFileStorageService,
+  isStorageNotFoundError,
 };

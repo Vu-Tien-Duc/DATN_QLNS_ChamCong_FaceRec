@@ -1,5 +1,6 @@
 // Tạo và gửi email thông báo nghỉ phép, chấm công và báo cáo tổng kết cuối ngày.
 const { createMailerAdapter } = require('../../seams/mailer.seam');
+const { sendMailWithRetryAndIdempotency } = require('./dieuPhoiGuiEmail.helper');
 const defaultMailer = createMailerAdapter();
 
 const ATTENDANCE_METHOD_LABELS = {
@@ -111,26 +112,31 @@ const renderSummarySectionTable = ({ title, titleColor, borderBottom, headBg, he
     : `<p style="font-size: 13px; color: #059669; background-color: #ecfdf5; padding: 10px; border-radius: 6px; margin-bottom: 18px;">${emptyText}</p>`}
 `;
 
-// Hàm gửi mail dùng chung (hỗ trợ requireRecipient cho luồng đơn từ và dependency seam mailer)
-const sendHtmlMail = async ({ to, subject, html, requireRecipient = false, logTag = null, mailer = defaultMailer }) => {
-  if (!to) {
-    if (requireRecipient) throw new Error('Không có email người nhận');
-    return null;
-  }
-
-  const fromEmail = process.env.EMAIL_USER || process.env.MAIL_USER || 'no-reply@university.edu.vn';
-  const result = await mailer.sendMail({
-    from: `"Hệ thống Quản lý Chấm công Đại học" <${fromEmail}>`,
+// Hàm gửi mail dùng chung (hỗ trợ requireRecipient, retry/idempotency và dependency seam mailer)
+const sendHtmlMail = async ({
+  to,
+  subject,
+  html,
+  requireRecipient = false,
+  logTag = null,
+  idempotencyKey = null,
+  maxRetries = 1,
+  retryDelayMs = 150,
+  mailer = defaultMailer,
+  cache,
+}) =>
+  sendMailWithRetryAndIdempotency({
     to,
     subject,
     html,
+    requireRecipient,
+    logTag,
+    idempotencyKey,
+    maxRetries,
+    retryDelayMs,
+    mailer,
+    ...(cache ? { cache } : {}),
   });
-
-  if (logTag) {
-    console.log(`[EmailService] [${logTag}] Đã gửi email tới ${to} (Subject: "${subject}")`);
-  }
-  return result;
-};
 
 // 1. Gửi email thông báo đơn nghỉ được duyệt
 const sendLeaveApprovedEmail = ({ to, fullName, fromDate, toDate, approvalNote = '', mailer = defaultMailer }) =>

@@ -204,6 +204,13 @@ Rà soát `server/services/heThong/`, cấu hình MinIO/Redis, auth, notificatio
 
 **Nghiệm thu:** không có đường tải tệp bỏ qua quyền; lỗi hạ tầng không bị báo thành thành công.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 7 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-7-auth-tep-audit-thong-bao-2026-12-06.md`](./dot-7-auth-tep-audit-thong-bao-2026-12-06.md).
+
+- Đã tách hoàn toàn quyết định quyền tải tệp & phân loại tệp nhạy cảm (`FILE_SENSITIVITY_LEVELS`, `classifyFileByName`, `authorizeDownloadPolicy`) sang `server/services/heThong/chinhSachQuyenTep.helper.js`, làm mỏng `taiTep.controller.js` (`172 → 128` LOC, `-25.6%`, `dupBlocks 5 → 0`) qua 1 cổng kiểm tra quyền duy nhất và bổ sung `readStoredFileStream` trong `taiTep.service.js` phân biệt rạch ròi `404 FILE_NOT_FOUND` vs `503 STORAGE_UNAVAILABLE` (không che giấu lỗi hạ tầng).
+- Đã tách điều phối gửi email sang `server/services/heThong/dieuPhoiGuiEmail.helper.js` (`sendMailWithRetryAndIdempotency` hỗ trợ retry + idempotency key + ném `503 EMAIL_DELIVERY_FAILED` khi lỗi SMTP và `executePostCommitSideEffect` chuẩn hóa trạng thái `completed`/`degraded` sau commit SQL), nối vào `guiEmail.service.js`; bổ sung compensation xóa object MinIO trong `xacThuc.service.js:updateAvatar` nếu `user.save()` thất bại.
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **67/67 PASS** (gồm 3 unit/seam tests với `dieuPhoiGuiEmail.helper.js` **95.54%**, `chinhSachQuyenTep.helper.js` **93.22%** + 2 runtime HTTP/SQL tests Auth rotation/logout, 6 tuyến tải tệp nhạy cảm chặn 401/403, Audit RBAC & Thông báo); `npm run test:client` **8/8 PASS**; `npm run build` **PASS** (5.67s); `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: MinIO/SMTP/Redis live không bật trong CI (kiểm chứng lỗi 404/503 storage và retry/idempotency/503 email bằng DI seam; Redis dùng `In-Memory Fallback`).
+
 ### Đợt 8 — AI và RAG
 
 Rà soát `server/services/ai/` và các API/hook liên quan.

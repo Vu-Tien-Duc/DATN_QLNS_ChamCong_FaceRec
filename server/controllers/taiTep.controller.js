@@ -1,13 +1,11 @@
-// Tải lên tệp đính kèm và phân quyền stream tải tệp từ MinIO / lưu trữ cục bộ
+// Tải lên tệp đính kèm và phân quyền stream tải tệp qua một điểm kiểm tra chính sách duy nhất (không nuốt lỗi 503 hạ tầng).
 const path = require('path');
 const { sendSuccess, sendError, getBaseUrl } = require('../utils/phanHoiHttp');
-const minioStorage = require('../config/minio');
 const { verifyToken } = require('../middlewares/xacThuc.middleware');
 const { validateFileMagicBytes } = require('../middlewares/taiTep.middleware');
-const { hasAnyActiveRole } = require('../utils/vaiTro.utils');
 const taiTepService = require('../services/heThong/taiTep.service');
 
-// Tải lên một tệp đính kèm lên MinIO hoặc lưu trữ cục bộ
+// Tải lên một tệp đính kèm lên Object Storage
 const uploadSingleFile = async (req, res, next) => {
   try {
     const file = req.file || (req.files && req.files.length > 0 ? req.files[0] : null);
@@ -51,7 +49,44 @@ const uploadSingleFile = async (req, res, next) => {
   }
 };
 
-// Kiểm tra quyền truy cập và tải tệp xuống theo chính sách của tệp
+// Đọc và truyền luồng dữ liệu tệp từ Storage về HTTP response (giữ nguyên status 404/503 từ adapter)
+const streamStoredFile = async (res, objectKey, isPublic) => {
+  try {
+    const fileStream = await taiTepService.readStoredFileStream(objectKey);
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Type': fileStream.contentType || 'application/octet-stream',
+      'Cache-Control': isPublic ? 'public, max-age=86400' : 'private, no-store',
+    });
+
+    const stream = fileStream.stream;
+    stream.on('error', (streamError) => {
+      console.error('[Stream MinIO Error]:', streamError?.message || streamError);
+      if (!res.headersSent) {
+        return sendError(res, 'Lỗi đọc luồng tệp từ hệ thống lưu trữ.', null, 500, 'STORAGE_STREAM_ERROR');
+      }
+      res.destroy(streamError);
+    });
+    res.on('close', () => {
+      if (typeof stream.destroy === 'function' && !stream.destroyed) {
+        stream.destroy();
+      }
+    });
+
+    return stream.pipe(res);
+  } catch (err) {
+    const status = err?.statusCode || 503;
+    return sendError(
+      res,
+      err?.message || 'Hệ thống lưu trữ Object Storage tạm thời không khả dụng.',
+      null,
+      status,
+      err?.errorCode || 'STORAGE_UNAVAILABLE'
+    );
+  }
+};
+
+// Kiểm tra quyền truy cập qua 1 cổng chính sách duy nhất và tải tệp xuống
 const downloadFile = async (req, res, next) => {
   try {
     const rawFilename = req.params.filename;
@@ -66,102 +101,23 @@ const downloadFile = async (req, res, next) => {
     const policy = await taiTepService.resolveDownloadPolicy(safeFilename);
 
     if (policy.access === 'public') {
-      return streamMinioFile(res, policy.objectKey, true);
-    }
-    if (policy.access === 'face') {
-      return verifyToken(req, res, (authError) => {
-        if (authError) return next(authError);
-        taiTepService
-          .canAccessFaceImage(req.user, policy.ownerId)
-          .then((result) => {
-            if (!result.allowed) {
-              return sendError(res, 'Bạn không có quyền truy cập ảnh sinh trắc học này.', null, 403);
-            }
-            return streamMinioFile(res, policy.objectKey, false);
-          })
-          .catch(next);
-      });
-    }
-    if (policy.access === 'restricted_admin') {
-      return verifyToken(req, res, (authError) => {
-        if (authError) return next(authError);
-        if (hasAnyActiveRole(req.user, ['admin', 'bgh'])) {
-          return streamMinioFile(res, policy.objectKey, false);
-        }
-        return sendError(res, 'Bạn không có quyền truy cập tệp nội bộ chưa liên kết này.', null, 403);
-      });
-    }
-
-    if (policy.access === 'pending_attachment') {
-      return verifyToken(req, res, (authError) => {
-        if (authError) return next(authError);
-        const isUploader = policy.ownerId && String(req.user?.id) === policy.ownerId;
-        if (isUploader || hasAnyActiveRole(req.user, ['admin', 'bgh'])) {
-          return streamMinioFile(res, policy.objectKey, false);
-        }
-        return sendError(res, 'Bạn không có quyền xem trước tệp đính kèm tạm thời của người khác.', null, 403);
-      });
-    }
-
-    if (policy.access === 'attendance_evidence') {
-      return verifyToken(req, res, (authError) => {
-        if (authError) return next(authError);
-        taiTepService
-          .canAccessAttendanceEvidence(req.user, policy.ownerId)
-          .then((result) => {
-            if (!result.allowed) {
-              return sendError(res, result.message, null, 403);
-            }
-            return streamMinioFile(res, policy.objectKey, false);
-          })
-          .catch(next);
-      });
+      return streamStoredFile(res, policy.objectKey, true);
     }
 
     return verifyToken(req, res, (authError) => {
       if (authError) return next(authError);
       taiTepService
-        .canAccessLeaveAttachment(req.user, policy.ownerId)
-        .then((result) => {
-          if (!result.allowed) {
-            return sendError(res, result.message, null, 403);
+        .authorizeDownloadPolicy(req.user, policy)
+        .then((decision) => {
+          if (!decision.allowed) {
+            return sendError(res, decision.message, null, decision.status || 403);
           }
-          return streamMinioFile(res, policy.objectKey, false);
+          return streamStoredFile(res, policy.objectKey, false);
         })
         .catch(next);
     });
   } catch (error) {
     return next(error);
-  }
-};
-
-// Đọc và truyền luồng dữ liệu tệp từ MinIO/cục bộ về HTTP response
-const streamMinioFile = async (res, objectKey, isPublic) => {
-  try {
-    const fileStream = await minioStorage.getObjectStream(objectKey);
-    res.set({
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Type': fileStream.contentType || 'application/octet-stream',
-      'Cache-Control': isPublic ? 'public, max-age=86400' : 'private, no-store',
-    });
-
-    const stream = fileStream.stream;
-    stream.on('error', (streamError) => {
-      console.error('[Stream MinIO Error]:', streamError?.message || streamError);
-      if (!res.headersSent) {
-        return sendError(res, 'Lỗi đọc luồng tệp từ hệ thống lưu trữ.', null, 500);
-      }
-      res.destroy(streamError);
-    });
-    res.on('close', () => {
-      if (typeof stream.destroy === 'function' && !stream.destroyed) {
-        stream.destroy();
-      }
-    });
-
-    return stream.pipe(res);
-  } catch {
-    return sendError(res, 'Không tìm thấy tệp trên hệ thống lưu trữ Object Storage.', null, 404);
   }
 };
 
