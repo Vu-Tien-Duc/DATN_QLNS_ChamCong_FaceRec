@@ -222,6 +222,14 @@ Rà soát `server/services/ai/` và các API/hook liên quan.
 
 **Nghiệm thu:** thêm provider hoặc thay thứ tự fallback không yêu cầu sửa toàn bộ luồng xử lý hội thoại.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 8 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-8-ai-va-rag-2026-12-06.md`](./dot-8-ai-va-rag-2026-12-06.md).
+
+- Đã chuẩn hóa hợp đồng adapter nhà cung cấp tại `server/services/ai/hopDongNhaCungCapAi.helper.js` (gồm `normalizeProviderError`, `createGeminiProviderAdapter`, `createOpenAICompatibleProviderAdapter`, `createOfflineMockProviderAdapter` cắt đứt reverse dependency sang `nguCanhAi.service.js`) và rút gọn `server/services/ai/nhaCungCapAi.service.js` (`481 → 335` LOC, CC `126 → 70`, dupBlocks `17 → 5`) thành AI Gateway thuần (`createAiGateway` + `registerProvider`) hỗ trợ thêm nhà cung cấp hoặc đổi thứ tự failover không cần sửa luồng hội thoại.
+- Đã tách chuẩn bị hội thoại/RAG (`chuanBiHoiThoaiAi.helper.js`), vòng đời SSE streaming & header tệp (`luongSseAi.helper.js`), kiểm toán không chặn (`kiemToanAi.helper.js`) và rút gọn `troLyAi.service.js` (`536 → 257` LOC, CC `103 → 13`, `dupBlocks 8 → 0`), `troLyAi.controller.js` (`282 → 223` LOC, CC `79 → 51`).
+- Đã tách pipeline RAG theo từng chặng: chấm điểm/xếp hạng thuần 0 DB (`xepHangRag.helper.js`, **90.86%**), nạp tài liệu + compensation xóa MinIO khi SQL lỗi (`napTaiLieuRag.helper.js`, **83.49%**), rút gọn `khoTriThucRag.service.js` (`491 → 162` LOC, CC `101 → 20`) thành retriever có RBAC defense-in-depth + facade tương thích ngược; tách frontend hook `src/hooks/useTaiLieuRagTrongHopThoai.ts` từ `useHopThoaiAi.ts` (`485 → 409` LOC, CC `125 → 90`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` đạt **74/74 PASS (12 suites)** trên `DATN_QLNS_ChamCong_FaceRec_test` (gồm 5 unit/seam tests + 2 runtime HTTP/SQL/SSE tests Đợt 8); `npm run test:client` **10/10 PASS (4 suites)**; `npm run build` **PASS (6.26s)**; `npm run lint` **0 errors, 40 warnings**; `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Không gọi live network tới Gemini/Groq/DeepSeek hay MinIO/Redis cục bộ (`NOT RUN` đối với live external providers); toàn bộ kịch bản timeout, 401/403 auth, failover, stream cancel, thiếu bằng chứng RAG, nguồn trích dẫn và MinIO rollback đã kiểm chứng xác định qua DI seam và SQL test DB.
+
 ### Đợt 9 — Frontend toàn hệ thống
 
 Rà soát hook, page, component, API service và store trong `src/`.

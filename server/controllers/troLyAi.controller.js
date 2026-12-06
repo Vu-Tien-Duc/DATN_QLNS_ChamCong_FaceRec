@@ -1,4 +1,4 @@
-// Trợ lý AI HTTP Controller: nhận request, điều phối tới troLyAi.service và trả phản hồi JSON
+// Trợ lý AI HTTP Controller: nhận request, điều phối tới troLyAi.service và trả phản hồi JSON / SSE
 const {
   isAiAdminUser,
   processAiChat,
@@ -11,15 +11,10 @@ const {
   getRagDocumentFile,
   removeRagDocument,
 } = require('../services/ai/troLyAi.service');
-
-const RAG_CONTENT_TYPES = {
-  pdf: 'application/pdf',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  doc: 'application/msword',
-  txt: 'text/plain; charset=utf-8',
-  md: 'text/markdown; charset=utf-8',
-};
-const RAG_INLINE_SAFE_TYPES = new Set(['pdf', 'txt', 'md']);
+const {
+  createSseStreamSession,
+  buildRagFileResponseHeaders,
+} = require('../services/ai/luongSseAi.helper');
 
 const formatChatControllerError = (error, user) => {
   const status = error.statusCode || error.status || 500;
@@ -51,60 +46,23 @@ const chat = async (req, res) => {
 
 // POST /api/tro-ly-ai/tro-chuyen-stream - Trò chuyện AI dạng SSE Streaming
 const chatStream = async (req, res) => {
-  const abortController = new AbortController();
-  let headersSent = false;
-  let keepaliveTimer = null;
-
-  const ensureStreamHeaders = () => {
-    if (headersSent || res.headersSent) return;
-    headersSent = true;
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    if (typeof res.flushHeaders === 'function') {
-      res.flushHeaders();
-    }
-  };
-
-  const writeSseEvent = (event, payload) => {
-    if (res.writableEnded || abortController.signal.aborted) return;
-    ensureStreamHeaders();
-    res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-  };
-
-  const ensureKeepaliveActive = () => {
-    if (keepaliveTimer || res.writableEnded || abortController.signal.aborted) return;
-    ensureStreamHeaders();
-    res.write(': stream-open\n\n');
-    keepaliveTimer = setInterval(() => {
-      if (!res.writableEnded && !abortController.signal.aborted) {
-        res.write(': keepalive\n\n');
-      }
-    }, 10000);
-  };
-
-  res.on('close', () => {
-    if (!res.writableEnded && !res.writableFinished) {
-      abortController.abort();
-    }
-  });
+  const sse = createSseStreamSession(res);
 
   try {
     const responseData = await processAiChatStream({
       body: req.body,
       file: req.file || null,
       currentUser: req.user,
-      signal: abortController.signal,
+      signal: sse.signal,
       onStatus: (statusPayload) => {
-        if (res.writableEnded || abortController.signal.aborted) return;
-        ensureKeepaliveActive();
-        writeSseEvent('status', statusPayload);
+        if (sse.isAborted()) return;
+        sse.ensureKeepaliveActive();
+        sse.writeEvent('status', statusPayload);
       },
       onReady: (prep) => {
-        if (res.writableEnded || abortController.signal.aborted) return;
-        ensureKeepaliveActive();
-        writeSseEvent('status', {
+        if (sse.isAborted()) return;
+        sse.ensureKeepaliveActive();
+        sse.writeEvent('status', {
           stage: 'generating',
           mode: prep?.selectedMode,
           ragMode: prep?.ragMode,
@@ -112,29 +70,27 @@ const chatStream = async (req, res) => {
           message: 'Đang tổng hợp câu trả lời...',
         });
       },
-      onChunk: (delta) => writeSseEvent('chunk', { delta }),
+      onChunk: (delta) => sse.writeEvent('chunk', { delta }),
     });
-    if (!abortController.signal.aborted && !res.writableEnded) {
-      writeSseEvent('done', { success: true, data: responseData });
-      res.end();
+
+    if (!sse.isAborted() && !res.writableEnded) {
+      sse.writeEvent('done', { success: true, data: responseData });
+      sse.end();
     }
   } catch (error) {
-    if (abortController.signal.aborted) {
-      if (!res.writableEnded) res.end();
+    if (sse.isAborted()) {
+      sse.end();
       return;
     }
     console.error('[AI Controller] Lỗi khi xử lý chat stream:', error);
     const { status, body } = formatChatControllerError(error, req.user);
-    if (!headersSent && !res.headersSent) {
+    if (!sse.hasStartedStreaming()) {
       return res.status(status).json(body);
     }
-    writeSseEvent('error', body);
-    if (!res.writableEnded) res.end();
+    sse.writeEvent('error', body);
+    sse.end();
   } finally {
-    if (keepaliveTimer) {
-      clearInterval(keepaliveTimer);
-      keepaliveTimer = null;
-    }
+    sse.cleanup();
   }
 };
 
@@ -202,27 +158,12 @@ const getDocumentDetail = async (req, res) => {
 const downloadOrViewDocumentFile = async (req, res) => {
   try {
     const { doc, fileStream } = await getRagDocumentFile(req.params.id, req.user);
-    const fileType = String(doc.loai_tep || '').toLowerCase();
-    const isInlineRequested = String(req.query?.xem || '') === '1';
-    const disposition = isInlineRequested && RAG_INLINE_SAFE_TYPES.has(fileType) ? 'inline' : 'attachment';
-    const contentType = RAG_CONTENT_TYPES[fileType] || doc.mime_type || fileStream.contentType || 'application/octet-stream';
-    const rawFileName = String(doc.ten_tep_goc || `${doc.tieu_de || 'tai-lieu'}.${fileType || 'bin'}`);
-    const fallbackAsciiName = rawFileName
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .replace(/[^a-zA-Z0-9._-]/g, '_');
-    const encodedName = encodeURIComponent(rawFileName);
-
-    res.set({
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
-      'Content-Type': contentType,
-      'Content-Disposition': `${disposition}; filename="${fallbackAsciiName}"; filename*=UTF-8''${encodedName}`,
+    const headers = buildRagFileResponseHeaders({
+      doc,
+      fileStream,
+      isInlineRequested: String(req.query?.xem || '') === '1',
     });
-    if (fileStream.size) {
-      res.set('Content-Length', String(fileStream.size));
-    }
+    res.set(headers);
 
     const stream = fileStream.stream;
     stream.on('error', (streamError) => {

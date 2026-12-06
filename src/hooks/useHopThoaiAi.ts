@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { aiApi, AIChatMessage, AIDocumentItem } from '@/services/troLyAi.api';
+import { aiApi, AIChatMessage } from '@/services/troLyAi.api';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import {
   getHistoryStorageKey,
   loadStoredMessages,
   saveStoredMessages,
 } from '@/components/troLyAi/troLyAi.helpers';
+import { useTaiLieuRagTrongHopThoai } from './useTaiLieuRagTrongHopThoai';
 
 /**
- * Custom hook quản lý trạng thái, streaming chat, đính kèm tệp và Kho tài liệu RAG cho Trợ lý AI
+ * Custom hook quản lý trạng thái hội thoại, SSE streaming và đính kèm tệp cho Trợ lý AI
+ * (kết hợp với useTaiLieuRagTrongHopThoai cho Kho tài liệu RAG)
  */
 export function useHopThoaiAi() {
   const { user } = useAuthStore();
@@ -27,25 +29,32 @@ export function useHopThoaiAi() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
 
-  // Kho tài liệu RAG (AI tự động tra cứu khi câu hỏi liên quan)
-  const [ragDocuments, setRagDocuments] = useState<AIDocumentItem[]>([]);
-  const [canUploadSchoolWide, setCanUploadSchoolWide] = useState(false);
-  const [showRagPanel, setShowRagPanel] = useState(false);
-  const [isLoadingDocs, setIsLoadingDocs] = useState(false);
-  const [isUploadingRag, setIsUploadingRag] = useState(false);
-  const [ragUploadScope, setRagUploadScope] = useState<'ca_nhan' | 'toan_truong'>('toan_truong');
+  const {
+    ragDocuments,
+    canUploadSchoolWide,
+    showRagPanel,
+    setShowRagPanel,
+    isLoadingDocs,
+    isUploadingRag,
+    ragUploadScope,
+    setRagUploadScope,
+    ragFileInputRef,
+    fetchRagDocuments,
+    resetRagDocuments,
+    handleUploadRagDocument,
+    handleDeleteRagDocument,
+    handleOpenOrDownloadRagDoc,
+  } = useTaiLieuRagTrongHopThoai({ userId: user?.id });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const chatFileInputRef = useRef<HTMLInputElement>(null);
-  const ragFileInputRef = useRef<HTMLInputElement>(null);
   const createdBlobUrlsRef = useRef<string[]>([]);
   const lastUserIdRef = useRef<string | undefined>(user?.id);
   const chatAbortControllerRef = useRef<AbortController | null>(null);
 
   const isPendingImage = Boolean(pendingFile && pendingFile.type.startsWith('image/'));
 
-  // Scroll xuống cuối tin nhắn
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, []);
@@ -59,7 +68,7 @@ export function useHopThoaiAi() {
     createdBlobUrlsRef.current = [];
   }, []);
 
-  // Chỉ thu hồi toàn bộ ObjectURL và hủy luồng chat khi unmount component
+  // Thu hồi toàn bộ ObjectURL và hủy luồng chat khi unmount component
   useEffect(() => {
     return () => {
       chatAbortControllerRef.current?.abort();
@@ -78,7 +87,7 @@ export function useHopThoaiAi() {
     };
     window.addEventListener('ntu:open-ai-hub', handleOpenFromSidebar);
     return () => window.removeEventListener('ntu:open-ai-hub', handleOpenFromSidebar);
-  }, []);
+  }, [setShowRagPanel]);
 
   // Chuyển hoặc khôi phục lịch sử riêng theo từng tài khoản khi đăng nhập / đăng xuất
   useEffect(() => {
@@ -87,12 +96,12 @@ export function useHopThoaiAi() {
       revokeAllSessionBlobUrls();
       const restored = loadStoredMessages(user?.id);
       setMessages(restored);
-      setRagDocuments([]);
+      resetRagDocuments();
       setPendingFile(null);
       setPendingPreviewUrl(null);
       setShowPrompts(restored.length === 0);
     }
-  }, [user?.id, revokeAllSessionBlobUrls]);
+  }, [user?.id, revokeAllSessionBlobUrls, resetRagDocuments]);
 
   // Lưu tự động lịch sử trò chuyện riêng theo tài khoản đang đăng nhập
   useEffect(() => {
@@ -102,22 +111,6 @@ export function useHopThoaiAi() {
   }, [messages, streamingMessageId, user?.id]);
 
   // Tải danh sách tài liệu RAG khi mở hộp thoại chat
-  const fetchRagDocuments = useCallback(async () => {
-    if (!user) return;
-    setIsLoadingDocs(true);
-    try {
-      const docRes = await aiApi.getDocuments().catch(() => null);
-      if (docRes?.success && docRes.data) {
-        setRagDocuments(docRes.data.documents || []);
-        setCanUploadSchoolWide(Boolean(docRes.data.canUploadSchoolWide));
-      }
-    } catch (err) {
-      console.warn('Không thể tải dữ liệu tài liệu RAG:', err);
-    } finally {
-      setIsLoadingDocs(false);
-    }
-  }, [user]);
-
   useEffect(() => {
     if (isOpen && user) {
       fetchRagDocuments();
@@ -186,76 +179,6 @@ export function useHopThoaiAi() {
           break;
         }
       }
-    }
-  };
-
-  const handleUploadRagDocument = async (file: File) => {
-    if (!canUploadSchoolWide) {
-      toast.error('Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho RAG.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Tài liệu RAG tối đa 10MB.');
-      return;
-    }
-    setIsUploadingRag(true);
-    try {
-      const res = await aiApi.uploadDocument(file, {
-        scope: ragUploadScope,
-      });
-      if (res.success && res.data) {
-        const isDuplicate = Boolean((res as any).isDuplicate);
-        toast.success(
-          isDuplicate
-            ? res.message || `Tài liệu "${res.data.tieu_de}" đã có sẵn trong Kho RAG.`
-            : `Đã nạp "${res.data.tieu_de}" (${res.data.tong_so_doan || 0} đoạn) vào Kho RAG!`
-        );
-        setRagDocuments((prev) => [res.data, ...prev.filter((d) => d.id !== res.data.id)]);
-        setShowRagPanel(true);
-      } else {
-        throw new Error(res.message || 'Nạp tài liệu thất bại.');
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || err.message || 'Không thể nạp tài liệu vào Kho RAG.');
-    } finally {
-      setIsUploadingRag(false);
-      if (ragFileInputRef.current) ragFileInputRef.current.value = '';
-    }
-  };
-
-  const handleDeleteRagDocument = async (docId: string, title: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm(`Xóa tài liệu "${title}" khỏi kho AI RAG?`)) return;
-    try {
-      const res = await aiApi.deleteDocument(docId);
-      if (res.success) {
-        toast.success('Đã xóa tài liệu khỏi kho RAG.');
-        setRagDocuments((prev) => prev.filter((d) => d.id !== docId));
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || err.message || 'Không thể xóa tài liệu.');
-    }
-  };
-
-  const handleOpenOrDownloadRagDoc = async (doc: AIDocumentItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const isPdf = String(doc.loai_tep || '').toLowerCase() === 'pdf';
-    try {
-      const { blob } = await aiApi.fetchDocumentBlob(doc.id, isPdf);
-      const url = URL.createObjectURL(blob);
-      if (isPdf) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      } else {
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = doc.ten_tep_goc || `${doc.tieu_de || 'tai-lieu'}.${doc.loai_tep || 'bin'}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Không thể mở tệp tài liệu.');
     }
   };
 
@@ -374,11 +297,12 @@ export function useHopThoaiAi() {
       } else {
         throw new Error(res.message || 'Không thể nhận phản hồi từ AI.');
       }
-    } catch (err: any) {
-      if (err?.name === 'AbortError' && requestController.signal.aborted && !hasCreatedStreamBubble) {
+    } catch (err: unknown) {
+      const errorObj = err as { name?: string; response?: { data?: { message?: string } }; message?: string };
+      if (errorObj?.name === 'AbortError' && requestController.signal.aborted && !hasCreatedStreamBubble) {
         return;
       }
-      const errText = err.response?.data?.message || err.message || 'Lỗi mạng';
+      const errText = errorObj.response?.data?.message || errorObj.message || 'Lỗi mạng';
       if (hasCreatedStreamBubble) {
         setMessages((prev) =>
           prev.map((m) =>
