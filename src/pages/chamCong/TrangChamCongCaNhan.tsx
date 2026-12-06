@@ -64,10 +64,6 @@ export const AttendanceMe: React.FC = () => {
     setQrInputToken,
     isSubmittingManual,
     coords,
-    gpsLoading,
-    gpsError,
-    gpsPermission,
-    refreshGpsLocation,
     campusDistance,
     campusName,
     giaiTrinhModal,
@@ -381,12 +377,6 @@ export const AttendanceMe: React.FC = () => {
         manualAction={manualAction}
         setManualAction={setManualAction}
         coords={coords}
-        gpsLoading={gpsLoading}
-        gpsError={gpsError}
-        gpsPermission={gpsPermission}
-        onRefreshLocation={() => {
-          void refreshGpsLocation();
-        }}
         campusDistance={campusDistance}
         campusName={campusName}
         isSubmittingManual={isSubmittingManual}

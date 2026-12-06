@@ -7,12 +7,8 @@ import { shiftApi, ShiftItem } from '../services/caLamViec.api';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { audioFeedback } from '../utils/amThanh';
 import { cameraManager } from '../utils/quanLyCamera';
-import {
-  getReliableAttendanceLocation,
-  checkAttendanceGpsPermission,
-  type AttendanceGpsResult,
-  type GpsPermissionState,
-} from '../utils/attendanceGps';
+import { getReliableAttendanceLocation } from '../utils/attendanceGps';
+import type { AttendanceGpsResult } from '../utils/attendanceGps';
 import { useKioskQrDong } from './useKioskQrDong';
 
 export interface CampusConfig {
@@ -67,7 +63,6 @@ export function useDiemDanhTrucTuyenVaQr({
   const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [gpsLoading, setGpsLoading] = useState<boolean>(false);
   const [gpsError, setGpsError] = useState<string>('');
-  const [gpsPermission, setGpsPermission] = useState<GpsPermissionState>('unknown');
 
   const [shifts, setShifts] = useState<ShiftItem[]>([]);
   const [selectedShiftId, setSelectedShiftId] = useState<string>('');
@@ -158,29 +153,21 @@ export function useDiemDanhTrucTuyenVaQr({
   }, []);
 
   const refreshLocation = useCallback(async (): Promise<AttendanceGpsResult> => {
-    const initialPerm = await checkAttendanceGpsPermission();
-    setGpsPermission(initialPerm);
-
-    if (initialPerm === 'unsupported') {
-      const result: AttendanceGpsResult = {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      const result = {
         location: null,
         error: 'Trình duyệt không hỗ trợ định vị GPS.',
-        permissionState: 'unsupported',
       };
       setCoords(null);
-      setGpsError(result.error || '');
+      setGpsError(result.error);
       return result;
     }
-
     setGpsLoading(true);
     setGpsError('');
     try {
       const result = await getReliableAttendanceLocation();
       setCoords(result.location);
       setGpsError(result.error || '');
-      if (result.permissionState) {
-        setGpsPermission(result.permissionState);
-      }
       return result;
     } finally {
       setGpsLoading(false);
@@ -271,29 +258,22 @@ export function useDiemDanhTrucTuyenVaQr({
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const gpsResult = await refreshLocation();
-      if (!gpsResult.location || gpsResult.error) {
-        audioFeedback.playWarningBeep();
-        toast.error(
-          gpsResult.error ||
-            'Chấm công trực tuyến bắt buộc phải bật GPS và cấp quyền truy cập vị trí.'
-        );
-        return;
-      }
-      const currentCoords = gpsResult.location;
+      const { location: currentCoords } = await refreshLocation();
       const payload: AttendanceManualActionPayload = {
         phuong_thuc: 'gps_mobile',
         thiet_bi_id: 'WEB_ONLINE',
-        vi_do: currentCoords.lat,
-        kinh_do: currentCoords.lng,
-        do_chinh_xac: currentCoords.accuracy,
-        toa_do: {
+      };
+      if (selectedShiftId) payload.ca_id = selectedShiftId;
+      if (currentCoords) {
+        payload.vi_do = currentCoords.lat;
+        payload.kinh_do = currentCoords.lng;
+        payload.toa_do = {
           vi_do: currentCoords.lat,
           kinh_do: currentCoords.lng,
           do_chinh_xac: currentCoords.accuracy,
-        },
-      };
-      if (selectedShiftId) payload.ca_id = selectedShiftId;
+        };
+        payload.do_chinh_xac = currentCoords.accuracy;
+      }
 
       const data =
         actionType === 'check_out'
@@ -464,7 +444,6 @@ export function useDiemDanhTrucTuyenVaQr({
     coords,
     gpsLoading,
     gpsError,
-    gpsPermission,
     shifts,
     selectedShiftId,
     setSelectedShiftId,
