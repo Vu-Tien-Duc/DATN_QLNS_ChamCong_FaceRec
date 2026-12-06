@@ -1,4 +1,4 @@
-// Phê duyệt, từ chối và hủy đơn nghỉ phép đa cấp (Khoa -> BGH), chặn tự duyệt và đồng bộ/hoàn tác bảng công.
+// Phê duyệt, từ chối và hủy đơn nghỉ phép đa cấp (Khoa -> BGH), chặn tự duyệt và đồng bộ/hoàn tác bảng công nguyên tử.
 const {
   DonNghiPhep,
   LichSuDuyetDon,
@@ -24,6 +24,8 @@ const {
   assertExpectedVersion,
   formatAndEmitLeaveUpdate,
   assertSufficientAnnualLeaveQuota,
+} = require('./quyenVaPhienBanDon.helper');
+const {
   applyMissingCheckOutApproval,
   syncScheduleExceptionsOnApproval,
   retroactiveSyncAttendanceOnApproval,
@@ -31,28 +33,27 @@ const {
   cleanupScheduleExceptionsOnCancel,
 } = require('./dongBoChamCongDonTu.helper');
 
+const OPTIMISTIC_CONFLICT_MSG =
+  'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.';
+
+// Khóa bản ghi đơn trong transaction để đảm bảo chuyển trạng thái nguyên tử
 const lockLeaveRequestForTransition = async (id, currentStatus, expectedVersion, transaction) => {
   const lockedRequest = await DonNghiPhep.findByPk(id, {
     lock: transaction.LOCK.UPDATE,
     transaction,
   });
   if (!lockedRequest || lockedRequest.trang_thai !== currentStatus) {
-    throw new ServiceError(
-      'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.',
-      409,
-      'OPTIMISTIC_LOCK_CONFLICT'
-    );
+    throw new ServiceError(OPTIMISTIC_CONFLICT_MSG, 409, 'OPTIMISTIC_LOCK_CONFLICT');
   }
   assertExpectedVersion(lockedRequest, expectedVersion);
   return lockedRequest;
 };
 
-// Phê duyệt đơn theo phân cấp Khoa -> BGH và đồng bộ công / lịch khi duyệt cuối
-const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, so_tiet_xac_nhan, currentUser, dia_chi_ip }) => {
+// Nạp đơn, kiểm tra UUID, phiên bản, trạng thái đang chờ và thẩm quyền duyệt
+const loadAndValidatePendingForApprover = async ({ id, expectedVersion, currentUser }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
   }
-
   const request = await DonNghiPhep.findByPk(String(id));
   if (!request) {
     throw new ServiceError('Không tìm thấy đơn xin.', 404);
@@ -70,11 +71,62 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
     throw new ServiceError(permCheck.message, permCheck.status || 403, permCheck.errorCode || null);
   }
 
-  const cleanNote = typeof ghi_chu_duyet === 'string' ? ghi_chu_duyet.trim() : '';
-  const currentUserId = currentUser.id;
   const isBghOrHrActor = hasAnyActiveRole(currentUser, ['admin', 'bgh', 'tccb']);
   const currentLevel = currentStatus === 'pending_bgh' ? 2 : 1;
   const approvalLevelLabel = isBghOrHrActor || currentLevel === 2 ? 'bgh' : 'khoa';
+
+  return { request, currentStatus, isBghOrHrActor, currentLevel, approvalLevelLabel };
+};
+
+// Ghi nhật ký kiểm toán sau khi SQL đã commit (không làm lỗi response chính)
+const recordLeaveAudit = ({ nguoi_thuc_hien_id, hanh_dong, doi_tuong_id, loai_doi_tuong = 'don_nghi_phep', dia_chi_ip, chi_tiet }) => {
+  NhatKyKiemToan.create({
+    nguoi_thuc_hien_id,
+    loai_chu_the: 'user',
+    hanh_dong,
+    doi_tuong_id: String(doi_tuong_id),
+    loai_doi_tuong,
+    dia_chi_ip: dia_chi_ip || null,
+    ...(chi_tiet ? { chi_tiet } : {}),
+  }).catch((err) => console.error('[AuditLog Error]:', err.message));
+};
+
+// Gửi email thông báo duyệt/từ chối đơn sau khi SQL đã commit
+const notifyApplicantLeaveEmail = async ({ updatedRequest, request, type, note }) => {
+  const applicant =
+    updatedRequest?.nguoi_dung?.email
+      ? updatedRequest.nguoi_dung
+      : await NguoiDung.findByPk(request.nguoi_dung_id, { attributes: ['id', 'email', 'ho_ten'] });
+  const { user: mailUser, pass: mailPass } = resolveSmtpCredentials(String(process.env.EMAIL_HOST || 'smtp.gmail.com').trim());
+  if (!applicant?.email || !mailUser || !mailPass) return;
+
+  if (type === 'approved') {
+    sendLeaveApprovedEmail({
+      to: applicant.email,
+      fullName: applicant.ho_ten || 'Thầy/Cô',
+      fromDate: request.ngay_bat_dau,
+      toDate: request.ngay_ket_thuc,
+      approvalNote: note,
+    }).catch((mailError) => console.error('Gửi email duyệt đơn thất bại:', mailError.message));
+    return;
+  }
+
+  sendLeaveRejectedEmail({
+    to: applicant.email,
+    fullName: applicant.ho_ten || 'Thầy/Cô',
+    fromDate: request.ngay_bat_dau,
+    toDate: request.ngay_ket_thuc,
+    rejectionReason: note,
+  }).catch((mailError) => console.error('Gửi email từ chối đơn thất bại:', mailError.message));
+};
+
+// Phê duyệt đơn theo phân cấp Khoa -> BGH và đồng bộ công / lịch nguyên tử khi duyệt cuối
+const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, so_tiet_xac_nhan, currentUser, dia_chi_ip }) => {
+  const { request, currentStatus, isBghOrHrActor, currentLevel, approvalLevelLabel } =
+    await loadAndValidatePendingForApprover({ id, expectedVersion, currentUser });
+
+  const cleanNote = typeof ghi_chu_duyet === 'string' ? ghi_chu_duyet.trim() : '';
+  const currentUserId = currentUser.id;
   const requiredLevels = Number(request.so_ngay ?? 1) > 3 ? 2 : 1;
   const isFinalApproval = isBghOrHrActor || currentLevel >= requiredLevels;
   const nextStatus = isFinalApproval ? 'approved' : 'pending_bgh';
@@ -106,13 +158,8 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
       },
       { where: { id: lockedRequest.id, trang_thai: currentStatus }, transaction }
     );
-
     if (affectedCount !== 1) {
-      throw new ServiceError(
-        'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.',
-        409,
-        'OPTIMISTIC_LOCK_CONFLICT'
-      );
+      throw new ServiceError(OPTIMISTIC_CONFLICT_MSG, 409, 'OPTIMISTIC_LOCK_CONFLICT');
     }
 
     await LichSuDuyetDon.create(
@@ -136,23 +183,20 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
   });
 
-  NhatKyKiemToan.create({
+  recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,
-    loai_chu_the: 'user',
     hanh_dong: isFinalApproval ? 'APPROVE_LEAVE_FINAL' : `APPROVE_LEAVE_LEVEL_${currentLevel}`,
-    doi_tuong_id: String(request.id),
-    loai_doi_tuong: 'don_nghi_phep',
-    dia_chi_ip: dia_chi_ip || null,
-  }).catch((err) => console.error('[AuditLog Error]:', err.message));
+    doi_tuong_id: request.id,
+    dia_chi_ip,
+  });
 
   if (isFinalApproval && request.giang_vien_day_thay_id) {
-    NhatKyKiemToan.create({
+    recordLeaveAudit({
       nguoi_thuc_hien_id: currentUserId,
-      loai_chu_the: 'user',
       hanh_dong: 'ASSIGN_SUBSTITUTE_LECTURER',
-      doi_tuong_id: String(request.giang_vien_day_thay_id),
+      doi_tuong_id: request.giang_vien_day_thay_id,
       loai_doi_tuong: 'nguoi_dung',
-      dia_chi_ip: dia_chi_ip || null,
+      dia_chi_ip,
       chi_tiet: {
         don_nghi_phep_id: request.id,
         giang_vien_goc_id: request.nguoi_dung_id,
@@ -161,24 +205,11 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
         ngay_bat_dau: request.ngay_bat_dau,
         ngay_ket_thuc: request.ngay_ket_thuc,
       },
-    }).catch(() => {});
+    });
   }
 
-  const applicant =
-    updatedRequest?.nguoi_dung?.email
-      ? updatedRequest.nguoi_dung
-      : await NguoiDung.findByPk(request.nguoi_dung_id, { attributes: ['id', 'email', 'ho_ten'] });
-  const { user: mailUser, pass: mailPass } = resolveSmtpCredentials(String(process.env.EMAIL_HOST || 'smtp.gmail.com').trim());
-  if (applicant?.email && mailUser && mailPass && isFinalApproval) {
-    sendLeaveApprovedEmail({
-      to: applicant.email,
-      fullName: applicant.ho_ten || 'Thầy/Cô',
-      fromDate: request.ngay_bat_dau,
-      toDate: request.ngay_ket_thuc,
-      approvalNote: cleanNote,
-    }).catch((mailError) => {
-      console.error('Gửi email duyệt đơn thất bại:', mailError.message);
-    });
+  if (isFinalApproval) {
+    await notifyApplicantLeaveEmail({ updatedRequest, request, type: 'approved', note: cleanNote });
   }
 
   return formatAndEmitLeaveUpdate(updatedRequest, request.nguoi_dung_id);
@@ -186,34 +217,17 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
 
 // Từ chối đơn xin phép và lưu lý do vào lịch sử duyệt
 const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, currentUser, dia_chi_ip }) => {
-  if (!id || !isValidUuid(String(id))) {
-    throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
-  }
   if (!ly_do_tu_choi || typeof ly_do_tu_choi !== 'string' || !ly_do_tu_choi.trim()) {
     throw new ServiceError('Lý do từ chối (ly_do_tu_choi) là chuỗi bắt buộc khi từ chối đơn.', 400);
   }
 
-  const request = await DonNghiPhep.findByPk(String(id));
-  if (!request) {
-    throw new ServiceError('Không tìm thấy đơn xin.', 404);
-  }
-
-  assertExpectedVersion(request, expectedVersion);
-
-  const currentStatus = request.trang_thai;
-  if (!PENDING_LEAVE_STATUSES.includes(currentStatus)) {
-    throw new ServiceError(`Đơn đã được xử lý với trạng thái ${currentStatus}.`, 400, 'LEAVE_ALREADY_PROCESSED');
-  }
-
-  const permCheck = await validateLeaveApprovalPermission(currentUser, request);
-  if (!permCheck.allowed) {
-    throw new ServiceError(permCheck.message, permCheck.status || 403, permCheck.errorCode || null);
-  }
+  const { request, currentStatus, approvalLevelLabel } = await loadAndValidatePendingForApprover({
+    id,
+    expectedVersion,
+    currentUser,
+  });
 
   const currentUserId = currentUser.id;
-  const isBghOrHrActor = hasAnyActiveRole(currentUser, ['admin', 'bgh', 'tccb']);
-  const currentLevel = currentStatus === 'pending_bgh' ? 2 : 1;
-  const approvalLevelLabel = isBghOrHrActor || currentLevel === 2 ? 'bgh' : 'khoa';
   const cleanRejectReason = ly_do_tu_choi.trim();
 
   const updatedRequest = await runInTransaction(async (transaction) => {
@@ -227,13 +241,8 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, cu
       },
       { where: { id: lockedRequest.id, trang_thai: currentStatus }, transaction }
     );
-
     if (affectedCount !== 1) {
-      throw new ServiceError(
-        'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.',
-        409,
-        'OPTIMISTIC_LOCK_CONFLICT'
-      );
+      throw new ServiceError(OPTIMISTIC_CONFLICT_MSG, 409, 'OPTIMISTIC_LOCK_CONFLICT');
     }
 
     await LichSuDuyetDon.create(
@@ -251,37 +260,19 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, cu
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
   });
 
-  NhatKyKiemToan.create({
+  recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,
-    loai_chu_the: 'user',
     hanh_dong: `REJECT_LEAVE_LEVEL_${approvalLevelLabel === 'bgh' ? 2 : 1}`,
-    doi_tuong_id: String(request.id),
-    loai_doi_tuong: 'don_nghi_phep',
-    dia_chi_ip: dia_chi_ip || null,
-  }).catch((err) => console.error('[AuditLog Error]:', err.message));
+    doi_tuong_id: request.id,
+    dia_chi_ip,
+  });
 
-  const applicant =
-    updatedRequest?.nguoi_dung?.email
-      ? updatedRequest.nguoi_dung
-      : await NguoiDung.findByPk(request.nguoi_dung_id, { attributes: ['id', 'email', 'ho_ten'] });
-  const { user: mailUser, pass: mailPass } = resolveSmtpCredentials(String(process.env.EMAIL_HOST || 'smtp.gmail.com').trim());
-  if (applicant?.email && mailUser && mailPass) {
-    sendLeaveRejectedEmail({
-      to: applicant.email,
-      fullName: applicant.ho_ten || 'Thầy/Cô',
-      fromDate: request.ngay_bat_dau,
-      toDate: request.ngay_ket_thuc,
-      rejectionReason: cleanRejectReason,
-    }).catch((mailError) => {
-      console.error('Gửi email từ chối đơn thất bại:', mailError.message);
-    });
-  }
+  await notifyApplicantLeaveEmail({ updatedRequest, request, type: 'rejected', note: cleanRejectReason });
 
   return formatAndEmitLeaveUpdate(updatedRequest, request.nguoi_dung_id);
 };
 
-// Hoàn tác 1 bản ghi chấm công khi hủy đơn đã duyệt
-
+// Hủy đơn (chỉ chính chủ) và hoàn tác bản ghi chấm công + ngoại lệ lịch trình trong cùng transaction
 const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_chi_ip }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
@@ -297,7 +288,11 @@ const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_
   const currentUserId = String(currentUser.id);
   const isApplicant = String(request.nguoi_dung_id) === currentUserId;
   if (!isApplicant) {
-    throw new ServiceError('Chỉ người tạo đơn mới có quyền hủy đơn của chính mình. Cấp trên vui lòng dùng chức năng Phê duyệt hoặc Từ chối.', 403, 'CANCEL_UNAUTHORIZED');
+    throw new ServiceError(
+      'Chỉ người tạo đơn mới có quyền hủy đơn của chính mình. Cấp trên vui lòng dùng chức năng Phê duyệt hoặc Từ chối.',
+      403,
+      'CANCEL_UNAUTHORIZED'
+    );
   }
 
   const currentStatus = request.trang_thai;
@@ -334,14 +329,12 @@ const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
   });
 
-  NhatKyKiemToan.create({
+  recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,
-    loai_chu_the: 'user',
     hanh_dong: 'CANCEL_LEAVE_AND_ROLLBACK',
-    doi_tuong_id: String(request.id),
-    loai_doi_tuong: 'don_nghi_phep',
-    dia_chi_ip: dia_chi_ip || null,
-  }).catch((err) => console.error('[AuditLog Error]:', err.message));
+    doi_tuong_id: request.id,
+    dia_chi_ip,
+  });
 
   return formatAndEmitLeaveUpdate(updatedRequest, request.nguoi_dung_id);
 };

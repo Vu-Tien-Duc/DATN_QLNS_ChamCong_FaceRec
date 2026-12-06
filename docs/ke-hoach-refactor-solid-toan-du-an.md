@@ -166,6 +166,13 @@ Rà soát `server/services/donNghiPhep/`, controller/route và `src/hooks/useTra
 
 **Nghiệm thu:** API contract, quy trình duyệt và tác động dữ liệu giữ nguyên baseline.
 
+**Trạng thái hiện tại (2026-12-06): `PASS` cho các tiêu chí kỹ thuật trong phạm vi Đợt 5 (chờ mở/duyệt PR).** Bằng chứng chi tiết nằm tại [`dot-5-nghi-phep-day-bu-doi-ca-2026-12-06.md`](./dot-5-nghi-phep-day-bu-doi-ca-2026-12-06.md).
+
+- Đã tách hoàn toàn Query sang `server/services/donNghiPhep/truyVanDonNghiPhep.service.js`, tách quy tắc tạo đơn đặc thù theo loại đơn (`nghi_phep`, `day_bu`, `doi_ca`, `giai_trinh_*`) sang `quyTacTaoDon.helper.js`, tách quyền duyệt & Optimistic Locking sang `quyenVaPhienBanDon.helper.js`, làm mỏng `donNghiPhep.service.js` (`613 → 260` LOC, `-57.6%`) và `dongBoChamCongDonTu.helper.js` (`556 → 380` LOC, `-31.7%`), chuẩn hóa atomicity giao dịch + audit/email sau commit trong `pheDuyetDon.service.js` (`dupBlocks 25 → 11`, `-56.0%`).
+- Đã tách Frontend hook `useTrangDonNghiPhep.ts` (`800 → 386` LOC, `-51.8%`) thành 2 hook chuyên biệt rõ ranh giới: `useBieuMauDonNghiPhep.ts` (161 LOC) và `useThaoTacDuyetDon.ts` (328 LOC), giữ nguyên 100% return contract UI; trung bình Cyclomatic Complexity giảm `160.5 → 69.1` (`-56.9%`).
+- Kết quả kiểm thử & cổng chất lượng: Node `npm test` trên `DATN_QLNS_ChamCong_FaceRec_test` đạt **58/58 PASS** (gồm 4 unit/seam tests + 2 runtime HTTP/SQL tests quyền, attachment, trùng đơn 409, duyệt 2 cấp Khoa → BGH, optimistic version 409, đồng bộ & hoàn tác `NhatKyChamCong` + `NgoaiLeLichTrinh`, từ chối đơn); Frontend Vitest `npm run test:client` đạt **7/7 PASS**; `npm run build` **PASS** (5.75s); `npm run lint` **0 errors, 42 warnings** (-1 warning); `git diff --check` **PASS**.
+- Giới hạn giữ rõ: Redis cục bộ dùng `In-Memory Fallback`, MinIO/SMTP live không gọi ra mạng trong integration test (upload MinIO xác thực bằng DI seam); nhánh phụ `giai_trinh_thieu_check_out` và các endpoint GET danh sách/chi tiết (`truyVanDonNghiPhep.service.js` 40.98%) chưa có integration test riêng.
+
 ### Đợt 6 — Lương và báo cáo
 
 Rà soát `server/services/phieuLuong/`, `server/services/baoCao/` và frontend tương ứng.
