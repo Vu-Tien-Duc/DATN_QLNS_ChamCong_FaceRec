@@ -4,6 +4,7 @@ const router = express.Router();
 const {
   getSchedules,
   getTodaySchedules,
+  getRegisteredRooms,
   getScheduleById,
   createSchedule,
   updateSchedule,
@@ -17,6 +18,7 @@ router.use(verifyToken);
 
 router.get('/', getSchedules);
 router.get('/hom-nay', getTodaySchedules);
+router.get('/phong-hoc', getRegisteredRooms);
 router.get('/:id', getScheduleById);
 router.post('/', requirePermission(PERMISSIONS.LICH_XEP_LICH), createSchedule);
 router.put('/:id', requirePermission(PERMISSIONS.LICH_XEP_LICH), updateSchedule);

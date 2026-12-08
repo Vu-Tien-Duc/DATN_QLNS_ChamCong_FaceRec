@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './ThanhBen';
 import { Navbar } from './ThanhTren';
 import { Footer } from './ChanTrang';
+import { MobileBottomNav } from './ThanhDieuHuongDuoiDiDong';
 import { AiChatBox } from '../components/troLyAi/index';
 import { cameraManager } from '../utils/quanLyCamera';
 import { touchSessionActivity } from '../stores/useXacThucStore';
@@ -29,10 +30,12 @@ export const MainLayout: React.FC = () => {
       }
     };
     window.addEventListener('click', onActivity);
+    window.addEventListener('touchstart', onActivity, { passive: true });
     window.addEventListener('keydown', onActivity);
     window.addEventListener('mousemove', onActivity);
     return () => {
       window.removeEventListener('click', onActivity);
+      window.removeEventListener('touchstart', onActivity);
       window.removeEventListener('keydown', onActivity);
       window.removeEventListener('mousemove', onActivity);
     };
@@ -73,7 +76,7 @@ export const MainLayout: React.FC = () => {
        Sidebar & main each manage their own overflow internally. */
     <div
       data-app-shell="true"
-      className="h-screen flex overflow-hidden bg-[var(--bg-page)] text-slate-900 dark:text-slate-100 transition-colors duration-200"
+      className="h-[100dvh] flex overflow-hidden bg-[var(--bg-page)] text-slate-900 dark:text-slate-100 transition-colors duration-200"
     >
       {/* Sidebar — fixed-height flex child on desktop, overlay on mobile */}
       <Sidebar
@@ -87,12 +90,15 @@ export const MainLayout: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Navbar onMobileOpen={() => setIsMobileOpen(true)} />
 
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 pb-20 sm:pb-16 w-full min-w-0 animate-fade-in">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 pb-24 lg:pb-12 w-full min-w-0 animate-fade-in">
           <Outlet />
           {/* Footer inside scrollable area so it stays below content */}
           <Footer />
         </main>
       </div>
+
+      {/* Thanh điều hướng dưới chuẩn Mobile App (< lg) */}
+      <MobileBottomNav onOpenMenu={() => setIsMobileOpen(true)} />
 
       {/* Trợ lý AI nổi */}
       <AiChatBox />

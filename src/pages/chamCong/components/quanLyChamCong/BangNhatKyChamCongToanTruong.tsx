@@ -54,8 +54,8 @@ export const BangNhatKyChamCongToanTruong: React.FC<BangNhatKyChamCongToanTruong
 }) => {
   return (
     <>
-      <div className="w-full overflow-hidden">
-        <table className="w-full text-left table-fixed border-collapse">
+      <div className="w-full overflow-x-auto">
+        <table className="w-full min-w-[820px] lg:min-w-0 text-left table-fixed border-collapse">
           <colgroup>
             <col className="w-[18%]" />
             <col className="w-[14%]" />

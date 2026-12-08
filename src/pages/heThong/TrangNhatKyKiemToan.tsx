@@ -32,6 +32,7 @@ import {
 } from './components/nhatKyKiemToan.helpers';
 import { ModalNhatKyKiemToan } from './components/ModalNhatKyKiemToan';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const AuditLogs: React.FC = () => {
   const {
     logs,
@@ -176,7 +177,7 @@ export const AuditLogs: React.FC = () => {
               className="relative flex-1 min-w-[200px]"
             />
 
-            <select
+            <CustomSelect
               value={selectedTargetType}
               onChange={(e) => {
                 setSelectedTargetType(e.target.value);
@@ -190,9 +191,9 @@ export const AuditLogs: React.FC = () => {
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
 
-            <select
+            <CustomSelect
               value={selectedStatus}
               onChange={(e) => {
                 setSelectedStatus(e.target.value);
@@ -203,7 +204,7 @@ export const AuditLogs: React.FC = () => {
               <option value="">Tất cả kết quả</option>
               <option value="success">Thành công</option>
               <option value="failed">Thất bại</option>
-            </select>
+            </CustomSelect>
 
             <button
               type="button"

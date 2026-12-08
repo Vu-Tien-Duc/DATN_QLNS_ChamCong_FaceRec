@@ -23,6 +23,7 @@ import { ModalChiTietNguoiDung } from './components/nguoiDung/ModalChiTietNguoiD
 import { DanhSachNguoiDungTableView } from './components/nguoiDung/DanhSachNguoiDungDangBang';
 import { DanhSachNguoiDungDeptView } from './components/nguoiDung/DanhSachNguoiDungTheoDonVi';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const Users: React.FC = () => {
   const s = useTrangNguoiDung();
 
@@ -166,7 +167,7 @@ export const Users: React.FC = () => {
           </div>
 
           <div className="relative h-9 shrink-0">
-            <select
+            <CustomSelect
               value={s.filterTab}
               onChange={(e) => {
                 s.setFilterTab(e.target.value as any);
@@ -180,8 +181,7 @@ export const Users: React.FC = () => {
               <option value="leadership">Lãnh đạo ({s.stats.leadershipCount})</option>
               <option value="hanhchinh">Khối Hành chính ({s.stats.adminStaffCount})</option>
               <option value="face_yes">Đã có Face ID ({s.stats.faceRegCount})</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </CustomSelect>
           </div>
 
           <div className="flex items-center gap-0.5 bg-slate-100/80 dark:bg-slate-800 p-1 rounded-xl h-9 shrink-0">

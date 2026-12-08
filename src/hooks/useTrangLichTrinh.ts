@@ -37,7 +37,7 @@ export function useTrangLichTrinh() {
     () =>
       Boolean(user?.id) &&
       !isSuperAdmin(user) &&
-      (isAdminOrDean || hasRole(user, ['tccb', 'ke_toan', 'truong_phong', 'pho_phong'])),
+      hasRole(user, ['truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']),
     [user, isAdminOrDean]
   );
 
@@ -60,7 +60,12 @@ export function useTrangLichTrinh() {
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [widthMode, setWidthMode] = useState<'fit' | 'scroll'>('fit');
   const matrixScrollRef = useRef<HTMLDivElement | null>(null);
-  const [selectedDayFilter, setSelectedDayFilter] = useState<'all' | number>('all');
+  const [selectedDayFilter, setSelectedDayFilter] = useState<'all' | number>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return new Date().getDay();
+    }
+    return 'all';
+  });
 
   const [isShiftFilterOpen, setIsShiftFilterOpen] = useState<boolean>(false);
   const [isLecturerFilterOpen, setIsLecturerFilterOpen] = useState<boolean>(false);

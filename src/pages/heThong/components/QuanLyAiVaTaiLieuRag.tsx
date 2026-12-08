@@ -18,6 +18,7 @@ import {
 import { KhungCauHinhModelAi } from './KhungCauHinhModelAi';
 import { ModalChiTietTaiLieuRag } from './ModalChiTietTaiLieuRag';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const QuanLyAiVaTaiLieuRag: React.FC = () => {
   const {
     providers,
@@ -116,14 +117,14 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2">
-              <select
+              <CustomSelect
                 value={uploadScope}
                 onChange={(e) => setUploadScope(e.target.value as 'toan_truong' | 'ca_nhan')}
                 className="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5"
               >
                 <option value="toan_truong">Phạm vi: Toàn trường</option>
                 <option value="ca_nhan">Phạm vi: Cá nhân</option>
-              </select>
+              </CustomSelect>
 
               <input
                 ref={fileInputRef}

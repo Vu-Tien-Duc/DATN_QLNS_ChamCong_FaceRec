@@ -12,6 +12,7 @@ import { useTrangBaoCao } from '@/hooks/useTrangBaoCao';
 import { BieuDoBaoCao } from './components/BieuDoBaoCao';
 import { CacTabDuLieuBaoCao } from './components/CacTabDuLieuBaoCao';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const Reports: React.FC = () => {
   const {
     selectedMonth,
@@ -48,7 +49,7 @@ export const Reports: React.FC = () => {
         subtitle={`Tháng ${String(selectedMonth).padStart(2, '0')}/${selectedYear} • Tổng hợp chuyên cần, đi muộn, nghỉ phép và xuất Excel gồm 5 trang tính.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <CustomSelect
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(Number(e.target.value))}
               className="h-9 px-3 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:border-brand-500 cursor-pointer"
@@ -59,9 +60,9 @@ export const Reports: React.FC = () => {
                   Tháng {m}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
 
-            <select
+            <CustomSelect
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
               className="h-9 px-3 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold focus:outline-none focus:border-brand-500 cursor-pointer"
@@ -72,7 +73,7 @@ export const Reports: React.FC = () => {
                   Năm {y}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
 
             <div className="w-48 sm:w-56">
               <DepartmentSelect

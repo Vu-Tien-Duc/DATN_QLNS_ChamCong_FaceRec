@@ -92,6 +92,20 @@ const calculatePersonalIncomeTax5Brackets = (taxableIncome, customBrackets = nul
   };
 };
 
+// Đếm số ngày làm việc chuẩn (Thứ 2 - Thứ 6) thực tế trong một tháng/năm
+const countWeekdaysInMonth = (year, month) => {
+  const y = Number(year);
+  const m = Number(month);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) return 22;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let weekdays = 0;
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (dow !== 0 && dow !== 6) weekdays += 1;
+  }
+  return weekdays;
+};
+
 // Đếm số ngày nghỉ lễ trong tháng rơi vào ngày làm việc (Thứ 2 - Thứ 6) chưa có log chấm công
 const countPaidWeekdayHolidaysInMonth = (holidayRows, startDateStr, endDateStr, logsByDate) => {
   const paidDates = new Set();
@@ -144,7 +158,7 @@ const aggregateAttendanceMetricsForPayroll = (attendanceLogs = [], leaveTypeMap 
     ) {
       const teachingHours =
         Number(log.so_tiet_thuc_day || 0) > 0
-          ? Number(log.so_tiet_thuc_day) * 0.75
+          ? Number(log.so_tiet_thuc_day)
           : Number(log.so_gio_cong || 0);
       totalActualTeachingHours += teachingHours;
     }
@@ -238,13 +252,24 @@ const computePayrollFinancials = ({
 
   const maxInsuranceBase = 20 * luongCoSo;
   const maxBhtnBase = 20 * (configParams.luong_toi_thieu_vung || 4960000);
-  const rawInsuranceBase = adjustedLuongChinh + phuCapChucVu + phuCapThamNien;
-  const insuranceBase = isExemptFromInsurance ? 0 : Math.min(rawInsuranceBase, maxInsuranceBase);
-  const bhtnBase = isExemptFromInsurance ? 0 : Math.min(rawInsuranceBase, maxBhtnBase);
+  const fullPhuCapChucVu = Math.round(heSoChucVu * luongCoSo);
+  const fullPhuCapThamNien =
+    !isVisitingLecturer && isFaculty && seniorityYears >= 5
+      ? Math.round((luongChinh + fullPhuCapChucVu) * (seniorityYears / 100))
+      : 0;
+  const rawInsuranceBase = luongChinh + fullPhuCapChucVu + fullPhuCapThamNien;
+  const unpaidDaysForInsurance = isFaculty
+    ? hasNoActualWork
+      ? standardWorkingDays
+      : unexcusedAbsenceDays
+    : Math.max(0, standardWorkingDays - actualWorkDays);
+  const skipInsurance = isExemptFromInsurance || unpaidDaysForInsurance >= 14;
+  const insuranceBase = skipInsurance ? 0 : Math.min(rawInsuranceBase, maxInsuranceBase);
+  const bhtnBase = skipInsurance ? 0 : Math.min(rawInsuranceBase, maxBhtnBase);
 
-  const bhxh = isExemptFromInsurance ? 0 : Math.round(insuranceBase * (configParams.ty_le_bhxh || 0));
-  const bhyt = isExemptFromInsurance ? 0 : Math.round(insuranceBase * (configParams.ty_le_bhyt || 0));
-  const bhtn = isExemptFromInsurance ? 0 : Math.round(bhtnBase * (configParams.ty_le_bhtn || 0));
+  const bhxh = skipInsurance ? 0 : Math.round(insuranceBase * (configParams.ty_le_bhxh || 0));
+  const bhyt = skipInsurance ? 0 : Math.round(insuranceBase * (configParams.ty_le_bhyt || 0));
+  const bhtn = skipInsurance ? 0 : Math.round(bhtnBase * (configParams.ty_le_bhtn || 0));
   const tongBaoHiem = bhxh + bhyt + bhtn;
 
   const giamTruBanThan = configParams.giam_tru_ban_than || 0;
@@ -253,9 +278,19 @@ const computePayrollFinancials = ({
 
   let tienThue = 0;
   if (isVisitingLecturer) {
-    tienThue = grossIncome >= 2000000 ? Math.round(grossIncome * 0.1) : 0;
+    const visitingThreshold =
+      configParams.thue_thinh_giang?.nguong_khau_tru !== undefined
+        ? Number(configParams.thue_thinh_giang.nguong_khau_tru)
+        : 2000000;
+    const visitingRate =
+      configParams.thue_thinh_giang?.ty_le !== undefined
+        ? Number(configParams.thue_thinh_giang.ty_le)
+        : 0.1;
+    tienThue = grossIncome >= visitingThreshold ? Math.round(grossIncome * visitingRate) : 0;
   } else {
-    const thuNhapTinhThue = Math.max(0, grossIncome - tongBaoHiem - tongGiamTru);
+    // TT 111/2013/TT-BTC (Điều 2, Khoản 2b): Phụ cấp ưu đãi nghề nhà giáo được miễn thuế TNCN
+    const thuNhapChiuThue = Math.max(0, grossIncome - phuCapUuDaiNghe);
+    const thuNhapTinhThue = Math.max(0, thuNhapChiuThue - tongBaoHiem - tongGiamTru);
     tienThue = calculatePersonalIncomeTax5Brackets(thuNhapTinhThue, configParams.bieu_thue_5_bac).taxAmount;
   }
 
@@ -316,6 +351,7 @@ module.exports = {
   normalizePositionCode,
   normalizeTaxBrackets,
   calculatePersonalIncomeTax5Brackets,
+  countWeekdaysInMonth,
   countPaidWeekdayHolidaysInMonth,
   aggregateAttendanceMetricsForPayroll,
   computePayrollFinancials,

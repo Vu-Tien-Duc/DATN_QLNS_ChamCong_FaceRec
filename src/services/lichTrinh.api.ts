@@ -8,6 +8,12 @@ import {
   UserProfile,
 } from '../types';
 
+export interface RegisteredRoomGps {
+  ma_phong: string;
+  toa_do: [number, number]; // [kinh_do, vi_do]
+  ban_kinh_met: number;
+}
+
 export interface ScheduleListResponse {
   schedules: ScheduleItem[];
   pagination: {
@@ -38,6 +44,15 @@ export const scheduleApi = {
         pagination: raw?.pagination || { total: list.length, page: 1, limit: list.length || 20, totalPages: 1 },
       },
     };
+  },
+
+  /**
+   * Lấy danh mục phòng học chuẩn đã đăng ký GPS (DANH_SACH_PHONG_HOC)
+   */
+  getRegisteredRooms: async (): Promise<ApiResponse<RegisteredRoomGps[]>> => {
+    const res = await apiClient.get<any>('/lich-trinh/phong-hoc');
+    const list = extractArray<RegisteredRoomGps>(res.data?.data ?? res.data);
+    return { ...res.data, data: list };
   },
 
   /**

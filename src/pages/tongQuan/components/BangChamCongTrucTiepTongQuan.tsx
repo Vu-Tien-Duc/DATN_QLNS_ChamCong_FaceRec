@@ -45,7 +45,7 @@ export const TongQuanLivePunchTable: React.FC<TongQuanLivePunchTableProps> = ({
   onNavigateDetail,
 }) => {
   return (
-    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6">
+    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-6">
       <div className="flex flex-col gap-3.5 mb-5">
         {/* Hàng 1: Tiêu đề + Chuyển phạm vi Hôm nay / Gần đây */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -87,7 +87,7 @@ export const TongQuanLivePunchTable: React.FC<TongQuanLivePunchTableProps> = ({
 
         {/* Hàng 2: Bộ lọc phương thức chấm công + Ô tìm kiếm thẳng hàng */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="flex flex-wrap items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold gap-0.5">
+          <div className="flex flex-nowrap items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold gap-0.5 overflow-x-auto max-w-full">
             <button
               onClick={() => setTableFilter('ALL')}
               className={`px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
@@ -219,8 +219,8 @@ export const TongQuanLivePunchTable: React.FC<TongQuanLivePunchTableProps> = ({
         </div>
 
         {/* Desktop & Tablet Table (>= sm screens, 100% Width Fit - Table Fixed - No Scrollbar) */}
-        <div className="hidden sm:block w-full overflow-hidden">
-          <table className="w-full text-left border-collapse table-fixed">
+        <div className="hidden sm:block w-full overflow-x-auto">
+          <table className="w-full min-w-[760px] lg:min-w-0 text-left border-collapse table-fixed">
             <colgroup>
               <col className="w-[18%]" />
               <col className="w-[19%]" />

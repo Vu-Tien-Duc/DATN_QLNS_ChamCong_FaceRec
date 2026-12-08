@@ -4,6 +4,7 @@ import { UserProfile } from '../../../types/index';
 import { getRoleLabel } from '../../../utils/phanQuyen';
 import { ProfileFormState, formatDateVi } from '../../../hooks/useTrangHoSoCaNhan';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface TabThongTinCaNhanHoSoProps {
   isEditing: boolean;
   setIsEditing: (editing: boolean) => void;
@@ -112,7 +113,7 @@ export const TabThongTinCaNhanHoSo: React.FC<TabThongTinCaNhanHoSoProps> = ({
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
               Giới Tính
             </label>
-            <select
+            <CustomSelect
               disabled={!isEditing}
               value={formData.gioi_tinh}
               onChange={(e) => setFormData({ ...formData, gioi_tinh: e.target.value })}
@@ -121,7 +122,7 @@ export const TabThongTinCaNhanHoSo: React.FC<TabThongTinCaNhanHoSoProps> = ({
               <option value="nam">Nam</option>
               <option value="nu">Nữ</option>
               <option value="khac">Khác</option>
-            </select>
+            </CustomSelect>
           </div>
 
           <div className="md:col-span-2">

@@ -1,7 +1,7 @@
 # =============================================================================
 # Dockerfile Multi-Stage Build cho Hệ Thống Quản Lý Chấm Công Trường Đại Học
 # Giai đoạn 1: Biên dịch Frontend React + Vite + TailwindCSS
-# Giai đoạn 2: Máy chủ Node.js Express phục vụ API & Static Files
+# Giai đoạn 2: Máy chủ Node.js Express (Non-root user, TZ Asia/Ho_Chi_Minh)
 # =============================================================================
 
 # -------------------------------------------------------------
@@ -34,24 +34,26 @@ FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-# Cài đặt curl để hỗ trợ container healthcheck
-RUN apk add --no-cache curl
+# Cài đặt curl (healthcheck) và tzdata (múi giờ Việt Nam)
+RUN apk add --no-cache curl tzdata
 
 ENV NODE_ENV=production \
-    PORT=5000
+    PORT=5000 \
+    TZ=Asia/Ho_Chi_Minh
 
 # Chỉ cài đặt dependencies dành cho production runtime
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# Sao chép mã nguồn backend
-COPY server ./server
+# Sao chép mã nguồn backend & bản build frontend tĩnh từ Stage 1
+COPY --chown=node:node server ./server
+COPY --from=builder --chown=node:node /app/dist ./dist
 
-# Sao chép bản build frontend tĩnh từ Stage 1
-COPY --from=builder /app/dist ./dist
+# Tạo thư mục uploads thuộc quyền sở hữu của user không đặc quyền (node)
+RUN mkdir -p /app/uploads/storage-fallback /app/uploads/attendance-evidence \
+    && chown -R node:node /app/uploads
 
-# Tạo thư mục uploads cho lưu trữ hình ảnh minh chứng và khuôn mặt
-RUN mkdir -p /app/uploads
+USER node
 
 EXPOSE 5000
 

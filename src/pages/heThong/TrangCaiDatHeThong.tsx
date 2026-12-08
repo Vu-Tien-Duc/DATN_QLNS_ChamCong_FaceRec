@@ -15,6 +15,7 @@ import { QuanLyAiVaTaiLieuRag } from './components/QuanLyAiVaTaiLieuRag';
 import {
   GROUP_METAS,
   CONFIG_TITLE_MAP,
+  READONLY_CONFIG_KEYS,
   formatCurrencyVN,
   formatDateTimeVN,
 } from './components/caiDatHeThong.helpers';
@@ -85,15 +86,15 @@ export const Settings: React.FC = () => {
               className="relative flex-1"
             />
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-2.5">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={fetchConfigs}
                 disabled={isLoading}
-                className="flex items-center gap-1.5"
+                className="flex items-center justify-center gap-1.5 w-full sm:w-auto whitespace-nowrap"
               >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
                 <span>Làm Mới</span>
               </Button>
 
@@ -102,9 +103,9 @@ export const Settings: React.FC = () => {
                 size="sm"
                 onClick={handleExportJSON}
                 disabled={configs.length === 0}
-                className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200"
+                className="flex items-center justify-center gap-1.5 text-slate-700 dark:text-slate-200 w-full sm:w-auto whitespace-nowrap"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-4 h-4 shrink-0" />
                 <span>Xuất JSON Backup</span>
               </Button>
 
@@ -112,13 +113,13 @@ export const Settings: React.FC = () => {
                 size="sm"
                 onClick={handleSaveAllChanges}
                 disabled={!hasUnsavedChanges || isBulkSaving}
-                className={`flex items-center gap-1.5 text-white shadow-md transition-all ${
+                className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 text-white shadow-md transition-all w-full sm:w-auto whitespace-nowrap ${
                   hasUnsavedChanges
                     ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 shadow-emerald-600/20 animate-pulse'
                     : 'bg-slate-400 cursor-not-allowed'
                 }`}
               >
-                <Save className={`w-4 h-4 ${isBulkSaving ? 'animate-spin' : ''}`} />
+                <Save className={`w-4 h-4 shrink-0 ${isBulkSaving ? 'animate-spin' : ''}`} />
                 <span>{isBulkSaving ? 'Đang Lưu...' : 'Lưu Toàn Bộ Thay Đổi'}</span>
               </Button>
             </div>
@@ -185,8 +186,9 @@ export const Settings: React.FC = () => {
               const meta = GROUP_METAS[groupNorm] || GROUP_METAS.SYSTEM;
               const Icon = meta.icon;
 
+              const isReadOnly = READONLY_CONFIG_KEYS.has(String(config.khoa_cau_hinh || '').toUpperCase());
               const currentVal = draftValues[config.khoa_cau_hinh] !== undefined ? draftValues[config.khoa_cau_hinh] : config.gia_tri;
-              const isDirty = JSON.stringify(currentVal) !== JSON.stringify(config.gia_tri);
+              const isDirty = !isReadOnly && JSON.stringify(currentVal) !== JSON.stringify(config.gia_tri);
               const isSaving = savingKeys[config.khoa_cau_hinh] || false;
 
               return (
@@ -253,19 +255,25 @@ export const Settings: React.FC = () => {
                       )}
                     </div>
 
-                    <Button
-                      size="sm"
-                      disabled={!isDirty || isSaving}
-                      onClick={() => handleSaveSingleConfig(config)}
-                      className={`text-xs px-3 py-1 flex items-center gap-1 ${
-                        isDirty
-                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <Save className={`w-3 h-3 ${isSaving ? 'animate-spin' : ''}`} />
-                      <span>{isSaving ? 'Đang lưu...' : 'Lưu'}</span>
-                    </Button>
+                    {isReadOnly ? (
+                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                        Hệ thống tự cập nhật
+                      </span>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={!isDirty || isSaving}
+                        onClick={() => handleSaveSingleConfig(config)}
+                        className={`text-xs px-3 py-1 flex items-center gap-1 ${
+                          isDirty
+                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                        }`}
+                      >
+                        <Save className={`w-3 h-3 ${isSaving ? 'animate-spin' : ''}`} />
+                        <span>{isSaving ? 'Đang lưu...' : 'Lưu'}</span>
+                      </Button>
+                    )}
                   </div>
                 </div>
               );

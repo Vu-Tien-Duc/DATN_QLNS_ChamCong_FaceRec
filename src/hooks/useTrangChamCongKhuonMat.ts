@@ -62,16 +62,18 @@ export function useTrangChamCongKhuonMat() {
     detail: 'Đang theo dõi khuôn mặt trước camera...',
   });
 
-  // C1: Tải thông tin khối ca hôm nay
+  // C1: Tải thông tin khối ca hôm nay (chỉ gọi khi tài khoản có quyền chấm công cá nhân)
   const loadKhoiHomNay = async () => {
+    if (!allowPersonalCheckIn) return;
     try {
       const d = await attendanceApi.getKhoiHomNay();
       if (isMountedRef.current) setKhoiHomNay(d);
-    } catch (_) {}
+    } catch {}
   };
 
   // Tải danh sách lượt quét hôm nay của chính tài khoản đang đăng nhập
   const loadRecentHistory = async () => {
+    if (!allowPersonalCheckIn) return;
     try {
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, '0');
@@ -82,7 +84,7 @@ export function useTrangChamCongKhuonMat() {
         gioi_han: 8,
       });
       setRecentPunches(res.records || []);
-    } catch (_) {}
+    } catch {}
   };
 
   // 2. Tắt Camera hoàn toàn (Dập tắt đèn webcam phần cứng ngay lập tức)
@@ -128,8 +130,13 @@ export function useTrangChamCongKhuonMat() {
     if (!allowPersonalCheckIn && allowKioskQrDisplay) {
       setAttendanceMethod('qr');
     }
-    loadRecentHistory();
-    loadKhoiHomNay();
+    if (allowPersonalCheckIn) {
+      loadRecentHistory();
+      loadKhoiHomNay();
+    } else {
+      setRecentPunches([]);
+      setKhoiHomNay(null);
+    }
 
     return () => {
       isMountedRef.current = false;

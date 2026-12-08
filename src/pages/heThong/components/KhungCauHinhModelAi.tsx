@@ -4,6 +4,7 @@ import { AIProviderInfo } from '../../../services/troLyAi.api';
 import { Card, CardContent } from '../../../components/chung/TheThongTin';
 import { Button } from '../../../components/chung/NutBam';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface KhungCauHinhModelAiProps {
   providers: AIProviderInfo[];
   defaultProvider: string;
@@ -130,7 +131,7 @@ export const KhungCauHinhModelAi: React.FC<KhungCauHinhModelAiProps> = ({
             <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Nhà cung cấp AI mặc định
             </label>
-            <select
+            <CustomSelect
               value={defaultProvider}
               onChange={(e) => setDefaultProvider(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
@@ -139,7 +140,7 @@ export const KhungCauHinhModelAi: React.FC<KhungCauHinhModelAiProps> = ({
               <option value="groq">Groq Cloud (Llama 3.3 Tốc độ cao)</option>
               <option value="deepseek">DeepSeek AI</option>
               <option value="offline_mock">Offline CSDL Engine (Nội bộ)</option>
-            </select>
+            </CustomSelect>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

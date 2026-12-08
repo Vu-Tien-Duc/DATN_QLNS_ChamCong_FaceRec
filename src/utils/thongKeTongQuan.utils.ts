@@ -73,22 +73,14 @@ export const splitActiveDashboardUsers = (rawUsers: NhanSuTongQuan[]) => {
 // Lọc nhân sự theo bộ lọc Khoa/Bộ môn đa cấp (bao gồm vai trò kiêm nhiệm ở đơn vị con)
 export const filterUsersByDepartmentScope = (
   users: NhanSuTongQuan[],
-  departments: DepartmentItem[],
-  departmentFilter: string,
+  _departments: DepartmentItem[],
+  _departmentFilter: string,
   scopedDeptIds: Set<string> | null
 ): NhanSuTongQuan[] => {
   if (!scopedDeptIds) return users;
-  const selectedDept = departments.find((d) => String(d.id) === String(departmentFilter));
-  const isBghFilter = selectedDept
-    ? String(selectedDept.loai_don_vi || '').toLowerCase().includes('bgh') ||
-      String(selectedDept.ten_phong_ban || '').toLowerCase().includes('giám hiệu')
-    : false;
 
   return users.filter((u) => {
     const uDeptId = getEmployeeDepartmentId(u);
-    if (isBghFilter) {
-      return String(u.vai_tro_chinh || '').toLowerCase().includes('bgh') || scopedDeptIds.has(uDeptId);
-    }
     if (uDeptId && scopedDeptIds.has(uDeptId)) return true;
 
     const roleList = Array.isArray(u.danh_sach_vai_tro) ? u.danh_sach_vai_tro : [];

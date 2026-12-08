@@ -57,7 +57,7 @@ export function useTrangCaiDatHeThong() {
   const filteredConfigs = useMemo(() => {
     return configs.filter((c) => {
       const upperKey = String(c.khoa_cau_hinh || '').toUpperCase();
-      if (HIDDEN_dedicated_AI_KEYS.has(upperKey)) return false;
+      if (HIDDEN_dedicated_AI_KEYS.has(upperKey) || upperKey.startsWith('LOCK_')) return false;
 
       if (selectedGroup !== 'ALL') {
         const rawGroup = (c.nhom || 'HE_THONG').toUpperCase();
@@ -79,7 +79,10 @@ export function useTrangCaiDatHeThong() {
   }, [configs, selectedGroup, searchKeyword]);
 
   const kpis = useMemo(() => {
-    const visibleConfigs = configs.filter((c) => !HIDDEN_dedicated_AI_KEYS.has(String(c.khoa_cau_hinh || '').toUpperCase()));
+    const visibleConfigs = configs.filter((c) => {
+      const upperKey = String(c.khoa_cau_hinh || '').toUpperCase();
+      return !HIDDEN_dedicated_AI_KEYS.has(upperKey) && !upperKey.startsWith('LOCK_');
+    });
     const totalCount = visibleConfigs.length;
     let baseSalary = 2530000;
     let gpsRadius = 150;

@@ -19,7 +19,7 @@ const { UNIT_LEADER_ROLES } = require('../utils/vaiTro.utils');
 router.use(verifyToken);
 
 // 1. Xem danh sách người dùng (Admin, BGH, TCCB và Trưởng khoa - Trưởng khoa tự động lọc theo khoa)
-router.get('/', verifyRole(['admin', 'bgh', 'tccb', 'dao_tao', ...UNIT_LEADER_ROLES]), getAllUsers);
+router.get('/', verifyRole(['admin', 'bgh', 'tccb', 'dao_tao', 'ke_toan', ...UNIT_LEADER_ROLES]), getAllUsers);
 
 // 2. Thêm người dùng mới (Chỉ Admin / BGH / TCCB)
 router.post('/', verifyRole(['admin', 'bgh', 'tccb']), createUser);

@@ -148,7 +148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           name: 'Điểm Danh AI & QR',
           path: '/diem-danh-khuon-mat',
           icon: Camera,
-          excludeRoles: ['admin'],
+          excludeRoles: ['admin', 'bgh'],
         },
         {
           id: 'admin-qr-kiosk',
@@ -172,7 +172,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               name: 'Chấm Công Cá Nhân',
               path: '/cham-cong-ca-nhan',
               icon: Clock,
-              excludeRoles: ['admin'],
+              excludeRoles: ['admin', 'bgh'],
             },
             {
               name: 'Đăng Ký Face ID',

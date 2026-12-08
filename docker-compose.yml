@@ -2,8 +2,10 @@ services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     restart: unless-stopped
+    mem_limit: 2g
     environment:
       ACCEPT_EULA: "Y"
+      TZ: Asia/Ho_Chi_Minh
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set a unique MSSQL_SA_PASSWORD in .env}
       MSSQL_PID: ${MSSQL_PID:?Set MSSQL_PID to an edition licensed for this environment}
     volumes:
@@ -28,15 +30,18 @@ services:
       context: ./face-service
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: 2g
     environment:
       PORT: "8001"
+      TZ: Asia/Ho_Chi_Minh
       PYTHONUNBUFFERED: "1"
+      INSIGHTFACE_HOME: /app/.insightface
       FACE_MODEL_NAME: ${FACE_MODEL_NAME:-buffalo_s}
       FACE_DETECTION_SIZE: ${FACE_DETECTION_SIZE:-320}
       FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.45}
       FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set a unique FACE_SERVICE_API_KEY in .env}
     volumes:
-      - insightface_models:/root/.insightface
+      - insightface_models:/app/.insightface
     networks:
       - app_network
     healthcheck:
@@ -49,6 +54,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    mem_limit: 384m
     command:
       - redis-server
       - --appendonly
@@ -71,13 +77,15 @@ services:
       start_period: 5s
 
   minio:
-    image: cgr.dev/chainguard/minio:latest
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
     restart: unless-stopped
+    mem_limit: 512m
     command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "${ADMIN_BIND_ADDRESS:-127.0.0.1}:${MINIO_API_HOST_PORT:-9002}:9000"
       - "${ADMIN_BIND_ADDRESS:-127.0.0.1}:${MINIO_CONSOLE_HOST_PORT:-9003}:9001"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set a unique MINIO_ROOT_USER in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set a unique MINIO_ROOT_PASSWORD in .env}
     volumes:
@@ -97,6 +105,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     init: true
+    mem_limit: 1g
     ports:
       - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_HOST_PORT:-5000}:5000"
     depends_on:
@@ -110,6 +119,7 @@ services:
         condition: service_healthy
     environment:
       PORT: "5000"
+      TZ: Asia/Ho_Chi_Minh
       NODE_ENV: production
       DB_DIALECT: mssql
       DB_HOST: sqlserver
@@ -145,7 +155,7 @@ services:
       CLIENT_URL: ${CLIENT_URL:?Set the public frontend origin in .env}
       CORS_WHITELIST: ${CORS_WHITELIST:?Set allowed HTTPS origins in .env}
     volumes:
-      - ./uploads:/app/uploads:ro
+      - ./uploads:/app/uploads
     networks:
       - app_network
     healthcheck:

@@ -140,7 +140,7 @@ export const BangVaLichChamCongCaNhan: React.FC<BangVaLichChamCongCaNhanProps> =
   return (
     <div className="w-full overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse table-auto">
+        <table className="w-full min-w-[720px] text-left border-collapse table-auto">
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/60 backdrop-blur-xs text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <th className="py-3 px-2.5 w-10 text-center">#</th>

@@ -19,7 +19,8 @@ const systemConfigRoutes = require('./cauHinhHeThong.routes');
 const faceRoutes = require('./khuonMat.routes');
 const payrollRoutes = require('./phieuLuong.routes');
 const aiRoutes = require('./troLyAi.routes');
-const publicFacultyRoutes = require('./public_giangvien/giangVien.routes');
+const congKhaiRoutes = require('./congKhai.routes');
+
 
 const { sequelize } = require('../config/db');
 
@@ -64,7 +65,8 @@ router.use('/he-thong', systemConfigRoutes);
 router.use('/khuon-mat', faceRoutes);
 router.use('/phieu-luong', payrollRoutes);
 router.use('/tro-ly-ai', aiRoutes);
-router.use('/cong-khai/giang-vien', publicFacultyRoutes);
+router.use('/cong-khai', congKhaiRoutes);
+
 
 module.exports = router;
 module.exports.healthCheckHandler = healthCheckHandler;

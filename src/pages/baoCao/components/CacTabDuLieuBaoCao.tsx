@@ -70,9 +70,9 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
   return (
     <div className="overflow-hidden">
       {/* Tab Headers */}
-      <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="p-3 sm:p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
         <div
-          className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-semibold"
+          className="flex flex-nowrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-xs font-semibold overflow-x-auto max-w-full"
           role="tablist"
           aria-label="Chế độ hiển thị báo cáo"
         >
@@ -82,7 +82,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             aria-selected={activeTab === 'staff-summary'}
             aria-controls="staff-summary-panel"
             onClick={() => setActiveTab('staff-summary')}
-            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'staff-summary'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 font-bold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -96,7 +96,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             aria-selected={activeTab === 'dept-comparison'}
             aria-controls="dept-comparison-panel"
             onClick={() => setActiveTab('dept-comparison')}
-            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer ${
+            className={`px-3.5 py-2 rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'dept-comparison'
                 ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 font-bold shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
@@ -106,14 +106,14 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto lg:ml-auto">
           {activeTab === 'staff-summary' && (
             <SearchInput
               value={tableSearchKeyword}
               onChange={setTableSearchKeyword}
               debounceMs={180}
               placeholder="Tìm cán bộ trong bảng..."
-              className="relative w-64"
+              className="relative w-full sm:w-64"
             />
           )}
 
@@ -124,6 +124,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             onClick={() => setIsPreviewModalOpen(true)}
             disabled={isLoading}
             leftIcon={<Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+            className="w-full sm:w-auto justify-center whitespace-nowrap"
           >
             Xem trước Excel (5 trang tính)
           </Button>
@@ -133,9 +134,9 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
       {/* TAB 1: BẢNG TỔNG HỢP THEO CÁN BỘ */}
       {activeTab === 'staff-summary' && (
         <div id="staff-summary-panel" role="tabpanel" className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full min-w-[1040px] text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                 <th className="py-3 px-4">Cán Bộ / Giảng Viên</th>
                 <th className="py-3 px-4">Khoa / Bộ Môn</th>
                 <th className="py-3 px-4 text-center">Tổng Ca</th>
@@ -417,7 +418,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
 
           <div className="overflow-x-auto max-h-96 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
             {previewSheet === 'staff' && (
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
                   <tr>
                     <th className="py-2.5 px-3">STT</th>
@@ -465,7 +466,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             )}
 
             {previewSheet === 'attendance' && (
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
                   <tr>
                     <th className="py-2.5 px-3">STT</th>
@@ -505,7 +506,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             )}
 
             {previewSheet === 'leaves' && (
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
                   <tr>
                     <th className="py-2.5 px-3">STT</th>
@@ -545,7 +546,7 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             )}
 
             {previewSheet === 'daily' && (
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-100 dark:bg-slate-800 font-bold text-slate-600 dark:text-slate-300">
                   <tr>
                     <th className="py-2.5 px-3">STT</th>

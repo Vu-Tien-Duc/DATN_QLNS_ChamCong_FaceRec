@@ -25,6 +25,7 @@ import {
   getExceptionsForDate,
   matchScheduleToShift,
   isAdministrativeScheduleRecord,
+  isAdminShiftName,
   getNoSubjectWorkLabel,
 } from './lichTrinh.helpers';
 import { LichTrinhQuickActions } from './TacVuNhanhLichTrinh';
@@ -41,6 +42,10 @@ interface LichTrinhMatrixViewProps {
   widthMode: 'fit' | 'scroll';
   matrixScrollRef: React.RefObject<HTMLDivElement | null>;
   canCreateAnySchedule: boolean;
+  isMyScheduleOnly?: boolean;
+  isHybridFacultyLeader?: boolean;
+  isPureLecturer?: boolean;
+  isPureAdminStaff?: boolean;
   canModifyScheduleItem: (item: ScheduleItem) => boolean;
   getUserDepartmentName: (u: any) => string;
   onResetFilters: () => void;
@@ -63,6 +68,10 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
   widthMode,
   matrixScrollRef,
   canCreateAnySchedule,
+  isMyScheduleOnly = false,
+  isHybridFacultyLeader = false,
+  isPureLecturer = false,
+  isPureAdminStaff = false,
   canModifyScheduleItem,
   getUserDepartmentName,
   onResetFilters,
@@ -108,7 +117,11 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
       >
         <table
           className={`w-full border-collapse text-left table-fixed ${
-            isHorizontalScroll ? 'min-w-[1620px]' : ''
+            isHorizontalScroll
+              ? 'min-w-[1820px]'
+              : isSingleDay
+              ? 'min-w-[340px]'
+              : 'min-w-[1820px] xl:min-w-0'
           }`}
         >
           {/* Table Header: CA GIẢNG DẠY + 7 Days (hoặc 1 ngày chi tiết) */}
@@ -116,8 +129,10 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               {/* Column 1: Header CA GIẢNG DẠY */}
               <th
-                className={`w-[180px] p-3.5 text-center text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 ${
-                  isHorizontalScroll ? 'sticky left-0 z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]' : ''
+                className={`w-[130px] sm:w-[180px] p-2.5 sm:p-3.5 text-center text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 ${
+                  isHorizontalScroll
+                    ? 'xl:sticky xl:left-0 xl:z-10 xl:shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]'
+                    : ''
                 }`}
               >
                 CA GIẢNG DẠY
@@ -232,8 +247,10 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
                   <tr key={shift.id} className="divide-x divide-slate-200/80 dark:divide-slate-800">
                     {/* Left Cell: Shift Info */}
                     <td
-                      className={`p-3.5 bg-slate-50 dark:bg-slate-900 align-top ${
-                        isHorizontalScroll ? 'sticky left-0 z-10 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]' : ''
+                      className={`p-2.5 sm:p-3.5 bg-slate-50 dark:bg-slate-900 align-top ${
+                        isHorizontalScroll
+                          ? 'xl:sticky xl:left-0 xl:z-10 xl:shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]'
+                          : ''
                       }`}
                     >
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
@@ -266,27 +283,86 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
                           }`}
                         >
                           {cellSchedules.length === 0 ? (
-                            <div
-                              onClick={canCreateAnySchedule ? () => onOpenCreate(day.weekday, shift) : undefined}
-                              title={canCreateAnySchedule ? `Thêm lịch vào ${day.label} (${shift.ten_ca})` : undefined}
-                              className={`h-full ${
-                                isSingleDay ? 'min-h-[72px] flex-row gap-3 px-4' : 'min-h-[110px] flex-col p-2'
-                              } flex items-center justify-center text-center rounded-xl ${
-                                canCreateAnySchedule
-                                  ? 'hover:bg-blue-50/30 dark:hover:bg-blue-950/20 cursor-pointer group/empty'
-                                  : ''
-                              } transition-all`}
-                            >
-                              <span className={`text-xs font-medium text-slate-400 ${canCreateAnySchedule ? 'group-hover/empty:hidden' : ''}`}>
-                                {isSingleDay ? 'Chưa có lịch phân công trong ca này' : 'Trống'}
-                              </span>
-                              {canCreateAnySchedule && (
-                                <div className="hidden group-hover/empty:flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700 py-1 px-3 rounded-lg shadow-2xs">
-                                  <Plus className="w-3.5 h-3.5" />
-                                  <span>{isSingleDay ? 'Thêm lịch vào ca này' : '+ Thêm'}</span>
+                            isAdminShiftName(shift.ten_ca) ? (
+                              isPureLecturer ? (
+                                <div className="h-full min-h-[110px] flex items-center justify-center text-center rounded-xl p-2">
+                                  <span className="text-[11px] font-medium text-slate-400">Không áp dụng (GV)</span>
                                 </div>
-                              )}
-                            </div>
+                              ) : day.weekday >= 1 && day.weekday <= 5 ? (
+                                holidayDatesSet.has(day.isoDate) ? (
+                                  <div className="h-full min-h-[110px] flex items-center justify-center text-center rounded-xl p-2">
+                                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">Nghỉ lễ</span>
+                                  </div>
+                                ) : isMyScheduleOnly &&
+                                  isHybridFacultyLeader &&
+                                  filteredSchedules.some((item) => {
+                                    const { active } = isScheduleActiveOnDate(item, day.isoDate, day.weekday, holidayDatesSet);
+                                    return active && !isAdministrativeScheduleRecord(item, shifts, lecturers);
+                                  }) ? (
+                                  <div className="h-full min-h-[110px] flex items-center justify-center text-center rounded-xl p-2">
+                                    <div className="rounded-xl px-2.5 py-2 border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/60 dark:bg-indigo-950/25 space-y-0.5">
+                                      <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                                        Đang dạy theo TKB
+                                      </div>
+                                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                        Không cần chấm Ca HC
+                                      </div>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    <div className="rounded-xl p-2.5 border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 text-left space-y-1">
+                                      <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                        Tự động • T2–T6
+                                      </span>
+                                      <div className="font-bold text-xs text-slate-800 dark:text-slate-100">
+                                        {isPureAdminStaff || (isMyScheduleOnly && isHybridFacultyLeader)
+                                          ? 'Ca Hành chính của bạn'
+                                          : 'Khối hành chính'}
+                                      </div>
+                                      <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                        {String(shift.gio_bat_dau || '').slice(0, 5)} – {String(shift.gio_ket_thuc || '').slice(0, 5)}
+                                      </div>
+                                    </div>
+                                    {canCreateAnySchedule && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenCreate(day.weekday, shift)}
+                                        className="w-full py-1 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-[10px] font-medium text-slate-400 hover:text-blue-600 hover:border-blue-300 transition-colors cursor-pointer"
+                                      >
+                                        + Phân công trực
+                                      </button>
+                                    )}
+                                  </div>
+                                )
+                              ) : (
+                                <div className="h-full min-h-[110px] flex items-center justify-center text-center rounded-xl p-2">
+                                  <span className="text-xs font-medium text-slate-400">Nghỉ cuối tuần</span>
+                                </div>
+                              )
+                            ) : (
+                              <div
+                                onClick={canCreateAnySchedule ? () => onOpenCreate(day.weekday, shift) : undefined}
+                                title={canCreateAnySchedule ? `Thêm lịch vào ${day.label} (${shift.ten_ca})` : undefined}
+                                className={`h-full ${
+                                  isSingleDay ? 'min-h-[72px] flex-row gap-3 px-4' : 'min-h-[110px] flex-col p-2'
+                                } flex items-center justify-center text-center rounded-xl ${
+                                  canCreateAnySchedule
+                                    ? 'hover:bg-blue-50/30 dark:hover:bg-blue-950/20 cursor-pointer group/empty'
+                                    : ''
+                                } transition-all`}
+                              >
+                                <span className={`text-xs font-medium text-slate-400 ${canCreateAnySchedule ? 'group-hover/empty:hidden' : ''}`}>
+                                  {isSingleDay ? 'Chưa có lịch phân công trong ca này' : 'Trống'}
+                                </span>
+                                {canCreateAnySchedule && (
+                                  <div className="hidden group-hover/empty:flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700 py-1 px-3 rounded-lg shadow-2xs">
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>{isSingleDay ? 'Thêm lịch vào ca này' : '+ Thêm'}</span>
+                                  </div>
+                                )}
+                              </div>
+                            )
                           ) : (
                             <div className={isSingleDay ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-stretch' : 'space-y-2'}>
                               {cellSchedules.map((item) => {

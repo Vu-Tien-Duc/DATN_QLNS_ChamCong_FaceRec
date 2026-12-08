@@ -1,5 +1,6 @@
 import { apiClient } from './ketNoiApi';
 import type { ScheduleItem } from '@/types/index';
+import { setRuntimeMaxGpsAccuracyMeters } from '@/utils/attendanceGps';
 
 export interface FaceDetectPoseResponse {
   face_detected: boolean;
@@ -532,6 +533,10 @@ export const attendanceApi = {
    */
   async getCampusConfig(): Promise<CampusConfigResponse> {
     const res = await apiClient.get<RawApiEnvelope<CampusConfigResponse>>('/cham-cong/cau-hinh-khuon-vien');
+    const campusData = unwrapEnvelope(res.data);
+    if (campusData && typeof (campusData as { sai_so_gps_toi_da_met?: number }).sai_so_gps_toi_da_met === 'number') {
+      setRuntimeMaxGpsAccuracyMeters((campusData as { sai_so_gps_toi_da_met?: number }).sai_so_gps_toi_da_met);
+    }
     return unwrapEnvelope(res.data);
   },
 

@@ -17,6 +17,7 @@ import { ThanhPhanTrang } from '../../components/chung/ThanhPhanTrang';
 import { useTrangMonHoc } from '../../hooks/useTrangMonHoc';
 import { CacModalMonHoc } from './components/monHoc/CacModalMonHoc';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const Subjects: React.FC = () => {
   const {
     departments,
@@ -165,7 +166,7 @@ export const Subjects: React.FC = () => {
             />
           </div>
 
-          <select
+          <CustomSelect
             value={selectedStatus}
             onChange={(e) => {
               setSelectedStatus(e.target.value);
@@ -176,9 +177,9 @@ export const Subjects: React.FC = () => {
             <option value="">Tất cả trạng thái</option>
             <option value="active">Đang giảng dạy</option>
             <option value="pause">Tạm ngưng</option>
-          </select>
+          </CustomSelect>
 
-          <select
+          <CustomSelect
             value={selectedCredits}
             onChange={(e) => {
               setSelectedCredits(e.target.value);
@@ -192,23 +193,23 @@ export const Subjects: React.FC = () => {
                 {c} Tín chỉ
               </option>
             ))}
-          </select>
+          </CustomSelect>
 
           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium ml-auto whitespace-nowrap">
             {totalCount || displayedSubjects.length} môn học
           </span>
         </div>
 
-        <div className="w-full overflow-x-hidden">
-          <table className="w-full table-fixed text-left border-collapse">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-[980px] lg:min-w-0 table-fixed text-left border-collapse">
             <colgroup>
-              <col style={{ width: '11%' }} />
+              <col style={{ width: '10%' }} />
               <col style={{ width: '23%' }} />
               <col style={{ width: '9%' }} />
-              <col style={{ width: '14%' }} />
-              <col style={{ width: '20%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '8%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '19%' }} />
+              <col style={{ width: '16%' }} />
+              <col style={{ width: '11%' }} />
             </colgroup>
             <thead>
               <tr className="border-b border-slate-200/70 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -284,7 +285,7 @@ export const Subjects: React.FC = () => {
                       </td>
 
                       <td className="py-2.5 px-3.5 text-center">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800 tabular-nums">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800 tabular-nums whitespace-nowrap">
                           {credits} TC
                         </span>
                       </td>

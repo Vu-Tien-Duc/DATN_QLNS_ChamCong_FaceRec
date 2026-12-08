@@ -23,6 +23,7 @@ import {
   getTaxAmount,
 } from './phieuLuong.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface BangLuongToanTruongProps {
   selectedMonth: number;
   selectedYear: number;
@@ -147,7 +148,7 @@ export const BangLuongToanTruong: React.FC<BangLuongToanTruongProps> = ({
       </div>
 
       <div className="relative shrink-0">
-        <select
+        <CustomSelect
           value={selectedStatus}
           onChange={(e) => {
             setSelectedStatus(e.target.value);
@@ -160,8 +161,7 @@ export const BangLuongToanTruong: React.FC<BangLuongToanTruongProps> = ({
           <option value="cho_duyet">Chờ duyệt</option>
           <option value="da_duyet">Đã duyệt / Khóa sổ</option>
           <option value="da_chi_tra">Đã chi trả</option>
-        </select>
-        <ChevronRight className="w-3.5 h-3.5 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </CustomSelect>
       </div>
 
       <button
@@ -237,7 +237,7 @@ export const BangLuongToanTruong: React.FC<BangLuongToanTruongProps> = ({
                 const tax = getTaxAmount(p);
                 const primarySalary =
                   p.luong_chinh ??
-                  Math.max(0, Math.round((p.luong_co_ban || 0) * (p.he_so_luong ?? 1)) - (p.tong_giam_tru || 0));
+                  Math.max(0, Math.round((p.luong_co_ban || 0) * (p.he_so_luong ?? 0)) - (p.tong_giam_tru || 0));
                 const overtimePay = p.gio_giang?.thu_lao_vuot_gio ?? p.tien_vuot_gio ?? 0;
                 const overtimeHours = p.gio_giang?.gio_vuot_dinh_muc ?? p.so_tiet_vuot_gio ?? 0;
                 const accumulatedHours = p.gio_giang?.gio_quy_doi_tich_luy ?? p.so_tiet_thuc_day ?? 0;
@@ -246,6 +246,13 @@ export const BangLuongToanTruong: React.FC<BangLuongToanTruongProps> = ({
                 const netSalary = p.thuc_linh_net ?? p.thuc_linh ?? 0;
                 const computedAllowances = getAllowanceRows(p).reduce((sum, item) => sum + item.amount, 0);
                 const allowancesTotal = Number(p.tong_phu_cap || 0) || computedAllowances;
+                const roleStr = String(u.vai_tro_chinh || '').toLowerCase();
+                const staffTypeStr = String(u.ho_so?.loai_nhan_su || '').toLowerCase();
+                const isFacultyRow =
+                  staffTypeStr === 'giang_vien' ||
+                  staffTypeStr === 'thinh_giang' ||
+                  quotaHours > 0 ||
+                  ['giang_vien', 'truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon'].includes(roleStr);
                 const statusInfo = STATUS_CONFIG[p.trang_thai || 'nhap'] || STATUS_CONFIG.nhap;
 
                 return (
@@ -295,7 +302,9 @@ export const BangLuongToanTruong: React.FC<BangLuongToanTruongProps> = ({
                     <td className="py-2.5 px-2.5 truncate tabular-nums text-amber-700 dark:text-amber-400">
                       <span className="text-sm font-semibold block truncate">+{formatVND(overtimePay)}</span>
                       <span className="text-slate-400 text-[11px] font-normal block truncate">
-                        {accumulatedHours}/{quotaHours}h (+{overtimeHours}h vượt)
+                        {isFacultyRow
+                          ? `${accumulatedHours}/${quotaHours}h (+${overtimeHours}h vượt)`
+                          : 'Khối hành chính'}
                       </span>
                     </td>
 

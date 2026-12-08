@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FORCE_LOGOUT_MESSAGE_KEY } from '../../services/ketNoiApi';
 import {
-  GraduationCap,
   Mail,
   Lock,
   Eye,
@@ -13,6 +12,7 @@ import {
   Cpu,
   Sparkles,
   Info,
+  Globe,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useXacThucStore';
 import { ThemeToggle } from '../../components/chung/NutChuyenGiaoDien';
@@ -143,7 +143,7 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen relative flex flex-col justify-between bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors selection:bg-brand-500 selection:text-white overflow-x-hidden">
+    <div className="min-h-[100dvh] relative flex flex-col justify-between bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors selection:bg-brand-500 selection:text-white overflow-x-clip">
       {/* ─── Glowing Ambient Background Lights ───────────────────────── */}
       <div className="absolute top-0 left-1/4 w-96 h-96 bg-brand-500/10 dark:bg-brand-500/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-10 right-1/4 w-[30rem] h-[30rem] bg-indigo-500/10 dark:bg-violet-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -166,13 +166,6 @@ export const Login: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <Link
-            to="/giang-vien"
-            className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-[#0c3b82] dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:border-blue-300 transition-all shadow-xs whitespace-nowrap"
-          >
-            <GraduationCap className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>Cổng Danh Bạ Giảng Viên</span>
-          </Link>
           <ThemeToggle />
         </div>
       </header>
@@ -180,8 +173,8 @@ export const Login: React.FC = () => {
       {/* ─── Main Content Split Layout ──────────────────────────────── */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-6">
         <div className="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Column: System identity and biometric features */}
-          <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+          {/* Left Column: System identity and biometric features (chỉ hiển thị trên Desktop để Mobile vào thẳng form đăng nhập) */}
+          <div className="hidden lg:block lg:col-span-7 space-y-6 text-left">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/60 border border-brand-200/80 dark:border-brand-800/60 text-xs font-semibold text-brand-700 dark:text-brand-300 shadow-xs">
               <Sparkles className="w-3.5 h-3.5 text-brand-500" />
               Công Nghệ Nhận Diện InsightFace Buffalo_S 512-D
@@ -190,11 +183,6 @@ export const Login: React.FC = () => {
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-[1.15]">
               Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
             </h1>
-
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Hệ sinh thái điểm danh thị giác máy tính đa góc chụp, phát hiện liveness chống giả mạo,
-              tự động đối soát thời khóa biểu và tính toán bảng lương tức thời theo tiêu chuẩn CSDL v2.5.
-            </p>
 
             {/* Feature Highlights Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 max-w-xl mx-auto lg:mx-0">
@@ -356,6 +344,14 @@ export const Login: React.FC = () => {
                 >
                   Đăng Nhập Ngay
                 </Button>
+
+                <Link
+                  to="/cong-khai"
+                  className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  <Globe className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
+                  <span>Xem Cổng thông tin Trường Đại học Nguyễn Trãi (NTU)</span>
+                </Link>
               </form>
 
               {/* ─── Quick Demo Accounts Selector (1-Click Fill) ───────── */}

@@ -126,7 +126,7 @@ export const hasRole = (
 export const canPersonalCheckIn = (user: UserProfile | null | undefined): boolean => {
   if (!user) return false;
   const roles = getUserRoles(user);
-  return !roles.has('admin');
+  return !roles.has('admin') && !roles.has('bgh');
 };
 
 /**

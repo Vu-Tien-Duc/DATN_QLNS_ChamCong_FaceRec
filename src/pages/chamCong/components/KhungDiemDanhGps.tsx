@@ -15,6 +15,7 @@ import { UserProfile } from '../../../types/index';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
 import { CampusConfig } from '../../../hooks/useDiemDanhTrucTuyenVaQr';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface KhungDiemDanhGpsProps {
   embedded: boolean;
   actionType: 'check_in' | 'check_out';
@@ -244,7 +245,7 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
         Ca làm việc áp dụng
       </label>
-      <select
+      <CustomSelect
         value={selectedShiftId}
         onChange={(e) => setSelectedShiftId(e.target.value)}
         className="w-full h-9 px-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:border-brand-500 cursor-pointer"
@@ -255,7 +256,7 @@ export const KhungDiemDanhGps: React.FC<KhungDiemDanhGpsProps> = ({
             {s.ten_ca} ({s.gio_bat_dau} – {s.gio_ket_thuc})
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <button

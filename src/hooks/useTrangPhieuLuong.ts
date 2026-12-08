@@ -175,16 +175,60 @@ export function useTrangPhieuLuong() {
     [payrolls]
   );
 
-  const totalNet =
-    summary?.tong_thuc_linh ??
-    payrolls.reduce((sum, p) => sum + (p.thuc_linh_net ?? p.thuc_linh ?? 0), 0);
-  const totalGross =
-    summary?.tong_thu_nhap ??
-    payrolls.reduce((sum, p) => sum + (p.tong_thu_nhap_gross ?? 0), 0);
-  const totalOvertime =
-    summary?.tong_vuot_gio ??
-    payrolls.reduce((sum, p) => sum + (p.gio_giang?.thu_lao_vuot_gio ?? p.tien_vuot_gio ?? 0), 0);
-  const totalDeductions = (summary?.tong_thue_tncn ?? 0) + (summary?.tong_bao_hiem ?? 0);
+  const kpiSource = useMemo(() => {
+    if (activeTab === 'my-payroll') {
+      return myPayroll ? [myPayroll] : [];
+    }
+    return filteredPayrolls;
+  }, [activeTab, myPayroll, filteredPayrolls]);
+
+  const totalNet = useMemo(
+    () => kpiSource.reduce((sum, p) => sum + Number(p.thuc_linh_net ?? p.thuc_linh ?? 0), 0),
+    [kpiSource]
+  );
+  const totalGross = useMemo(
+    () =>
+      kpiSource.reduce(
+        (sum, p) =>
+          sum +
+          Number(
+            p.tong_thu_nhap_gross ??
+              Number(p.luong_chinh ?? 0) +
+                Number(p.tong_phu_cap ?? 0) +
+                Number(p.gio_giang?.thu_lao_vuot_gio ?? p.tien_vuot_gio ?? 0)
+          ),
+        0
+      ),
+    [kpiSource]
+  );
+  const totalOvertime = useMemo(
+    () =>
+      kpiSource.reduce(
+        (sum, p) => sum + Number(p.gio_giang?.thu_lao_vuot_gio ?? p.tien_vuot_gio ?? 0),
+        0
+      ),
+    [kpiSource]
+  );
+  const totalOvertimeHours = useMemo(
+    () =>
+      kpiSource.reduce(
+        (sum, p) => sum + Number(p.gio_giang?.gio_vuot_dinh_muc ?? p.so_tiet_vuot_gio ?? 0),
+        0
+      ),
+    [kpiSource]
+  );
+  const totalDeductions = useMemo(
+    () =>
+      kpiSource.reduce(
+        (sum, p) =>
+          sum +
+          Number(p.bao_hiem?.tong_bao_hiem ?? p.dong_bao_hiem ?? 0) +
+          Number(p.thue_tncn?.tien_thue ?? p.thue_thu_nhap_ca_nhan ?? 0),
+        0
+      ),
+    [kpiSource]
+  );
+  const kpiCount = kpiSource.length;
 
   return {
     hasNoPersonalPayslip,
@@ -216,9 +260,11 @@ export function useTrangPhieuLuong() {
     totalPages,
     paginatedPayrolls,
     hasApprovedPayrolls,
+    kpiCount,
     totalNet,
     totalGross,
     totalOvertime,
+    totalOvertimeHours,
     totalDeductions,
     fetchData,
     handlePrevMonth,

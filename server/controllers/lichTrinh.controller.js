@@ -2,6 +2,7 @@
 const {
   fetchSchedules,
   fetchScheduleById,
+  fetchRegisteredRooms,
   createNewSchedule,
   updateExistingSchedule,
   removeSchedule,
@@ -128,9 +129,16 @@ const addException = async (req, res) => {
   return sendSuccess(res, 'Ghi nhận ngoại lệ buổi học thành công.', updated);
 };
 
+// GET /api/lich-trinh/phong-hoc - Danh mục phòng học đã đăng ký tọa độ GPS (DANH_SACH_PHONG_HOC)
+const getRegisteredRooms = async (_req, res) => {
+  const rooms = await fetchRegisteredRooms();
+  return sendSuccess(res, 'Lấy danh sách phòng học GPS thành công.', rooms);
+};
+
 module.exports = {
   getSchedules,
   getScheduleById,
+  getRegisteredRooms,
   createSchedule,
   updateSchedule,
   deleteSchedule,

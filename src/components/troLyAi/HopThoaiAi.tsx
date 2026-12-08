@@ -72,7 +72,7 @@ export const AiChatBox: React.FC = () => {
     <>
       {/* 1. Floating Action Mascot Button (Góc dưới bên phải) */}
       {!isOpen && (
-        <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end">
+        <div className="fixed bottom-[76px] right-3 lg:bottom-6 lg:right-6 z-40 flex flex-col items-end">
           <div
             onClick={() => setIsOpen(true)}
             className="group relative cursor-pointer flex flex-col items-center transition-transform hover:scale-105 active:scale-95"
@@ -112,7 +112,7 @@ export const AiChatBox: React.FC = () => {
       {/* 2. Cửa Sổ Chat Floating Window (Tối ưu hiển thị gọn vừa màn hình Mobile App & Desktop) */}
       {isOpen && (
         <div
-          className={`fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-6 sm:right-6 z-50 flex flex-col bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
+          className={`fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-6 sm:right-6 z-[60] max-h-[88dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
             isExpanded
               ? 'h-[calc(100dvh-16px)] sm:w-[min(760px,92vw)] sm:h-[86vh] sm:max-h-[820px]'
               : 'h-[min(640px,calc(100dvh-20px))] sm:w-[480px] sm:h-[640px] sm:max-h-[calc(100vh-40px)]'

@@ -9,7 +9,7 @@ import {
   Video,
 } from 'lucide-react';
 import { UserAvatar } from '../../../components/chung/AnhDaiDienNguoiDung';
-import { canApproveLeaveRequest } from '../../../utils/phanQuyen';
+import { canApproveLeaveRequest, hasRole } from '../../../utils/phanQuyen';
 import type { LeaveRequestData } from '@/services/donNghiPhep.api';
 import type { ScheduleItem, UserProfile } from '@/types/index';
 import type { NhanSuTongQuan } from '@/utils/thongKeTongQuan.utils';
@@ -22,6 +22,7 @@ import { LEAVE_TYPE_META, formatRoomDisplay, formatShortDateDDMM } from './tongQ
 export interface TongQuanBottomSectionProps {
   user: UserProfile | null;
   isPersonalView: boolean;
+  selectedDepartment?: { id: string; ten_phong_ban: string; loai_don_vi?: string } | null;
   currentDateStr: string;
   todaySchedules: ScheduleItem[];
   pendingLeaveList: LeaveRequestData[];
@@ -40,6 +41,7 @@ export interface TongQuanBottomSectionProps {
 export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
   user,
   isPersonalView,
+  selectedDepartment = null,
   currentDateStr,
   todaySchedules,
   pendingLeaveList,
@@ -50,6 +52,27 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
   onNavigateSchedules,
   onNavigateLeaveRequests,
 }) => {
+  const isPureAdminStaff =
+    Boolean(user) &&
+    !hasRole(user, ['admin', 'bgh', 'giang_vien', 'truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']);
+  const isHybridFacultyLeader =
+    Boolean(user) &&
+    hasRole(user, ['truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']);
+  const isSelectedAdminDept =
+    !isPersonalView &&
+    Boolean(selectedDepartment) &&
+    String(selectedDepartment?.loai_don_vi || '').toLowerCase() === 'phong_ban';
+  const todayDow = new Date().getDay();
+  const isAdminWorkday = todayDow >= 1 && todayDow <= 5;
+  const showAutoAdminShift =
+    todaySchedules.length === 0 &&
+    isAdminWorkday &&
+    ((isPersonalView && (isPureAdminStaff || isHybridFacultyLeader)) || isSelectedAdminDept);
+  const autoAdminShiftUnitLabel = isSelectedAdminDept
+    ? selectedDepartment?.ten_phong_ban || 'Phòng ban hành chính'
+    : (user as { don_vi_chinh?: { ten_phong_ban?: string } } | null)?.don_vi_chinh?.ten_phong_ban || 'Khối hành chính';
+  const effectiveScheduleCount = showAutoAdminShift ? 1 : todaySchedules.length;
+
   return (
     <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left (7 cols): Lịch Họp Giao Ban & Sự Kiện Trọng Tâm Hôm Nay */}
@@ -62,13 +85,17 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
               </div>
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-                  {isPersonalView ? 'Lịch Giảng Dạy & Công Tác Của Tôi' : 'Lịch Giảng Dạy Hôm Nay'}
+                  {isPersonalView
+                    ? isPureAdminStaff
+                      ? 'Lịch Làm Việc Của Tôi'
+                      : 'Lịch Giảng Dạy & Công Tác Của Tôi'
+                    : 'Lịch Giảng Dạy Hôm Nay'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">{currentDateStr}</p>
               </div>
             </div>
             <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/60 px-2.5 py-1 rounded-full shrink-0">
-              {todaySchedules.length} lịch trình
+              {showAutoAdminShift ? '1 ca hành chính' : `${effectiveScheduleCount} lịch trình`}
             </span>
           </div>
 
@@ -157,13 +184,41 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
               })
             ) : (
               <div className="py-10 text-center flex flex-col items-center justify-center text-slate-400">
-                <Calendar className="w-8 h-8 mb-2 stroke-[1.5] text-slate-300 dark:text-slate-600" />
+              {showAutoAdminShift ? (
+                <div className="w-full p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-800/70 border-l-4 border-l-emerald-500 flex items-center justify-between gap-3 text-left">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-16 py-1.5 px-1 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center shrink-0 font-mono">
+                      <span className="text-xs font-extrabold leading-tight">08:00</span>
+                      <span className="text-[10px] opacity-75 leading-tight">17:00</span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-white text-sm truncate">
+                        Ca Hành chính
+                      </div>
+                      <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                        {isPersonalView && isHybridFacultyLeader
+                          ? `${autoAdminShiftUnitLabel} • Không có tiết dạy hôm nay (Trực hành chính T2–T6)`
+                          : `${autoAdminShiftUnitLabel} • Thứ 2 – Thứ 6 (trừ ngày lễ)`}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
+                    Tự động
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <Calendar className="w-8 h-8 mb-2 stroke-[1.5] text-slate-300 dark:text-slate-600" />
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Hôm nay chưa có lịch giảng dạy hoặc hội họp nào.
+                  {isPersonalView && isPureAdminStaff
+                    ? 'Hôm nay là cuối tuần — Nghỉ theo lịch hành chính (Thứ 2 – Thứ 6).'
+                    : 'Hôm nay chưa có lịch giảng dạy hoặc hội họp nào.'}
                 </p>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
                   Lịch công tác được cập nhật tự động khi có phân công thời khóa biểu.
                 </p>
+                </>
+              )}
               </div>
             )}
           </div>
@@ -173,7 +228,9 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {todaySchedules.length > 4
               ? `Đang hiển thị 4 / ${todaySchedules.length} lịch hôm nay`
-              : `Tổng ${todaySchedules.length} lịch trong ngày`}
+              : showAutoAdminShift
+                ? '1 ca hành chính hôm nay'
+                : `Tổng ${effectiveScheduleCount} lịch trong ngày`}
           </span>
           <button
             onClick={onNavigateSchedules}

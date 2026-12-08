@@ -1,5 +1,5 @@
 import React from 'react';
-import { MapPin, Loader2, LocateFixed } from 'lucide-react';
+import { MapPin, Loader2, LocateFixed, Lock } from 'lucide-react';
 import { ShiftItem } from '../../../../types/index';
 import {
   ScheduleFormData,
@@ -7,12 +7,14 @@ import {
   extractPeriodRangeFromShiftName,
 } from './lichTrinh.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface KhungGpsVaThoiGianLichTrinhProps {
   formData: ScheduleFormData;
   setFormData: React.Dispatch<React.SetStateAction<ScheduleFormData>>;
   isLocatingGps: boolean;
   isAdministrativeScheduleForm: boolean;
   selectedShift?: ShiftItem | null;
+  lockedRoomGps?: { ma_phong: string; ban_kinh_met: number } | null;
   onLocateGps: () => void;
 }
 
@@ -22,8 +24,10 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
   isLocatingGps,
   isAdministrativeScheduleForm,
   selectedShift,
+  lockedRoomGps = null,
   onLocateGps,
 }) => {
+  const isRoomGpsLocked = Boolean(lockedRoomGps) && !formData.la_truc_tuyen;
   const periodRange = !isAdministrativeScheduleForm
     ? extractPeriodRangeFromShiftName(selectedShift?.ten_ca)
     : null;
@@ -56,23 +60,35 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
           <span>Tọa độ GPS &amp; Bán kính điểm danh (Geofence)</span>
         </label>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] text-slate-400">
-            Mặc định theo cấu hình hệ thống
-          </span>
-          <button
-            type="button"
-            onClick={onLocateGps}
-            disabled={isLocatingGps}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors disabled:opacity-60 cursor-pointer"
-            title="Lấy tọa độ GPS hiện tại của thiết bị điền vào Vĩ độ / Kinh độ"
-          >
-            {isLocatingGps ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <LocateFixed className="w-3 h-3" />
-            )}
-            <span>{isLocatingGps ? 'Đang định vị...' : 'Đặt vị trí hiện tại'}</span>
-          </button>
+          {isRoomGpsLocked && lockedRoomGps ? (
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold"
+              title="Tọa độ cố định theo Danh mục phòng học tại Cài đặt hệ thống"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Khóa theo phòng {lockedRoomGps.ma_phong}</span>
+            </span>
+          ) : (
+            <>
+              <span className="text-[10px] text-slate-400">
+                Phòng mới sẽ tự lưu vào Cài đặt
+              </span>
+              <button
+                type="button"
+                onClick={onLocateGps}
+                disabled={isLocatingGps}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold transition-colors disabled:opacity-60 cursor-pointer"
+                title="Lấy tọa độ GPS hiện tại của thiết bị điền vào Vĩ độ / Kinh độ"
+              >
+                {isLocatingGps ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <LocateFixed className="w-3 h-3" />
+                )}
+                <span>{isLocatingGps ? 'Đang định vị...' : 'Đặt vị trí hiện tại'}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -82,9 +98,17 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
           <input
             type="number"
             step="any"
+            readOnly={isRoomGpsLocked}
             value={formData.vi_do}
-            onChange={(e) => setFormData({ ...formData, vi_do: Number(e.target.value) })}
-            className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+            onChange={(e) => {
+              if (isRoomGpsLocked) return;
+              setFormData({ ...formData, vi_do: Number(e.target.value) });
+            }}
+            className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 ${
+              isRoomGpsLocked
+                ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+            }`}
           />
         </div>
         <div className="space-y-0.5">
@@ -92,9 +116,17 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
           <input
             type="number"
             step="any"
+            readOnly={isRoomGpsLocked}
             value={formData.kinh_do}
-            onChange={(e) => setFormData({ ...formData, kinh_do: Number(e.target.value) })}
-            className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+            onChange={(e) => {
+              if (isRoomGpsLocked) return;
+              setFormData({ ...formData, kinh_do: Number(e.target.value) });
+            }}
+            className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 ${
+              isRoomGpsLocked
+                ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+            }`}
           />
         </div>
         <div className="space-y-0.5">
@@ -103,9 +135,17 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
             type="number"
             min={10}
             max={1000}
+            readOnly={isRoomGpsLocked}
             value={formData.ban_kinh_met}
-            onChange={(e) => setFormData({ ...formData, ban_kinh_met: Number(e.target.value) })}
-            className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+            onChange={(e) => {
+              if (isRoomGpsLocked) return;
+              setFormData({ ...formData, ban_kinh_met: Number(e.target.value) });
+            }}
+            className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 ${
+              isRoomGpsLocked
+                ? 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+            }`}
           />
         </div>
       </div>
@@ -226,7 +266,7 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
           <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             Học kỳ <span className="text-rose-500">*</span>
           </label>
-          <select
+          <CustomSelect
             value={formData.hoc_ky}
             onChange={(e) =>
               setFormData({
@@ -240,7 +280,7 @@ export const KhungGpsVaThoiGianLichTrinh: React.FC<KhungGpsVaThoiGianLichTrinhPr
             <option value={1}>Học kỳ 1</option>
             <option value={2}>Học kỳ 2</option>
             <option value={3}>Học kỳ Hè</option>
-          </select>
+          </CustomSelect>
         </div>
       </div>
     )}

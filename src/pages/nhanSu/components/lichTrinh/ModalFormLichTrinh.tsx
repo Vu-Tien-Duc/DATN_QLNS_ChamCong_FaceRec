@@ -1,6 +1,7 @@
-import React from 'react';
-import { Calendar as CalendarIcon, AlertCircle, Loader2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Calendar as CalendarIcon, AlertCircle, Loader2, X, MapPin } from 'lucide-react';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
+import { scheduleApi, RegisteredRoomGps } from '../../../../services/lichTrinh.api';
 import { ShiftItem, SubjectItem, UserProfile } from '../../../../types/index';
 import {
   ScheduleType,
@@ -17,6 +18,7 @@ import {
 } from './ChonNhanSuVaMonHocLichTrinh';
 import { KhungGpsVaThoiGianLichTrinh } from './KhungGpsVaThoiGianLichTrinh';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface DeptOption {
   id: string;
   label: string;
@@ -65,6 +67,15 @@ interface ModalFormLichTrinhProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+const normalizeRoomCode = (val = '') =>
+  String(val || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/^(phong|p\.?|giang\s*duong|gd\.?)\s+/i, '')
+    .replace(/[^a-z0-9]/g, '');
+
 export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
   isOpen,
   isEditing,
@@ -102,6 +113,70 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const [registeredRooms, setRegisteredRooms] = useState<RegisteredRoomGps[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    scheduleApi
+      .getRegisteredRooms()
+      .then((res) => {
+        if (active && Array.isArray(res?.data)) {
+          setRegisteredRooms(res.data);
+        }
+      })
+      .catch(() => {
+        // Bỏ qua lỗi mạng nhẹ khi tải gợi ý danh mục phòng học
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  const matchedRegisteredRoom = useMemo(() => {
+    const key = normalizeRoomCode(formData.phong_hoc);
+    if (!key) return null;
+    return registeredRooms.find((r) => normalizeRoomCode(r.ma_phong) === key) || null;
+  }, [formData.phong_hoc, registeredRooms]);
+
+  // Tự động đồng bộ GPS chuẩn khi khớp phòng đã đăng ký trong Cài đặt hệ thống
+  useEffect(() => {
+    if (!isOpen || formData.la_truc_tuyen || !matchedRegisteredRoom) return;
+    const targetLat = Number(matchedRegisteredRoom.toa_do[1]);
+    const targetLng = Number(matchedRegisteredRoom.toa_do[0]);
+    const targetRadius = Number(matchedRegisteredRoom.ban_kinh_met) || 50;
+    if (
+      Number(formData.vi_do) !== targetLat ||
+      Number(formData.kinh_do) !== targetLng ||
+      Number(formData.ban_kinh_met) !== targetRadius
+    ) {
+      setFormData((prev) => ({
+        ...prev,
+        vi_do: targetLat,
+        kinh_do: targetLng,
+        ban_kinh_met: targetRadius,
+      }));
+    }
+  }, [
+    isOpen,
+    formData.la_truc_tuyen,
+    formData.vi_do,
+    formData.kinh_do,
+    formData.ban_kinh_met,
+    matchedRegisteredRoom,
+    setFormData,
+  ]);
+
+  const applyRegisteredRoomGps = (room: RegisteredRoomGps, overwriteName = true) => {
+    setFormData((prev) => ({
+      ...prev,
+      phong_hoc: overwriteName ? room.ma_phong : prev.phong_hoc,
+      vi_do: Number(room.toa_do[1]),
+      kinh_do: Number(room.toa_do[0]),
+      ban_kinh_met: Number(room.ban_kinh_met) || prev.ban_kinh_met,
+    }));
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -170,7 +245,7 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Ca làm việc <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <CustomSelect
                   value={formData.ca_id}
                   onChange={(e) => {
                     const sh = shifts.find((s) => s.id === e.target.value);
@@ -206,14 +281,14 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                       {s.ten_ca} ({s.gio_bat_dau} - {s.gio_ket_thuc})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
 
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Thứ trong tuần <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <CustomSelect
                   value={formData.thu_trong_tuan}
                   onChange={(e) => {
                     const nextWd = e.target.value === '' ? '' : Number(e.target.value);
@@ -236,23 +311,87 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                       {w.label} ({w.shortLabel})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Phòng học / Địa điểm <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  list="registered-room-gps-options"
                   value={formData.phong_hoc}
-                  onChange={(e) => setFormData({ ...formData, phong_hoc: e.target.value })}
-                  placeholder="Ví dụ: Giảng đường CNTT A2-301, Văn phòng Đào Tạo"
+                  onChange={(e) => {
+                    const nextValue = e.target.value;
+                    const key = normalizeRoomCode(nextValue);
+                    const matched = key
+                      ? registeredRooms.find((r) => normalizeRoomCode(r.ma_phong) === key) || null
+                      : null;
+                    if (matched && !formData.la_truc_tuyen) {
+                      setFormData((prev) => ({
+                        ...prev,
+                        phong_hoc: nextValue,
+                        vi_do: Number(matched.toa_do[1]),
+                        kinh_do: Number(matched.toa_do[0]),
+                        ban_kinh_met: Number(matched.ban_kinh_met) || prev.ban_kinh_met,
+                      }));
+                    } else {
+                      setFormData((prev) => ({ ...prev, phong_hoc: nextValue }));
+                    }
+                  }}
+                  placeholder="Ví dụ: A101, B202, 205, Giảng đường CNTT"
                   required
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
                 />
+                {registeredRooms.length > 0 && (
+                  <datalist id="registered-room-gps-options">
+                    {registeredRooms.map((room) => (
+                      <option key={room.ma_phong} value={room.ma_phong}>
+                        {`${room.ma_phong} (${room.ban_kinh_met}m)`}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+                {!formData.la_truc_tuyen && registeredRooms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    <span className="text-[10px] text-slate-400 mr-0.5">Phòng đã có GPS:</span>
+                    {registeredRooms.slice(0, 8).map((room) => {
+                      const isActive = matchedRegisteredRoom?.ma_phong === room.ma_phong;
+                      return (
+                        <button
+                          key={room.ma_phong}
+                          type="button"
+                          onClick={() => applyRegisteredRoomGps(room, true)}
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {room.ma_phong}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {!formData.la_truc_tuyen && formData.phong_hoc.trim() && (
+                  matchedRegisteredRoom ? (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span>
+                        Đang dùng GPS chuẩn phòng <strong>{matchedRegisteredRoom.ma_phong}</strong> (bán kính{' '}
+                        {matchedRegisteredRoom.ban_kinh_met}m) — sửa tọa độ tại Cài đặt hệ thống.
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-indigo-600 dark:text-indigo-400">
+                      Phòng mới — sẽ tự động lưu tọa độ GPS vào Cài đặt hệ thống khi lưu lịch.
+                    </p>
+                  )
+                )}
               </div>
 
               <div className="space-y-1">
@@ -295,6 +434,7 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
               isLocatingGps={isLocatingGps}
               isAdministrativeScheduleForm={isAdministrativeScheduleForm}
               selectedShift={shifts.find((s) => s.id === formData.ca_id) || null}
+              lockedRoomGps={!formData.la_truc_tuyen ? matchedRegisteredRoom : null}
               onLocateGps={onLocateGps}
             />
 
@@ -303,7 +443,7 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Loại phân công <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <CustomSelect
                   value={formData.loai_lich}
                   onChange={(e) => {
                     const nextType = e.target.value as ScheduleType;
@@ -331,7 +471,7 @@ export const ModalFormLichTrinh: React.FC<ModalFormLichTrinhProps> = ({
                 >
                   <option value="chinh_khoa">Lịch chính khóa (Hàng tuần)</option>
                   <option value="day_bu">Lịch dạy bù (Một ngày cụ thể)</option>
-                </select>
+                </CustomSelect>
               </div>
 
               {formData.loai_lich === 'day_bu' ? (

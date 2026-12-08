@@ -117,7 +117,7 @@ export const TabPhieuLuongCaNhan: React.FC<TabPhieuLuongCaNhanProps> = ({
           </p>
         </div>
       ) : (
-        <div id={hasSelectedPayrollDetail ? undefined : 'printable-payslip'} className="p-6 max-w-3xl mx-auto w-full space-y-6">
+        <div id={hasSelectedPayrollDetail ? undefined : 'printable-payslip'} className="p-6 max-w-4xl mx-auto w-full space-y-5">
           {/* Header phiếu lương */}
           <div className="text-center pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-center gap-2">
@@ -155,9 +155,9 @@ export const TabPhieuLuongCaNhan: React.FC<TabPhieuLuongCaNhanProps> = ({
               </span>
             </div>
             <div>
-              <span className="text-slate-400 block mb-0.5">Đơn vị / Hệ số lương:</span>
+              <span className="text-slate-400 block mb-0.5">Đơn vị công tác:</span>
               <span className="font-semibold text-slate-800 dark:text-slate-200">
-                {myPayroll.nguoi_dung?.don_vi_chinh?.ten_phong_ban || '—'} • HS {myPayroll.he_so_luong}
+                {myPayroll.nguoi_dung?.don_vi_chinh?.ten_phong_ban || '—'}
               </span>
             </div>
           </div>

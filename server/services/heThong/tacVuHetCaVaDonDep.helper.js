@@ -12,6 +12,7 @@ const { getVietnamTime, getVietnamDayRange, timeStringToMinutes } = require('../
 const {
   getTodayActiveSchedules,
   processScheduleAttendanceCheck,
+  processAdminStaffDailyAttendance,
 } = require('./quetVangDiemDanh.helper');
 
 // Quét định kỳ các ca đã kết thúc hoàn toàn trong ngày (mỗi 5 phút) — không đánh vắng sớm giữa giờ để giữ luồng check-in muộn
@@ -55,6 +56,15 @@ const scanAndMarkExpiredShiftsAbsent = async (targetDate = new Date()) => {
         }
       } catch (itemErr) {
         console.error(`[Cron Service] Lỗi khi xử lý lịch ${schedule.id}:`, itemErr.message);
+      }
+    }
+
+    // Quét bổ sung khối nhân sự hành chính (T2–T6) nếu Ca Hành chính trong ngày đã kết thúc
+    const scheduledUserIds = new Set(activeSchedules.map((s) => String(s.giang_vien?.id || s.nguoi_dung_id)));
+    const adminStaffResults = await processAdminStaffDailyAttendance(targetDate, dayRange, scheduledUserIds);
+    for (const itemResult of adminStaffResults) {
+      if (itemResult?.action === 'CREATED') {
+        createdResults.push(itemResult);
       }
     }
 

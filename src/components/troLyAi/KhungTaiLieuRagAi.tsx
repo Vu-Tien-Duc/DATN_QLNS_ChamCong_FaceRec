@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Trash2, Loader2, FileText, Upload, Database, Download } from 'lucide-react';
 import type { AIDocumentItem } from '@/services/troLyAi.api';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface KhungTaiLieuRagAiProps {
   userId?: string;
   ragDocuments: AIDocumentItem[];
@@ -64,7 +65,7 @@ export const KhungTaiLieuRagAi: React.FC<KhungTaiLieuRagAiProps> = ({
         <div className="flex items-center gap-1.5">
           {canUploadSchoolWide && (
             <>
-              <select
+              <CustomSelect
                 value={ragUploadScope}
                 onChange={(e) => setRagUploadScope(e.target.value as 'ca_nhan' | 'toan_truong')}
                 className="text-[10px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 py-1 text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
@@ -72,7 +73,7 @@ export const KhungTaiLieuRagAi: React.FC<KhungTaiLieuRagAiProps> = ({
               >
                 <option value="toan_truong">Toàn trường</option>
                 <option value="ca_nhan">Cá nhân</option>
-              </select>
+              </CustomSelect>
               <button
                 type="button"
                 disabled={isUploadingRag}

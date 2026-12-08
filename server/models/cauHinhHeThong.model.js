@@ -9,7 +9,9 @@ const CAU_HINH_MAC_DINH = {
     { ma_phong: 'A101', toa_do: [105.76281, 20.97521], ban_kinh_met: 30 },
     { ma_phong: 'B202', toa_do: [105.76290, 20.97530], ban_kinh_met: 30 }
   ],
+  SAI_SO_GPS_TOI_DA_MET: 250,
   LUONG_CO_SO: 2530000,
+  LUONG_TOI_THIEU_VUNG: 4960000,
   GIAM_TRU: { ban_than: 15500000, phu_thuoc: 6200000 },
   TY_LE_BAO_HIEM: { bhxh: 0.08, bhyt: 0.015, bhtn: 0.01 },
   BIEU_THUE_5_BAC: [
@@ -19,8 +21,10 @@ const CAU_HINH_MAC_DINH = {
     { bac: 4, tu: 60000000, den: 100000000, thue_suat: 0.30 },
     { bac: 5, tu: 100000000, den: null, thue_suat: 0.35 }
   ],
+  THUE_THINH_GIANG: { nguong_khau_tru: 2000000, ty_le: 0.10 },
   DON_GIA_GIO: 120000,
   DINH_MUC_GIO_CHUAN: 135,
+  SO_THANG_HOC_KY: 5,
   TY_LE_UU_DAI: { giang_vien: 0.30, hanh_chinh: 0.00 },
   CHUC_VU: [
     { ma_chuc_vu: 'hieu_truong', he_so_phu_cap: 1.0, ty_le_giam_dinh_muc: 0.80 },

@@ -70,7 +70,10 @@ export function useTrangTongQuan() {
   const isKeToanRole = hasRole(user, ['ke_toan']);
   const isUnitLeader = hasRole(user, ['truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon', 'truong_phong', 'pho_phong']);
   const isSchoolWideManager = isAdminRole || isBGHRole || isTCCBRole || isKeToanRole;
-  const isManagerView = isSchoolWideManager || isUnitLeader;
+  const hasManagementAccess = isSchoolWideManager || isUnitLeader;
+  const canSwitchDashboardScope = hasManagementAccess && canPersonalCheckIn(user);
+  const [dashboardScope, setDashboardScope] = useState<'management' | 'personal'>('management');
+  const isManagerView = hasManagementAccess && (!canSwitchDashboardScope || dashboardScope === 'management');
   const isPersonalView = !isManagerView;
   const canApproveAny = canApproveLevel1(user) || hasRole(user, ['admin', 'bgh', 'tccb']);
   const canViewPayrollSummary = hasRole(user, ['admin', 'bgh', 'ke_toan', 'truong_khoa', 'pho_khoa']);
@@ -86,12 +89,12 @@ export function useTrangTongQuan() {
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [totalDepartments, setTotalDepartments] = useState<number>(0);
   const [pendingLeaveCount, setPendingLeaveCount] = useState<number>(0);
-  const [pendingLeaveList, setPendingLeaveList] = useState<LeaveRequestData[]>([]);
+  const [allPendingLeaves, setAllPendingLeaves] = useState<LeaveRequestData[]>([]);
   const [payrollNetSalary, setPayrollNetSalary] = useState<number>(0);
   const [payrollStatus, setPayrollStatus] = useState<string>('Dự thảo');
   const [campusInfo, setCampusInfo] = useState<{ name: string; radiusMeters: number } | null>(null);
 
-  const [todaySchedules, setTodaySchedules] = useState<ScheduleItem[]>([]);
+  const [rawTodaySchedules, setRawTodaySchedules] = useState<ScheduleItem[]>([]);
   const [khoiHomNay, setKhoiHomNay] = useState<KhoiHomNayResponse | null>(null);
 
   const [todayAttendanceRecords, setTodayAttendanceRecords] = useState<AttendanceHistoryItem[]>([]);
@@ -105,9 +108,14 @@ export function useTrangTongQuan() {
   const todayDateIso = useMemo(() => toIsoDate(new Date()), []);
   const userIdStr = String(user?.id || '');
   const dashboardRefreshTimerRef = useRef<number | null>(null);
+  const fetchSeqRef = useRef<number>(0);
+  const hasLoadedStaticRef = useRef<boolean>(false);
 
   const fetchDashboardData = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!userIdStr) return;
+    const seq = ++fetchSeqRef.current;
     const isSilent = Boolean(opts?.silent);
+    const skipStaticOnSilent = isSilent && hasLoadedStaticRef.current;
     if (!isSilent) {
       setIsLoading(true);
       setLoadError(null);
@@ -116,13 +124,26 @@ export function useTrangTongQuan() {
       const now = new Date();
       const startIso = toIsoDate(shiftDays(now, -6));
 
+      const allowPersonalAttendance = canPersonalCheckIn(useAuthStore.getState().user);
+      const emptyHistoryResult = { records: [] as AttendanceHistoryItem[], pagination: { total: 0, page: 1, limit: 100, totalPages: 1 } };
       const fetchTodayAttendance = isPersonalView
-        ? attendanceApi.getMyAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 })
+        ? allowPersonalAttendance
+          ? attendanceApi.getMyAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 })
+          : Promise.resolve(emptyHistoryResult)
         : attendanceApi.getAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 });
 
+
+
+
+
+
       const fetchSevenDaysAttendance = isPersonalView
-        ? attendanceApi.getMyAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 })
+        ? allowPersonalAttendance
+          ? attendanceApi.getMyAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 })
+          : Promise.resolve(emptyHistoryResult)
         : attendanceApi.getAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 });
+
+
 
       const currentUserObj = useAuthStore.getState().user;
       const shouldFetchKhoi = canPersonalCheckIn(currentUserObj);
@@ -138,9 +159,9 @@ export function useTrangTongQuan() {
         sevenDaysSettled,
         khoiSettled,
       ] = await Promise.allSettled([
-        isManagerView ? apiClient.get('/nguoi-dung?gioi_han=100') : Promise.resolve({ data: { data: [] } }),
-        apiClient.get('/phong-ban?cay=false'),
-        attendanceApi.getCampusConfig(),
+        isManagerView && !skipStaticOnSilent ? apiClient.get('/nguoi-dung?gioi_han=100') : Promise.resolve(null),
+        !skipStaticOnSilent ? apiClient.get('/phong-ban?cay=false') : Promise.resolve(null),
+        !skipStaticOnSilent ? attendanceApi.getCampusConfig() : Promise.resolve(null),
         fetchTodayAttendance,
         leaveRequestApi.getLeaveRequests({ trang_thai: 'pending' }),
         canViewPayrollSummary
@@ -153,14 +174,17 @@ export function useTrangTongQuan() {
         shouldFetchKhoi ? attendanceApi.getKhoiHomNay() : Promise.resolve<KhoiHomNayResponse | null>(null),
       ]);
 
-      if (usersSettled.status === 'fulfilled') {
+      if (seq !== fetchSeqRef.current) return;
+
+      if (usersSettled.status === 'fulfilled' && usersSettled.value) {
         const rawUsers = extractArray<NhanSuTongQuan>(usersSettled.value.data);
         const { activeCount, usersList } = splitActiveDashboardUsers(rawUsers);
         setTotalActiveAccounts(activeCount);
         setAllUsersList(usersList);
       }
 
-      if (deptsSettled.status === 'fulfilled') {
+      if (deptsSettled.status === 'fulfilled' && deptsSettled.value) {
+        hasLoadedStaticRef.current = true;
         const deptsList = extractArray<DepartmentItem>(deptsSettled.value.data);
         setDepartments(deptsList);
         setTotalDepartments(deptsList.length);
@@ -191,7 +215,7 @@ export function useTrangTongQuan() {
           ? requests.filter((r) => canApproveLeaveRequest(currentUserObj, r))
           : filterRecordsOfUser(requests, userIdStr);
         setPendingLeaveCount(scopedRequests.length);
-        setPendingLeaveList(scopedRequests.slice(0, 4));
+        setAllPendingLeaves(scopedRequests);
       }
 
       if (canViewPayrollSummary && payrollSettled.status === 'fulfilled') {
@@ -204,7 +228,7 @@ export function useTrangTongQuan() {
       }
 
       if (schedSettled.status === 'fulfilled') {
-        setTodaySchedules(extractArray<ScheduleItem>(schedSettled.value.data || []));
+        setRawTodaySchedules(extractArray<ScheduleItem>(schedSettled.value.data || []));
       }
 
       if (sevenDaysSettled.status === 'fulfilled') {
@@ -212,7 +236,9 @@ export function useTrangTongQuan() {
         setSevenDaysRecords(isPersonalView ? filterRecordsOfUser(rawSevenDays, userIdStr) : rawSevenDays);
       }
 
-      setKhoiHomNay(khoiSettled.status === 'fulfilled' ? khoiSettled.value || null : null);
+      if (khoiSettled.status === 'fulfilled') {
+        setKhoiHomNay(khoiSettled.value || null);
+      }
 
       const coreChecks: PromiseSettledResult<unknown>[] = [deptsSettled, todaySettled, sevenDaysSettled, schedSettled];
       if (isManagerView) coreChecks.push(usersSettled);
@@ -233,7 +259,7 @@ export function useTrangTongQuan() {
       setLoadError(msg);
       if (!isSilent) toast.error(msg, { id: 'dashboard-load-error' });
     } finally {
-      if (!isSilent) setIsLoading(false);
+      if (seq === fetchSeqRef.current && !isSilent) setIsLoading(false);
     }
   }, [todayDateIso, userIdStr, isManagerView, isPersonalView, canApproveAny, canViewPayrollSummary]);
 
@@ -322,8 +348,8 @@ export function useTrangTongQuan() {
     : undefined;
 
   const personalAttendanceDisplay = useMemo(
-    () => getPersonalTodayAttendanceSummary(myTodayRecord, khoiHomNay, isLoading, todaySchedules.length),
-    [myTodayRecord, khoiHomNay, isLoading, todaySchedules.length]
+    () => getPersonalTodayAttendanceSummary(myTodayRecord, khoiHomNay, isLoading, rawTodaySchedules.length),
+    [myTodayRecord, khoiHomNay, isLoading, rawTodaySchedules.length]
   );
 
   const personalSevenDayStats = useMemo(
@@ -345,6 +371,59 @@ export function useTrangTongQuan() {
     () => (scopedDeptIds ? sevenDaysRecords.filter(isLogInScopedDept) : sevenDaysRecords),
     [sevenDaysRecords, scopedDeptIds, isLogInScopedDept]
   );
+
+  // PA2: Lọc đồng bộ Đơn chờ duyệt và Lịch giảng dạy hôm nay theo đơn vị đang chọn
+  const scopedPendingLeaves = useMemo(() => {
+    if (!scopedDeptIds || isPersonalView) return allPendingLeaves;
+    const allowedUserIds = new Set(filteredUsersList.map((u) => String(u.id)));
+    return allPendingLeaves.filter((req) => {
+      const reqDeptId = String(req?.nguoi_dung?.don_vi_chinh_id || req?.nguoi_dung?.don_vi_chinh?.id || '');
+      if (reqDeptId && scopedDeptIds.has(reqDeptId)) return true;
+      const reqUserId = String(req?.nguoi_dung_id || req?.nguoi_dung?.id || '');
+      return Boolean(reqUserId) && allowedUserIds.has(reqUserId);
+    });
+  }, [allPendingLeaves, scopedDeptIds, isPersonalView, filteredUsersList]);
+
+  const effectivePendingLeaveCount = isPersonalView || !scopedDeptIds ? pendingLeaveCount : scopedPendingLeaves.length;
+  const pendingLeaveList = useMemo(() => scopedPendingLeaves.slice(0, 4), [scopedPendingLeaves]);
+
+  const todaySchedules = useMemo(() => {
+    if (!scopedDeptIds || isPersonalView) return rawTodaySchedules;
+    const allowedUserIds = new Set(filteredUsersList.map((u) => String(u.id)));
+    return rawTodaySchedules.filter((sched: any) => {
+      const teacherDeptId = String(
+        sched?.nguoi_dung?.don_vi_chinh_id ||
+          sched?.nguoi_dung?.don_vi_chinh?.id ||
+          sched?.giang_vien?.don_vi_chinh_id ||
+          sched?.mon_hoc?.phong_ban_id ||
+          ''
+      );
+      if (teacherDeptId && scopedDeptIds.has(teacherDeptId)) return true;
+      const teacherId = String(sched?.nguoi_dung_id || sched?.nguoi_dung?.id || sched?.giang_vien?.id || '');
+      return Boolean(teacherId) && allowedUserIds.has(teacherId);
+    });
+  }, [rawTodaySchedules, scopedDeptIds, isPersonalView, filteredUsersList]);
+
+  // PA2: Đồng bộ Quỹ lương tháng khi thay đổi bộ lọc đơn vị trên Dashboard
+  useEffect(() => {
+    if (!userIdStr || !isManagerView || !canViewPayrollSummary) return;
+    let active = true;
+    const now = new Date();
+    const deptParam = departmentFilter && departmentFilter !== 'ALL' ? departmentFilter : undefined;
+    payrollApi
+      .getPayrollSummary(now.getMonth() + 1, now.getFullYear(), deptParam)
+      .then((res) => {
+        if (!active || !res) return;
+        setPayrollNetSalary(res.tong_thuc_linh || 0);
+        setPayrollStatus(resolvePayrollStatusLabel(res));
+      })
+      .catch(() => {
+        // Giữ nguyên giá trị trước đó nếu lỗi mạng nhẹ
+      });
+    return () => {
+      active = false;
+    };
+  }, [departmentFilter, isManagerView, canViewPayrollSummary, userIdStr]);
 
   const todayAttendanceStats = useMemo(
     () => computeTodayAttendanceStats(scopedTodayPunches, totalStaff),
@@ -377,6 +456,9 @@ export function useTrangTongQuan() {
     isSchoolWideManager,
     isManagerView,
     isPersonalView,
+    canSwitchDashboardScope,
+    dashboardScope,
+    setDashboardScope,
     canApproveAny,
     isLoading,
     loadError,
@@ -388,7 +470,7 @@ export function useTrangTongQuan() {
     departmentFilter,
     setDepartmentFilter,
     totalDepartments,
-    pendingLeaveCount,
+    pendingLeaveCount: effectivePendingLeaveCount,
     pendingLeaveList,
     payrollNetSalary,
     payrollStatus,
@@ -408,6 +490,7 @@ export function useTrangTongQuan() {
     totalStaff,
     totalActiveAccounts,
     faceRegisteredCount,
+    myTodayRecord,
     isMyOpenShift,
     canTriggerAttendanceModal,
     attendanceButtonTooltip,

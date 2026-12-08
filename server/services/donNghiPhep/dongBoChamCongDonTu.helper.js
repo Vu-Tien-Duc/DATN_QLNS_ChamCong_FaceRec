@@ -291,7 +291,7 @@ const retroactiveSyncAttendanceOnApproval = async (request, nguoi_thuc_hien_id, 
   const ownerRole = normalizeRole(applicantRoleOwner?.vai_tro_chinh);
   const loaiNhanSu = String(applicantRoleOwner?.ho_so?.loai_nhan_su || '').toLowerCase();
   const isPureLecturer = ownerRole === 'giang_vien' || (loaiNhanSu === 'giang_vien' && !UNIT_LEADER_ROLES.includes(ownerRole));
-  const shouldRetroAdminDays = (!isPureLecturer || schedules.length === 0) && !(isExplanationReq && request.lich_trinh_id);
+  const shouldRetroAdminDays = !isPureLecturer && !(isExplanationReq && request.lich_trinh_id);
   if (!shouldRetroAdminDays) return;
 
   const fallbackShift =

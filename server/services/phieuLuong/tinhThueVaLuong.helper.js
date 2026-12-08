@@ -18,6 +18,7 @@ const {
   DEFAULT_TAX_BRACKETS,
   normalizePositionCode,
   calculatePersonalIncomeTax5Brackets,
+  countWeekdaysInMonth,
   countPaidWeekdayHolidaysInMonth,
   aggregateAttendanceMetricsForPayroll,
   computePayrollFinancials,
@@ -91,6 +92,8 @@ const getPayrollConfigParams = async () => {
           'PHU_CAP_CHUC_VU',
           'HE_SO_LUONG_CO_BAN',
           'LUONG_TOI_THIEU_VUNG',
+          'THUE_THINH_GIANG',
+          'SO_THANG_HOC_KY',
         ],
       },
     },
@@ -117,7 +120,17 @@ const getPayrollConfigParams = async () => {
     tong_ty_le_bao_hiem: tongTyLeBaoHiem,
     bieu_thue_5_bac: Array.isArray(paramMap.BIEU_THUE_5_BAC) ? paramMap.BIEU_THUE_5_BAC : DEFAULT_TAX_BRACKETS,
     don_gia_gio_chuan: Number(paramMap.DON_GIA_GIO ?? paramMap.DON_GIA_GIO_VUOT) || 120000,
-    dinh_muc_thang: Math.round((Number(paramMap.DINH_MUC_GIO_CHUAN) || 135) / 3),
+    dinh_muc_thang: Math.round((Number(paramMap.DINH_MUC_GIO_CHUAN) || 135) / Math.max(1, Number(paramMap.SO_THANG_HOC_KY) || 5)),
+    thue_thinh_giang: {
+      nguong_khau_tru:
+        paramMap.THUE_THINH_GIANG?.nguong_khau_tru !== undefined
+          ? Number(paramMap.THUE_THINH_GIANG.nguong_khau_tru)
+          : 2000000,
+      ty_le:
+        paramMap.THUE_THINH_GIANG?.ty_le !== undefined
+          ? Number(paramMap.THUE_THINH_GIANG.ty_le)
+          : 0.1,
+    },
     ty_le_uu_dai_map: paramMap.TY_LE_UU_DAI || { giang_vien: 0.3, hanh_chinh: 0.0 },
     chuc_vu_list: Array.isArray(paramMap.CHUC_VU)
       ? paramMap.CHUC_VU
@@ -240,6 +253,7 @@ const calculateUserPayroll = async ({ user, thang, nam, configParams, nguoi_lap_
     holidayWorkDays = countPaidWeekdayHolidaysInMonth(holidays, startDateStr, endDateStr, logsByDate);
   }
 
+  const standardWorkingDaysForMonth = countWeekdaysInMonth(nam, thang);
   const financials = computePayrollFinancials({
     luongCoSo,
     heSoLuong,
@@ -257,7 +271,7 @@ const calculateUserPayroll = async ({ user, thang, nam, configParams, nguoi_lap_
     holidayWorkDays,
     totalActualTeachingHours,
     fraudShiftCount,
-    configParams,
+    configParams: { ...configParams, so_ngay_cong_chuan: standardWorkingDaysForMonth },
   });
 
   return {
@@ -341,7 +355,7 @@ const formatPayrollDoc = (doc, configParams = null) => {
   // Tách BHXH/BHYT và BHTN theo đúng 2 trần lương đóng bảo hiểm khác nhau (20 × lương cơ sở vs 20 × lương tối thiểu vùng)
   const maxInsuranceBase = 20 * (luongCoSo || Number(configParams?.luong_co_so ?? 2530000));
   const maxBhtnBase = 20 * Number(configParams?.luong_toi_thieu_vung ?? 4960000);
-  const rawInsuranceBase = luongChinh + chucVu + thamNien;
+  const rawInsuranceBase = Math.round(luongCoSo * heSoLuong) + chucVu + thamNien;
   let bhxh = 0;
   let bhyt = 0;
   let bhtn = 0;
@@ -353,8 +367,8 @@ const formatPayrollDoc = (doc, configParams = null) => {
     const wBhtn = rawInsuranceBase > 0 ? capBhtnBase * bhtnRate : bhtnRate;
     const wTotal = wBhxh + wBhyt + wBhtn || totalInsuranceRate;
 
-    bhxh = Math.round(tongBaoHiem * (wBhxh / wTotal));
-    bhyt = Math.round(tongBaoHiem * (wBhyt / wTotal));
+    bhxh = rawInsuranceBase > 0 && Math.round(capBhxhBase * bhxhRate) + Math.round(capBhxhBase * bhytRate) + Math.round(capBhtnBase * bhtnRate) === tongBaoHiem ? Math.round(capBhxhBase * bhxhRate) : Math.round(tongBaoHiem * (wBhxh / wTotal));
+    bhyt = rawInsuranceBase > 0 && Math.round(capBhxhBase * bhxhRate) + Math.round(capBhxhBase * bhytRate) + Math.round(capBhtnBase * bhtnRate) === tongBaoHiem ? Math.round(capBhxhBase * bhytRate) : Math.round(tongBaoHiem * (wBhyt / wTotal));
     bhtn = Math.max(0, tongBaoHiem - bhxh - bhyt);
   }
 
@@ -367,7 +381,7 @@ const formatPayrollDoc = (doc, configParams = null) => {
   const giamTruPhuThuoc = isVisitingLecturer ? 0 : dependentsCount * Number(configParams?.giam_tru_phu_thuoc ?? 6200000);
   const thuNhapTinhThue = isVisitingLecturer
     ? gross
-    : Math.max(0, gross - tongBaoHiem - giamTruBanThan - giamTruPhuThuoc);
+    : Math.max(0, gross - uuDaiNghe - tongBaoHiem - giamTruBanThan - giamTruPhuThuoc);
 
   return {
     ...raw,

@@ -216,8 +216,9 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
             </button>
 
             <div className="h-8 flex items-center gap-1.5 px-3 rounded-full bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700">
-              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-                Tuần: {formatDayMonth(weekDaysList[0].date)}/{weekDaysList[0].date.getFullYear()} - {formatDayMonth(weekDaysList[6].date)}/{weekDaysList[6].date.getFullYear()}
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                <span className="hidden sm:inline">Tuần: </span>
+                {formatDayMonth(weekDaysList[0].date)} - {formatDayMonth(weekDaysList[6].date)}/{weekDaysList[6].date.getFullYear()}
               </span>
               <label title="Chọn ngày để chuyển tuần" className="cursor-pointer ml-0.5 flex items-center text-brand-600 dark:text-brand-400 hover:text-brand-700">
                 <CalendarIcon className="w-3.5 h-3.5" />
@@ -244,14 +245,14 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
             <button
               type="button"
               onClick={handleTodayWeek}
-              className="h-8 px-2.5 rounded-full text-xs font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer"
+              className="h-8 px-2.5 rounded-full text-xs font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Tuần này
             </button>
           </div>
 
           {viewMode === 'matrix' && (
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-full border border-slate-200/70 dark:border-slate-700/70">
+            <div className="hidden xl:flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-full border border-slate-200/70 dark:border-slate-700/70">
               <button
                 type="button"
                 onClick={() => setWidthMode('fit')}
@@ -287,8 +288,8 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
 
     {/* Hàng 2: Thanh lọc Ca, Khoa, Giảng viên, Môn học, Từ khóa */}
     <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/40 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-2 flex-1">
-        <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400 pl-1 shrink-0">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:flex-1">
+        <div className="hidden sm:flex items-center gap-1 text-slate-500 dark:text-slate-400 pl-1 shrink-0">
           <Filter className="w-3.5 h-3.5 text-blue-600" />
           <span className="text-xs font-bold">Lọc theo:</span>
         </div>
@@ -384,7 +385,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
 
         {/* Filter 2: Khoa / Bộ môn */}
         {!isMyScheduleOnly && (
-          <div className="min-w-[200px] max-w-[260px]">
+          <div className="col-span-2 sm:col-span-1 sm:min-w-[200px] sm:max-w-[260px]">
             <DepartmentSelect
               departments={departments}
               value={selectedDepartmentFilter === 'all' ? '' : selectedDepartmentFilter}
@@ -645,7 +646,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
           }}
           debounceMs={180}
           placeholder="Tìm môn học, phòng, cán bộ..."
-          className="relative min-w-[200px] flex-1 max-w-xs"
+          className="col-span-2 sm:col-span-1 relative w-full sm:min-w-[200px] sm:flex-1 sm:max-w-xs"
         />
 
         {hasActiveFilters && (

@@ -14,6 +14,7 @@ import {
   getRoleMeta,
 } from './nguoiDung.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export interface RoleOptionItem {
   value: string;
   label: string;
@@ -162,7 +163,7 @@ export const PhanQuyenKiemNhiemForm: React.FC<PhanQuyenKiemNhiemFormProps> = ({
                   }`}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <select
+                    <CustomSelect
                       aria-label="Chức vụ kiêm nhiệm"
                       value={ra.ma_vai_tro}
                       onChange={(e) => {
@@ -216,14 +217,14 @@ export const PhanQuyenKiemNhiemForm: React.FC<PhanQuyenKiemNhiemFormProps> = ({
                           {opt.label}
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
 
                     {isGlobalSecondary ? (
                       <div className="flex-1 h-9 px-3 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 flex items-center text-xs text-slate-500 dark:text-slate-400">
                         Toàn trường
                       </div>
                     ) : (
-                      <select
+                      <CustomSelect
                         aria-label="Đơn vị kiêm nhiệm"
                         value={ra.don_vi_id || ''}
                         onChange={(e) => {
@@ -249,7 +250,7 @@ export const PhanQuyenKiemNhiemForm: React.FC<PhanQuyenKiemNhiemFormProps> = ({
                             {d.ten_phong_ban}
                           </option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     )}
 
                     <div className="flex items-center justify-end gap-1 shrink-0">

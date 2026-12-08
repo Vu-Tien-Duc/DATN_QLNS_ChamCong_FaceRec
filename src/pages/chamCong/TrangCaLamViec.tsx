@@ -20,6 +20,7 @@ import {
 } from './components/caLamViec/caLamViec.helpers';
 import { CacModalCaLamViec } from './components/caLamViec/CacModalCaLamViec';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const Shifts: React.FC = () => {
   const {
     shifts,
@@ -149,7 +150,7 @@ export const Shifts: React.FC = () => {
             className="relative flex-1 min-w-[200px]"
           />
 
-          <select
+          <CustomSelect
             value={selectedPeriod}
             onChange={(e) => {
               setSelectedPeriod(e.target.value);
@@ -161,9 +162,9 @@ export const Shifts: React.FC = () => {
             <option value="morning">Buổi Sáng</option>
             <option value="afternoon">Buổi Chiều</option>
             <option value="evening">Buổi Tối</option>
-          </select>
+          </CustomSelect>
 
-          <select
+          <CustomSelect
             value={selectedStatus}
             onChange={(e) => {
               setSelectedStatus(e.target.value);
@@ -174,7 +175,7 @@ export const Shifts: React.FC = () => {
             <option value="">Tất cả trạng thái</option>
             <option value="active">Đang áp dụng</option>
             <option value="inactive">Tạm ngưng</option>
-          </select>
+          </CustomSelect>
 
           {(searchKeyword || selectedPeriod || selectedStatus) && (
             <button
@@ -194,17 +195,17 @@ export const Shifts: React.FC = () => {
         </div>
 
         <div className="w-full overflow-x-auto">
-          <table className="table-fixed min-w-[780px] w-full border-collapse text-left">
+          <table className="table-fixed min-w-[1060px] lg:min-w-0 w-full border-collapse text-left">
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-semibold uppercase tracking-wider">
-                <th className="w-[20%] py-3 pl-4 pr-2 font-semibold">Tên ca làm việc</th>
-                <th className="w-[13%] py-3 px-2 font-semibold">Buổi trong ngày</th>
-                <th className="w-[11%] py-3 px-2 text-center font-semibold">Giờ vào (IN)</th>
-                <th className="w-[11%] py-3 px-2 text-center font-semibold">Giờ ra (OUT)</th>
-                <th className="w-[11%] py-3 px-2 font-semibold">Thời lượng ca</th>
+                <th className="w-[19%] py-3 pl-4 pr-2 font-semibold">Tên ca làm việc</th>
+                <th className="w-[12%] py-3 px-2 font-semibold">Buổi trong ngày</th>
+                <th className="w-[10%] py-3 px-2 text-center font-semibold">Giờ vào (IN)</th>
+                <th className="w-[10%] py-3 px-2 text-center font-semibold">Giờ ra (OUT)</th>
+                <th className="w-[12%] py-3 px-2 font-semibold">Thời lượng ca</th>
                 <th className="w-[11%] py-3 px-2 font-semibold">Ân hạn trễ</th>
-                <th className="w-[13%] py-2.5 px-3.5 text-center font-semibold">Trạng thái</th>
-                <th className="w-[10%] py-3 pl-2 pr-4 text-center font-semibold">Thao tác</th>
+                <th className="w-[15%] py-2.5 px-3.5 text-center font-semibold">Trạng thái</th>
+                <th className="w-[11%] py-3 pl-2 pr-4 text-center font-semibold">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -271,15 +272,15 @@ export const Shifts: React.FC = () => {
                         </span>
                       </td>
 
-                      <td className="py-3 px-2 align-middle">
+                      <td className="py-3 px-2 align-middle whitespace-nowrap">
                         <span className="text-xs font-medium text-slate-800 dark:text-slate-200 tabular-nums">
                           {duration}
                         </span>
                       </td>
 
-                      <td className="py-3 px-2 align-middle">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 text-xs font-medium tabular-nums">
-                          <Timer className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                      <td className="py-3 px-2 align-middle whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 text-xs font-medium tabular-nums whitespace-nowrap">
+                          <Timer className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                           <span>{s.nguong_di_muon_phut ?? 15} phút</span>
                         </span>
                       </td>

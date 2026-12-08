@@ -8,13 +8,13 @@ const {
 const { isUserInDeanScope } = require('../../utils/phamViTruongKhoa');
 const { hasAnyActiveRole, UNIT_LEADER_ROLES } = require('../../utils/vaiTro.utils');
 
-const NON_ATTENDANCE_ROLES = ['admin'];
+const NON_ATTENDANCE_ROLES = ['admin', 'bgh'];
 const KIOSK_QR_ROLES = ['admin'];
 
 // Chặn tài khoản thuộc vai trò không chấm công cá nhân (VD: Quản trị viên IT / Kiểm toán)
 const assertPersonalAttendanceAllowed = (
   user,
-  message = 'Tài khoản Quản trị viên IT / Kiểm toán không thực hiện chấm công cá nhân.',
+  message = 'Tài khoản Quản trị viên IT / Ban Giám Hiệu không thực hiện chấm công cá nhân.',
   errorCode = 'ATTENDANCE_ROLE_FORBIDDEN'
 ) => {
   if (hasAnyActiveRole(user, NON_ATTENDANCE_ROLES)) {

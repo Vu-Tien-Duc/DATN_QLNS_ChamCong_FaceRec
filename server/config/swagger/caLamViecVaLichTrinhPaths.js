@@ -168,6 +168,17 @@ module.exports = {
     },
   },
 
+  '/api/lich-trinh/phong-hoc': {
+    get: {
+      tags: ['06 - Lịch Phân Công Giảng Dạy (Schedules)'],
+      summary: '[🔒 Xác thực] Lấy danh sách phòng học & tọa độ GPS chuẩn đã đồng bộ 2 chiều từ DANH_SACH_PHONG_HOC',
+      security: [{ BearerAuth: [] }],
+      responses: {
+        200: { description: 'Trả về danh sách phòng học kèm vi_do, kinh_do, ban_kinh_met' },
+      },
+    },
+  },
+
   '/api/lich-trinh/{id}': {
     get: {
       tags: ['06 - Lịch Phân Công Giảng Dạy (Schedules)'],

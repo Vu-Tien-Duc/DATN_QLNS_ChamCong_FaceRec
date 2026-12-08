@@ -8,6 +8,7 @@ import {
   FileText,
   CreditCard,
   Receipt,
+  Calculator,
 } from 'lucide-react';
 import { Button } from '../../components/chung/NutBam';
 import { PageHeader } from '../../components/chung/TieuDeTrang';
@@ -18,8 +19,10 @@ import { ModalKhoiTaoLuong, ModalMoKhoaLuong } from './components/ModalKhoiTaoVa
 import { TabPhieuLuongCaNhan } from './components/TabPhieuLuongCaNhan';
 import { ModalChiTietPhieuLuong } from './components/ModalChiTietPhieuLuong';
 import { BangLuongToanTruong } from './components/BangLuongToanTruong';
+import { BangCongThucTinhLuongTongQuat } from './components/BangCongThucTinhLuong';
 
 export const Payroll: React.FC = () => {
+  const [showFormulaGuide, setShowFormulaGuide] = React.useState(false);
   const {
     hasNoPersonalPayslip,
     canManagePayroll,
@@ -61,9 +64,11 @@ export const Payroll: React.FC = () => {
     totalPages,
     paginatedPayrolls,
     hasApprovedPayrolls,
+    kpiCount,
     totalNet,
     totalGross,
     totalOvertime,
+    totalOvertimeHours,
     totalDeductions,
     fetchData,
     handlePrevMonth,
@@ -105,6 +110,16 @@ export const Payroll: React.FC = () => {
                     : 'Sổ dự thảo'}
               </span>
             </span>
+
+            <Button
+              onClick={() => setShowFormulaGuide((prev) => !prev)}
+              variant="outline"
+              size="sm"
+              leftIcon={<Calculator className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
+              type="button"
+            >
+              {showFormulaGuide ? 'Ẩn công thức' : 'Công thức tính lương'}
+            </Button>
 
             {activeTab === 'all-payrolls' && (
               <>
@@ -180,7 +195,7 @@ export const Payroll: React.FC = () => {
           {
             label: 'Thực chi (NET)',
             value: formatVND(totalNet),
-            badge: `${payrolls.length} CB`,
+            badge: activeTab === 'my-payroll' ? 'Cá nhân' : `${kpiCount} CB`,
             subtext: 'Sau khấu trừ thuế & BH',
             tone: 'success',
           },
@@ -192,19 +207,26 @@ export const Payroll: React.FC = () => {
             tone: 'brand',
           },
           {
-            label: 'Vượt giờ dạy',
+            label: 'Thù lao vượt giờ',
             value: formatVND(totalOvertime),
-            unit: 'Giờ chuẩn',
-            subtext: 'Phụ cấp vượt định mức',
+            subtext:
+              totalOvertimeHours > 0
+                ? `Tổng +${totalOvertimeHours} giờ chuẩn vượt`
+                : 'Phụ cấp vượt định mức giảng dạy',
             tone: 'warning',
           },
           {
             label: 'Thuế & BHXH',
             value: formatVND(totalDeductions),
-            subtext: 'BHXH, BHYT, BHTN, TNCN',
+            subtext: 'BHXH (8%), BHYT (1.5%), BHTN (1%), TNCN',
             tone: 'neutral',
           },
         ]}
+      />
+
+      <BangCongThucTinhLuongTongQuat
+        isOpen={showFormulaGuide}
+        onToggle={() => setShowFormulaGuide((prev) => !prev)}
       />
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">

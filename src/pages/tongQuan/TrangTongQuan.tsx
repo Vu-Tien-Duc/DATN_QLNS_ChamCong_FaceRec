@@ -8,7 +8,6 @@ import {
   RefreshCw,
   ScanFace,
   FileText,
-  CheckCheck,
   CalendarDays,
   Users,
   DollarSign,
@@ -20,7 +19,7 @@ import { DepartmentSelect } from '@/components/chung/ChonDonVi';
 import { PageHeader } from '@/components/chung/TieuDeTrang';
 import { Button } from '@/components/chung/NutBam';
 import { FaceAttendanceScannerModal } from '@/components/sinhTracHoc/ModalQuetChamCong';
-import { canPersonalCheckIn, hasRole, canOperateAttendanceKiosk } from '@/utils/phanQuyen';
+import { canPersonalCheckIn, hasRole, canOperateAttendanceKiosk, getRoleLabel } from '@/utils/phanQuyen';
 import { formatVND } from '@/utils/dinhDang';
 import { useTrangTongQuan } from '@/hooks/useTrangTongQuan';
 import { LiveClockText } from './components/tongQuan.helpers';
@@ -37,6 +36,9 @@ export const Dashboard: React.FC = () => {
     isSchoolWideManager,
     isManagerView,
     isPersonalView,
+    canSwitchDashboardScope,
+    dashboardScope,
+    setDashboardScope,
     canApproveAny,
     isLoading,
     loadError,
@@ -68,6 +70,7 @@ export const Dashboard: React.FC = () => {
     totalStaff,
     totalActiveAccounts,
     faceRegisteredCount,
+    myTodayRecord,
     isMyOpenShift,
     canTriggerAttendanceModal,
     attendanceButtonTooltip,
@@ -81,6 +84,24 @@ export const Dashboard: React.FC = () => {
     punchMethodCounts,
     filteredPunches,
   } = useTrangTongQuan();
+
+  const isPureAdminStaff =
+    Boolean(user) &&
+    !hasRole(user, ['admin', 'bgh', 'giang_vien', 'truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']);
+  const todayDow = new Date().getDay();
+  const isAdminWorkdayToday = todayDow >= 1 && todayDow <= 5;
+  const showAutoAdminShiftKpi = isPureAdminStaff && todaySchedules.length === 0 && isAdminWorkdayToday;
+
+  // PA1: Ẩn đơn vị gốc Ban Giám Hiệu (không có nhân sự chấm công) khỏi dropdown lọc Dashboard
+  const dashboardFilterDepartments = departments.filter((d) => {
+    const typeNorm = String((d as { loai_don_vi?: string }).loai_don_vi || '').toLowerCase();
+    const nameNorm = String(d.ten_phong_ban || '').toLowerCase();
+    return typeNorm !== 'ban_giam_hieu' && !nameNorm.includes('ban giám hiệu');
+  });
+  const selectedDepartmentObj =
+    departmentFilter && departmentFilter !== 'ALL'
+      ? dashboardFilterDepartments.find((d) => String(d.id) === String(departmentFilter)) || null
+      : null;
 
   return (
     <div className="space-y-4">
@@ -108,19 +129,67 @@ export const Dashboard: React.FC = () => {
         </div>
       )}
       <PageHeader
-        title={isPersonalView ? 'Trang Tổng Quan Cá Nhân' : 'Bảng Điều Khiển Giám Sát'}
-        subtitle={
+        title={
           isPersonalView
-            ? 'Theo dõi chấm công, lịch dạy và đơn từ của bạn.'
-            : 'Theo dõi chấm công nhận diện khuôn mặt, đơn từ và lịch trình toàn trường.'
+            ? `Trang Tổng Quan — ${getRoleLabel(user?.vai_tro_chinh) || 'Cá Nhân'}`
+            : `Bảng Điều Khiển — ${getRoleLabel(user?.vai_tro_chinh) || 'Giám Sát'}`
+        }
+        subtitle={
+          hasRole(user, ['bgh'])
+            ? 'Giám sát tổng thể chấm công, phê duyệt đơn từ cấp trường và báo cáo điều hành.'
+            : hasRole(user, ['tccb'])
+              ? 'Quản lý hồ sơ nhân sự, sinh trắc học khuôn mặt, chấm công và duyệt đơn toàn trường.'
+              : hasRole(user, ['ke_toan'])
+                ? 'Theo dõi bảng công, quỹ lương hàng tháng và đối soát số liệu chi trả.'
+                : hasRole(user, ['dao_tao'])
+                  ? 'Quản lý thời khóa biểu giảng dạy, ca làm việc, môn học và theo dõi chấm công cá nhân.'
+                  : isPersonalView
+                    ? 'Theo dõi chấm công, lịch làm việc và đơn từ của bạn.'
+                    : 'Theo dõi chấm công nhận diện khuôn mặt, đơn từ và lịch trình đơn vị.'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Bộ lọc Đơn vị — chỉ hiện với Manager */}
-            {isManagerView && (
+            {/* PA3: Công tắc chuyển nhanh Quản lý / Cá nhân cho các vai trò kiêm nhiệm (BGH, TCCB, Kế toán, Trưởng đơn vị) */}
+            {canSwitchDashboardScope && (
+              <div
+                className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
+                role="tablist"
+                aria-label="Chế độ xem bảng điều khiển"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dashboardScope === 'management'}
+                  onClick={() => setDashboardScope('management')}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    dashboardScope === 'management'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Quản lý
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dashboardScope === 'personal'}
+                  onClick={() => setDashboardScope('personal')}
+                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    dashboardScope === 'personal'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Cá nhân
+                </button>
+              </div>
+            )}
+
+            {/* PA2: Bộ lọc Đơn vị — chỉ hiện cho quản lý toàn trường (Admin, BGH, TCCB, Kế toán) */}
+            {isManagerView && isSchoolWideManager && (
               <div className="w-full sm:w-64">
                 <DepartmentSelect
-                  departments={departments}
+                  departments={dashboardFilterDepartments}
                   value={departmentFilter}
                   onChange={(val) => setDepartmentFilter(val)}
                   allowAll={true}
@@ -155,32 +224,6 @@ export const Dashboard: React.FC = () => {
                 Phát mã QR Kiosk
               </Button>
             )}
-
-            {canPersonalCheckIn(user) && (
-              <>
-                <Button
-                  onClick={() => navigate('/don-nghi-phep')}
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<CheckCheck className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />}
-                  type="button"
-                >
-                  Nộp đơn phép
-                </Button>
-
-                <Button
-                  onClick={() => setScannerMode(isMyOpenShift ? 'check-out' : 'check-in')}
-                  disabled={!canTriggerAttendanceModal}
-                  title={attendanceButtonTooltip}
-                  variant="primary"
-                  size="sm"
-                  leftIcon={<Camera className="w-3.5 h-3.5" />}
-                  type="button"
-                >
-                  {isMyOpenShift ? 'Tan ca (Check-out)' : 'Điểm danh Face ID'}
-                </Button>
-              </>
-            )}
           </div>
         }
       />
@@ -211,7 +254,28 @@ export const Dashboard: React.FC = () => {
             </div>
 
             {canPersonalCheckIn(user) && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {/* PA3: Thanh 1 dòng trạng thái chấm công cá nhân luôn hiện khi quản lý đang ở chế độ Quản lý */}
+                {isManagerView && (
+                  <div className="inline-flex items-center gap-2 h-9 px-3 rounded-xl bg-white/90 dark:bg-white/10 border border-slate-200/80 dark:border-white/20 text-xs">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        myTodayRecord?.thoi_gian_ra
+                          ? 'bg-emerald-500'
+                          : isMyOpenShift
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400'
+                      }`}
+                    />
+                    <span className="text-slate-500 dark:text-indigo-200 hidden md:inline">Của bạn:</span>
+                    <span className="font-semibold text-slate-800 dark:text-white font-mono">
+                      {personalAttendanceDisplay.title}
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-indigo-200/90 hidden sm:inline">
+                      ({personalAttendanceDisplay.subtitle})
+                    </span>
+                  </div>
+                )}
                 <button
                   onClick={() => setScannerMode(isMyOpenShift ? 'check-out' : 'check-in')}
                   disabled={!canTriggerAttendanceModal}
@@ -258,7 +322,7 @@ export const Dashboard: React.FC = () => {
 
               <div className="rounded-2xl bg-white/85 dark:bg-white/10 backdrop-blur-md border border-brand-200/60 dark:border-white/15 p-4 flex flex-col justify-between transition-transform hover:-translate-y-0.5 shadow-2xs dark:shadow-none">
                 <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-indigo-100">
-                  <span>Chuyên cần 7 ngày</span>
+                  <span>Chuyên cần (7 ngày gần nhất)</span>
                   <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-300" />
                 </div>
                 <div className="mt-2">
@@ -293,12 +357,16 @@ export const Dashboard: React.FC = () => {
                 </div>
                 <div className="mt-2">
                   <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-slate-900 dark:text-white">
-                    {todaySchedules.length}
+                    {showAutoAdminShiftKpi ? 1 : todaySchedules.length}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-indigo-200 mt-1 truncate">
                     {todaySchedules[0]
                       ? `${String((todaySchedules[0] as any).gio_bat_dau || '').slice(0, 5)} • ${(todaySchedules[0] as any).mon_hoc?.ten_mon || 'Lịch giảng dạy'}`
-                      : 'Hôm nay chưa có lịch'}
+                      : showAutoAdminShiftKpi
+                        ? 'Ca Hành chính (08:00 – 17:00)'
+                        : isPureAdminStaff
+                          ? 'Nghỉ cuối tuần (T2–T6)'
+                          : 'Hôm nay chưa có lịch'}
                   </div>
                 </div>
               </div>
@@ -436,6 +504,7 @@ export const Dashboard: React.FC = () => {
       <TongQuanBottomSection
         user={user}
         isPersonalView={isPersonalView}
+        selectedDepartment={selectedDepartmentObj}
         currentDateStr={currentDateStr}
         todaySchedules={todaySchedules}
         pendingLeaveList={pendingLeaveList}

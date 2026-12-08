@@ -10,6 +10,7 @@ const {
   CaLamViec,
   NguoiDung,
   VaiTroNguoiDung,
+  PhieuLuong,
 } = require('../../models');
 const { getDeanScopedUserIds } = require('../../utils/phamViTruongKhoa');
 const { getVietnamTime, getVietnamDayRange } = require('../../utils/thoiGianChamCong.utils');
@@ -278,6 +279,112 @@ const getNotifications = async ({ nguoi_dung_id, thoi_diem_doc_gan_nhat }) => {
       thoi_gian: startOfDay,
       duong_dan: '/lich-trinh',
     });
+  }
+
+  // 4. Thông báo phiếu lương cá nhân đã duyệt / đã chi trả
+  const myPayrolls = await PhieuLuong.findAll({
+    where: {
+      nguoi_dung_id: user.id,
+      trang_thai: { [Op.in]: ['da_duyet', 'da_chi_tra'] },
+    },
+    order: [['nam', 'DESC'], ['thang', 'DESC']],
+    limit: 2,
+  });
+  myPayrolls.forEach((slip) => {
+    const isPaid = slip.trang_thai === 'da_chi_tra';
+    const netFormatted = Number(slip.thuc_linh || 0).toLocaleString('vi-VN');
+    notifications.push({
+      id: `payroll-${slip.id}`,
+      tieu_de: isPaid
+        ? `Phiếu lương T${slip.thang}/${slip.nam} đã chi trả`
+        : `Phiếu lương T${slip.thang}/${slip.nam} đã được duyệt`,
+      noi_dung: `Thực lĩnh kỳ T${slip.thang}/${slip.nam}: ${netFormatted} đ. Nhấn để xem chi tiết bảng lương.`,
+      loai: 'luong',
+      trang_thai: 'success',
+      thoi_gian: slip.thoi_gian_duyet || slip.cap_nhat_luc || slip.tao_luc,
+      duong_dan: '/phieu-luong',
+    });
+  });
+
+  // 5. Thông báo điều hành dành cho Quản trị / BGH / TCCB / Kế toán / Lãnh đạo đơn vị
+  const isTccb = hasAnyActiveRole(user, [ROLES.TCCB]);
+  const isKeToan = hasAnyActiveRole(user, [ROLES.KE_TOAN]);
+  const isGlobalManager = isAdmin || isBgh || isTccb;
+
+  if (isGlobalManager || canApproveLevel1) {
+    const scopeFilter = isGlobalManager
+      ? {}
+      : { nguoi_dung_id: { [Op.in]: await getDeanScopedUserIds(user) } };
+
+    // 5a. Tổng hợp chấm công trong ngày (đồng bộ cùng nhóm sự kiện với Email tổng hợp cuối ngày)
+    const todayLogs = await NhatKyChamCong.findAll({
+      where: { ...scopeFilter, ngay_cong: dateStr },
+      attributes: ['id', 'trang_thai', 'co_gian_lan', 'tao_luc'],
+    });
+    if (todayLogs.length > 0) {
+      const lateCount = todayLogs.filter((r) => r.trang_thai === 'late').length;
+      const absentCount = todayLogs.filter((r) => r.trang_thai === 'absent').length;
+      const latestAt = todayLogs.reduce(
+        (max, r) => (new Date(r.tao_luc) > new Date(max) ? r.tao_luc : max),
+        todayLogs[0].tao_luc
+      );
+      notifications.push({
+        id: `daily-summary-${dateStr}`,
+        tieu_de: `Tổng hợp điểm danh hôm nay (${todayLogs.length} lượt)`,
+        noi_dung: `Hôm nay (${formatDateVN(nowVN)}) ghi nhận ${todayLogs.length} lượt công (${lateCount} đi muộn, ${absentCount} vắng mặt).`,
+        loai: 'cham_cong',
+        trang_thai: absentCount > 0 || lateCount > 0 ? 'warning' : 'info',
+        thoi_gian: latestAt,
+        duong_dan: '/quan-ly-cham-cong',
+      });
+    }
+
+    // 5b. Cảnh báo nghi vấn gian lận điểm danh trong 7 ngày gần đây
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const fraudLogs = await NhatKyChamCong.findAll({
+      where: {
+        ...scopeFilter,
+        co_gian_lan: true,
+        tao_luc: { [Op.gte]: sevenDaysAgo },
+      },
+      include: [{ model: NguoiDung, as: 'nguoi_dung', attributes: ['ho_ten'] }],
+      order: [['tao_luc', 'DESC']],
+      limit: 3,
+    });
+    if (fraudLogs.length > 0) {
+      notifications.push({
+        id: `fraud-alert-${fraudLogs[0].id}`,
+        tieu_de: `Cảnh báo ${fraudLogs.length} lượt chấm công cần rà soát`,
+        noi_dung: `Phát hiện dấu hiệu bất thường từ ${fraudLogs.map((l) => l.nguoi_dung?.ho_ten || 'cán bộ').join(', ')}. Vui lòng kiểm tra đối soát.`,
+        loai: 'canh_bao',
+        trang_thai: 'danger',
+        thoi_gian: fraudLogs[0].tao_luc,
+        duong_dan: '/quan-ly-cham-cong',
+      });
+    }
+  }
+
+  // 5c. Phiếu lương đang chờ duyệt (Admin / BGH / Kế toán)
+  if (isAdmin || isBgh || isKeToan) {
+    const pendingPayrollCount = await PhieuLuong.count({
+      where: { trang_thai: 'cho_duyet' },
+    });
+    if (pendingPayrollCount > 0) {
+      const latestPendingSlip = await PhieuLuong.findOne({
+        where: { trang_thai: 'cho_duyet' },
+        order: [['cap_nhat_luc', 'DESC']],
+        attributes: ['thang', 'nam', 'cap_nhat_luc', 'tao_luc'],
+      });
+      notifications.push({
+        id: 'payroll-pending-approval',
+        tieu_de: `Bảng lương: ${pendingPayrollCount} phiếu chờ duyệt`,
+        noi_dung: `Có ${pendingPayrollCount} phiếu lương kỳ T${latestPendingSlip?.thang}/${latestPendingSlip?.nam} đang chờ phê duyệt chi trả.`,
+        loai: 'luong',
+        trang_thai: 'warning',
+        thoi_gian: latestPendingSlip?.cap_nhat_luc || latestPendingSlip?.tao_luc || now,
+        duong_dan: '/phieu-luong',
+      });
+    }
   }
 
   notifications.sort((a, b) => new Date(b.thoi_gian).getTime() - new Date(a.thoi_gian).getTime());

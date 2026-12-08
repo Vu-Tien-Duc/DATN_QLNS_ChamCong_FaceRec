@@ -6,7 +6,6 @@ import { useAuthStore } from '@/stores/useXacThucStore';
 import { ProtectedRoute } from './TuyenBaoVe';
 
 const MainLayout = lazy(() => import('@/layouts/KhungChinh').then((m) => ({ default: m.MainLayout })));
-const PublicLayout = lazy(() => import('@/layouts/congKhai/BoCucCongKhai').then((m) => ({ default: m.PublicLayout })));
 const Dashboard = lazy(() => import('@/pages/tongQuan/TrangTongQuan').then((m) => ({ default: m.Dashboard })));
 const FaceAttendance = lazy(() => import('@/pages/chamCong/TrangChamCongKhuonMat').then((m) => ({ default: m.FaceAttendance })));
 const FaceRegistrationPage = lazy(() => import('@/pages/khuonMat/TrangDangKyKhuonMat').then((m) => ({ default: m.FaceRegistrationPage })));
@@ -24,8 +23,7 @@ const Holidays = lazy(() => import('@/pages/chamCong/TrangNgayNghiLe').then((m) 
 const AuditLogs = lazy(() => import('@/pages/heThong/TrangNhatKyKiemToan').then((m) => ({ default: m.AuditLogs })));
 const Settings = lazy(() => import('@/pages/heThong/TrangCaiDatHeThong').then((m) => ({ default: m.Settings })));
 const Profile = lazy(() => import('@/pages/xacThuc/TrangHoSoCaNhan').then((m) => ({ default: m.Profile })));
-const FacultyDirectory = lazy(() => import('@/pages/congKhai/DanhBaGiangVien').then((m) => ({ default: m.FacultyDirectory })));
-const FacultyDetail = lazy(() => import('@/pages/congKhai/ChiTietGiangVien').then((m) => ({ default: m.FacultyDetail })));
+const TrangCongKhaiNtu = lazy(() => import('@/pages/congKhai/TrangCongKhaiNtu').then((m) => ({ default: m.TrangCongKhaiNtu })));
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -39,16 +37,11 @@ export const AppRoutes: React.FC = () => {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        {/* Tuyến Đăng nhập công khai */}
+        {/* Tuyến Công khai & Đăng nhập */}
+        <Route path="/cong-khai" element={<TrangCongKhaiNtu />} />
+        <Route path="/ntu" element={<Navigate to="/cong-khai" replace />} />
         <Route path="/dang-nhap" element={<Login />} />
         <Route path="/login" element={<Navigate to="/dang-nhap" replace />} />
-
-        {/* Cổng Thông Tin & Danh Bạ Giảng Viên Công Khai */}
-        <Route path="/giang-vien" element={<PublicLayout />}>
-          <Route index element={<FacultyDirectory />} />
-          <Route path=":id" element={<FacultyDetail />} />
-        </Route>
-        <Route path="/public-giangvien" element={<Navigate to="/giang-vien" replace />} />
 
         {/* Các tuyến được bảo vệ bởi ProtectedRoute */}
         <Route
@@ -65,7 +58,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="diem-danh-khuon-mat"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute excludeRoles={['bgh']}>
                 <FaceAttendance />
               </ProtectedRoute>
             }
@@ -73,7 +66,7 @@ export const AppRoutes: React.FC = () => {
           <Route
             path="cham-cong-ca-nhan"
             element={
-              <ProtectedRoute excludeRoles={['admin']}>
+              <ProtectedRoute excludeRoles={['admin', 'bgh']}>
                 <AttendanceMe />
               </ProtectedRoute>
             }

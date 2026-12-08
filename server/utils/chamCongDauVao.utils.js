@@ -1,6 +1,19 @@
 const ServiceError = require('./loiNghiepVu');
 
-const MAX_GPS_ACCURACY_METERS = 50;
+const MAX_GPS_ACCURACY_METERS = 250;
+
+const getConfiguredMaxGpsAccuracyMeters = () => {
+  try {
+    const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
+    const configured = Number(systemConfigService.getConfigSync('SAI_SO_GPS_TOI_DA_MET', MAX_GPS_ACCURACY_METERS));
+    if (Number.isFinite(configured) && configured >= 10 && configured <= 1000) {
+      return Math.round(configured);
+    }
+  } catch {
+    // Fallback sang hằng mặc định trong môi trường unit test
+  }
+  return MAX_GPS_ACCURACY_METERS;
+};
 
 const assertValidGpsCoordinates = (latitude, longitude) => {
   const lat = Number(latitude);
@@ -26,7 +39,7 @@ const assertValidGpsCoordinates = (latitude, longitude) => {
 
 const assertReliableGpsAccuracy = (
   accuracy,
-  { phase = 'check_in', required = false, maxAccuracyMeters = MAX_GPS_ACCURACY_METERS } = {}
+  { phase = 'check_in', required = false, maxAccuracyMeters = getConfiguredMaxGpsAccuracyMeters() } = {}
 ) => {
   const label = phase === 'check_out' ? ' khi check-out' : '';
   if (accuracy === null || accuracy === undefined || (typeof accuracy === 'string' && !accuracy.trim())) {
@@ -77,6 +90,7 @@ const normalizeAttendanceAction = (action) => {
 
 module.exports = {
   MAX_GPS_ACCURACY_METERS,
+  getConfiguredMaxGpsAccuracyMeters,
   assertValidGpsCoordinates,
   assertReliableGpsAccuracy,
   normalizeAttendanceAction,

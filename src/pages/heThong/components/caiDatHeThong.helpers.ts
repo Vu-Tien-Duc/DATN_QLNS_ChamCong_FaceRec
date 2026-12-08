@@ -101,20 +101,26 @@ export const HIDDEN_dedicated_AI_KEYS = new Set([
   'DEEPSEEK_MODEL',
 ]);
 
+export const READONLY_CONFIG_KEYS = new Set(['CRON_LAST_RUN']);
+
 export const CONFIG_TITLE_MAP: Record<string, string> = {
   HOC_KY: 'Cấu Hình Học Kỳ Hiện Hành',
   DINH_MUC_GIO_CHUAN: 'Định Mức Giờ Chuẩn Giảng Dạy',
+  SO_THANG_HOC_KY: 'Số Tháng Trong Một Học Kỳ',
   HE_SO_QUY_DOI_GIO: 'Hệ Số Quy Đổi Giờ Chuẩn',
   GEOFENCE_TRUONG: 'Tọa Độ Geofence Khuôn Viên Trường',
   CAMPUS_GPS_RADIUS_METERS: 'Bán Kính GPS Khuôn Viên (Mét)',
   DANH_SACH_PHONG_HOC: 'Tọa Độ Phòng Học / Cơ Sở Phụ (Bổ Sung GPS)',
+  SAI_SO_GPS_TOI_DA_MET: 'Sai Số GPS Tối Đa Cho Phép',
   LUONG_CO_SO: 'Mức Lương Cơ Sở Nhà Nước',
+  LUONG_TOI_THIEU_VUNG: 'Mức Lương Tối Thiểu Vùng (Trần BHTN)',
   TY_LE_BAO_HIEM: 'Tỷ Lệ Trích Đóng Bảo Hiểm (NLĐ)',
   DON_GIA_GIO: 'Đơn Giá Tiết Dạy Vượt Giờ',
   DON_GIA_GIO_VUOT: 'Đơn Giá Tiết Dạy Vượt Định Mức',
   TY_LE_UU_DAI: 'Tỷ Lệ Phụ Cấp Ưu Đãi Nghề',
   GIAM_TRU: 'Mức Giảm Trừ Gia Cảnh Thuế TNCN',
   BIEU_THUE_5_BAC: 'Biểu Thuế Lũy Tiến Từng Phần (5 Bậc)',
+  THUE_THINH_GIANG: 'Thuế Khấu Trừ Vãng Lai (Thỉnh Giảng)',
   CHUC_VU: 'Hệ Số Phụ Cấp Chức Vụ & Giảm Định Mức',
   NGUONG_AI: 'Tham Số Mô Hình Nhận Diện Khuôn Mặt',
   FACE_SIMILARITY_THRESHOLD: 'Ngưỡng Tương Đồng Khuôn Mặt (Cosine)',
@@ -157,6 +163,8 @@ export const SUBFIELD_LABEL_MAP: Record<string, string> = {
   nguong_gop_khoi_phut: 'Ngưỡng gộp ca liên tiếp (phút)',
   thoi_gian_chay: 'Thời điểm chạy gần nhất',
   trang_thai: 'Trạng thái',
+  nguong_khau_tru: 'Ngưỡng bắt đầu khấu trừ (VNĐ)',
+  ty_le: 'Tỷ lệ khấu trừ (VD: 0.1 = 10%)',
 };
 
 export function formatCurrencyVN(val?: number): string {

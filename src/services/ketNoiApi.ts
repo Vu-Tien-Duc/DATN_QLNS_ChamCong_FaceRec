@@ -33,9 +33,10 @@ let isRedirectingToLogin = false;
 export const clearStoredAuthAndRedirect = (reason?: string) => {
   const isPublicRoute =
     typeof window !== 'undefined' &&
-    (window.location.pathname.startsWith('/giang-vien') ||
-      window.location.pathname === '/dang-nhap' ||
-      window.location.pathname === '/login');
+    (window.location.pathname === '/dang-nhap' ||
+      window.location.pathname === '/login' ||
+      window.location.pathname === '/cong-khai' ||
+      window.location.pathname === '/ntu');
 
   for (const st of [sessionStorage, localStorage]) {
     st.removeItem('accessToken');

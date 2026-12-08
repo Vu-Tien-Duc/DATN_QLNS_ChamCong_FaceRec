@@ -287,7 +287,7 @@ module.exports = {
   '/api/nguoi-dung': {
     get: {
       tags: ['02 - Quản Lý Người Dùng (Users)'],
-      summary: '[🔒 Admin / BGH / TCCB / Lãnh đạo đơn vị] Lấy danh sách người dùng (có lọc đệ quy theo đơn vị & vai trò kiêm nhiệm)',
+      summary: '[🔒 Admin / BGH / TCCB / Đào tạo / Kế toán / Lãnh đạo đơn vị] Lấy danh sách người dùng (có lọc đệ quy theo đơn vị & vai trò kiêm nhiệm)',
       security: [{ BearerAuth: [] }],
       parameters: [
         {
@@ -365,6 +365,32 @@ module.exports = {
         400: { description: 'Dữ liệu không hợp lệ hoặc vi phạm quy tắc phòng ban - vai trò' },
         403: { description: 'Không đủ thẩm quyền tạo tài khoản hoặc gán vai trò cấp cao' },
         409: { description: 'Email hoặc Mã cán bộ đã tồn tại' },
+      },
+    },
+  },
+
+  '/api/nguoi-dung/nhap-excel': {
+    post: {
+      tags: ['02 - Quản Lý Người Dùng (Users)'],
+      summary: '[🔒 Admin / BGH / TCCB] Nhập danh sách cán bộ hàng loạt từ file Excel (.xlsx/.xls, transaction nguyên tử)',
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          'multipart/form-data': {
+            schema: {
+              type: 'object',
+              required: ['file'],
+              properties: {
+                file: { type: 'string', format: 'binary', description: 'Tệp Excel danh sách nhân sự' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Nhập Excel thành công' },
+        400: { description: 'Dữ liệu dòng không hợp lệ (đã rollback toàn bộ)' },
       },
     },
   },

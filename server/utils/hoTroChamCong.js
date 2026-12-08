@@ -3,9 +3,10 @@
 const net = require('net');
 const User = require('../models/nguoiDung.model');
 const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
-const ServiceError = require('./loiNghiepVu');
+
 const {
   MAX_GPS_ACCURACY_METERS,
+  getConfiguredMaxGpsAccuracyMeters,
   assertValidGpsCoordinates,
   assertReliableGpsAccuracy,
 } = require('./chamCongDauVao.utils');
@@ -175,7 +176,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       : []
   ).filter((t) => t && t.lat !== undefined && t.lat !== null && t.lng !== undefined && t.lng !== null);
 
-  // Nếu lịch dạy có tọa độ/phòng riêng nằm ngoài khuôn viên chính (cơ sở phụ), bắt buộc khớp đúng cơ sở phụ đó
+  // PA2: Nếu lịch dạy có tọa độ/phòng học cụ thể (isScheduleLocation), bắt buộc khớp đúng bán kính phòng đó (không fallback về khuôn viên chính)
   const offCampusScheduleTargets = targets.filter((t) => {
     if (!t.isScheduleLocation) return false;
     const distFromCampus = calculateDistanceMeters(
@@ -184,7 +185,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       Number(activeCampus.lat),
       Number(activeCampus.lng)
     );
-    return distFromCampus > activeCampus.radiusMeters;
+    return distFromCampus >= 0;
   });
   const enforceOffCampusSchedule = offCampusScheduleTargets.length > 0;
   const primaryFallbackTarget = enforceOffCampusSchedule ? offCampusScheduleTargets[0] : campusTarget;
@@ -212,7 +213,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       closest: primaryFallbackTarget,
       isFraud: true,
       fraudReason: enforceOffCampusSchedule
-        ? `Lịch giảng dạy tại ${primaryFallbackTarget?.name || 'cơ sở phụ'} bắt buộc phải gửi tọa độ GPS hợp lệ tại đúng địa điểm dạy.`
+        ? `Lịch giảng dạy tại ${primaryFallbackTarget?.name || 'phòng học phân công'} bắt buộc phải gửi tọa độ GPS hợp lệ tại đúng địa điểm dạy.`
         : 'Không thể xác định vị trí của bạn. Vui lòng bật GPS và cấp quyền truy cập vị trí để tiếp tục chấm công.',
       clientIp: netCheck?.ip || null,
       isCampusNetwork: Boolean(netCheck?.isCampusIp),
@@ -341,6 +342,7 @@ const getCampusConfig = () => {
     vi_do: campus.lat,
     kinh_do: campus.lng,
     ban_kinh_met: campus.radiusMeters,
+    sai_so_gps_toi_da_met: getConfiguredMaxGpsAccuracyMeters(),
     la_du_phong: campus.isFallback,
   };
 };
@@ -351,7 +353,7 @@ const normalizeRoomCodeForGps = (val = '') =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
-    .replace(/^(phong|p\.?)\s+/i, '')
+    .replace(/^(phong|p\.?|giang\s*duong|gd\.?)\s+/i, '')
     .replace(/[^a-z0-9]/g, '');
 
 // Lấy danh sách tọa độ geofence bổ sung theo lịch giảng dạy, danh mục phòng học (DANH_SACH_PHONG_HOC) và khoa/phòng ban
@@ -365,7 +367,21 @@ const resolveUserGeofenceTargets = async (nguoi_dung_id, lich_trinh_id = null) =
       const schedule = await LichTrinh.findByPk(String(lich_trinh_id), {
         attributes: ['id', 'phong_hoc', 'vi_do', 'kinh_do', 'ban_kinh_met'],
       });
-      if (schedule && schedule.vi_do != null && schedule.kinh_do != null) {
+
+      const scheduleRoomKey = normalizeRoomCodeForGps(schedule?.phong_hoc);
+      const roomConfigs = scheduleRoomKey ? systemConfigService.getConfigSync('DANH_SACH_PHONG_HOC') : null;
+      const hasCanonicalRoom =
+        Array.isArray(roomConfigs) &&
+        roomConfigs.some(
+          (room) =>
+            room &&
+            normalizeRoomCodeForGps(room.ma_phong) === scheduleRoomKey &&
+            Array.isArray(room.toa_do) &&
+            room.toa_do.length >= 2 &&
+            Number.isFinite(Number(room.toa_do[0])) &&
+            Number.isFinite(Number(room.toa_do[1]))
+        );
+      if (!hasCanonicalRoom && schedule && schedule.vi_do != null && schedule.kinh_do != null) {
         targets.push({
           name: schedule.phong_hoc ? `Phòng ${schedule.phong_hoc}` : 'Phòng học phân công',
           lat: Number(schedule.vi_do),
@@ -375,9 +391,9 @@ const resolveUserGeofenceTargets = async (nguoi_dung_id, lich_trinh_id = null) =
         });
       }
 
-      const scheduleRoomKey = normalizeRoomCodeForGps(schedule?.phong_hoc);
+
       if (scheduleRoomKey) {
-        const roomConfigs = systemConfigService.getConfigSync('DANH_SACH_PHONG_HOC');
+
         if (Array.isArray(roomConfigs)) {
           for (const room of roomConfigs) {
             if (
@@ -512,6 +528,7 @@ module.exports = {
   // Định vị GPS và mạng nội bộ trường
   CAMPUS_CONFIG,
   MAX_GPS_ACCURACY_METERS,
+  getConfiguredMaxGpsAccuracyMeters,
   assertReliableGpsAccuracy,
   calculateDistanceMeters,
   validateGeofence,

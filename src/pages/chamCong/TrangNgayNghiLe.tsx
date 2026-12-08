@@ -27,6 +27,7 @@ import {
 } from './components/ngayNghiLe/ngayNghiLe.helpers';
 import { ModalNgayNghiLe } from './components/ngayNghiLe/ModalNgayNghiLe';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const Holidays: React.FC = () => {
   const {
     holidays,
@@ -166,7 +167,7 @@ export const Holidays: React.FC = () => {
       />
 
       <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
-        <div className="p-3.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-2">
+        <div className="p-3 sm:p-3.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2">
           <SearchInput
             value={searchKeyword}
             onChange={(next) => {
@@ -175,99 +176,105 @@ export const Holidays: React.FC = () => {
             }}
             debounceMs={180}
             placeholder="Tìm kỳ nghỉ lễ theo tên hoặc mô tả..."
-            className="relative flex-1 min-w-[200px]"
+            className="relative w-full lg:flex-1 lg:min-w-[200px]"
           />
 
-          <select
-            value={selectedYear}
-            onChange={(e) => {
-              setSelectedYear(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-          >
-            <option value="all">Tất cả năm</option>
-            {availableYears.map((yr) => (
-              <option key={yr} value={String(yr)}>
-                Năm {yr}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={selectedPaid}
-            onChange={(e) => {
-              setSelectedPaid(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-          >
-            <option value="">Tất cả chế độ</option>
-            <option value="true">Hưởng 100% lương</option>
-            <option value="false">Không hưởng lương</option>
-          </select>
-
-          <select
-            value={selectedTiming}
-            onChange={(e) => {
-              setSelectedTiming(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
-          >
-            <option value="">Tất cả thời điểm</option>
-            <option value="ongoing">Đang diễn ra</option>
-            <option value="upcoming">Sắp diễn ra</option>
-            <option value="passed">Đã kết thúc</option>
-          </select>
-
-          <div className="flex items-center bg-slate-100/80 dark:bg-slate-800 p-1 rounded-xl shrink-0 h-9">
-            <button
-              onClick={() => setViewMode('table')}
-              className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-white dark:bg-slate-700 shadow-2xs text-brand-700 dark:text-brand-300'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-              type="button"
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0 w-full lg:w-auto">
+            <CustomSelect
+              value={selectedYear}
+              onChange={(e) => {
+                setSelectedYear(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
             >
-              <TableIcon className="w-3.5 h-3.5" />
-              <span>Bảng</span>
-            </button>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white dark:bg-slate-700 shadow-2xs text-brand-700 dark:text-brand-300'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-              type="button"
+              <option value="all">Tất cả năm</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  Năm {yr}
+                </option>
+              ))}
+            </CustomSelect>
+
+            <CustomSelect
+              value={selectedPaid}
+              onChange={(e) => {
+                setSelectedPaid(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Thẻ</span>
-            </button>
+              <option value="">Tất cả chế độ</option>
+              <option value="true">Hưởng 100% lương</option>
+              <option value="false">Không hưởng lương</option>
+            </CustomSelect>
+
+            <CustomSelect
+              value={selectedTiming}
+              onChange={(e) => {
+                setSelectedTiming(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-9 pl-3 pr-7 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
+            >
+              <option value="">Tất cả thời điểm</option>
+              <option value="ongoing">Đang diễn ra</option>
+              <option value="upcoming">Sắp diễn ra</option>
+              <option value="passed">Đã kết thúc</option>
+            </CustomSelect>
           </div>
 
-          {hasActiveFilters && (
-            <button
-              onClick={handleResetFilters}
-              className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline cursor-pointer px-1"
-              type="button"
-            >
-              Đặt lại
-            </button>
-          )}
+          <div className="flex items-center justify-between gap-2 w-full lg:w-auto lg:ml-auto">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center bg-slate-100/80 dark:bg-slate-800 p-1 rounded-xl shrink-0 h-9">
+                <button
+                  onClick={() => setViewMode('table')}
+                  className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === 'table'
+                      ? 'bg-white dark:bg-slate-700 shadow-2xs text-brand-700 dark:text-brand-300'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                  type="button"
+                >
+                  <TableIcon className="w-3.5 h-3.5" />
+                  <span>Bảng</span>
+                </button>
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`h-full flex items-center gap-1 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-white dark:bg-slate-700 shadow-2xs text-brand-700 dark:text-brand-300'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                  type="button"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Thẻ</span>
+                </button>
+              </div>
 
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium ml-auto whitespace-nowrap">
-            {filteredHolidays.length} / {holidays.length} kỳ nghỉ
-          </span>
+              {hasActiveFilters && (
+                <button
+                  onClick={handleResetFilters}
+                  className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline cursor-pointer px-1 whitespace-nowrap"
+                  type="button"
+                >
+                  Đặt lại
+                </button>
+              )}
+            </div>
+
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
+              {filteredHolidays.length} / {holidays.length} kỳ nghỉ
+            </span>
+          </div>
         </div>
 
         {/* VIEW MODE 1: TABLE VIEW */}
         {viewMode === 'table' ? (
           <div className="flex flex-col">
-            <div className="w-full overflow-hidden">
-              <table className="table-fixed w-full text-left border-collapse">
+            <div className="w-full overflow-x-auto">
+              <table className="table-fixed min-w-[720px] lg:min-w-0 w-full text-left border-collapse">
                 <colgroup>
                   <col style={{ width: '22%' }} />
                   <col style={{ width: '18%' }} />

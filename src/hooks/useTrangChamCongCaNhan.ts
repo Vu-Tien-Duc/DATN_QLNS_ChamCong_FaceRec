@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/stores/useXacThucStore';
+import { canPersonalCheckIn } from '@/utils/phanQuyen';
 import { attendanceApi, AttendanceHistoryItem } from '@/services/chamCong.api';
 import { leaveRequestApi } from '@/services/donNghiPhep.api';
 import { STATUS_CONFIG } from '@/pages/chamCong/components/chamCongCaNhan/chamCongCaNhan.helpers';
@@ -120,6 +121,11 @@ export function useTrangChamCongCaNhan() {
 
   // Tải lịch sử chấm công từ Backend API (Bảo đảm 100% chỉ tải dữ liệu của chính bản thân)
   const fetchMyAttendance = useCallback(async () => {
+    if (!canPersonalCheckIn(user)) {
+      setRecords([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const currentUserId = user?.id;

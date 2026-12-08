@@ -230,6 +230,44 @@ module.exports = {
 
   // 14. Sinh trắc học khuôn mặt (Face AI),
 
+  '/api/phieu-luong/chi-tra': {
+    post: {
+      tags: ['11 - Bảng Lương & Thuế TNCN (Payroll)'],
+      summary: '[🔒 Admin/BGH/Kế toán] Đánh dấu đã chi trả toàn bộ bảng lương đã khóa theo tháng',
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['thang', 'nam'],
+              properties: {
+                thang: { type: 'integer', example: 12 },
+                nam: { type: 'integer', example: 2026 },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Đánh dấu chi trả thành công' },
+      },
+    },
+  },
+
+  '/api/phieu-luong/{id}/chi-tra': {
+    put: {
+      tags: ['11 - Bảng Lương & Thuế TNCN (Payroll)'],
+      summary: '[🔒 Admin/BGH/Kế toán] Đánh dấu đã chi trả một phiếu lương theo ID',
+      security: [{ BearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        200: { description: 'Đánh dấu chi trả phiếu lương thành công' },
+      },
+    },
+  },
+
   '/api/he-thong/cau-hinh': {
     get: {
       tags: ['14 - Cấu Hình Hệ Thống Tập Trung (System Configs)'],
@@ -301,6 +339,18 @@ module.exports = {
       },
     },
   },
+  '/api/he-thong/cau-hinh/hien-key-ai': {
+    get: {
+      tags: ['14 - Cấu Hình Hệ Thống Tập Trung (System Configs)'],
+      summary: '[🔒 Admin] Giải mã và hiển thị nguyên bản API Key AI đang lưu trong cấu hình hệ thống',
+      security: [{ BearerAuth: [] }],
+      responses: {
+        200: { description: 'Trả về API key đã giải mã' },
+        403: { description: 'Chỉ Quản trị viên (admin) mới được phép' },
+      },
+    },
+  },
+
   '/api/tro-ly-ai/tro-chuyen': {
     post: {
       tags: ['18 - Trợ Lý AI & Kho Tri Thức RAG (AI Assistant)'],
@@ -375,6 +425,32 @@ module.exports = {
       },
     },
   },
+  '/api/tro-ly-ai/tro-chuyen-stream': {
+    post: {
+      tags: ['18 - Trợ Lý AI & Kho Tri Thức RAG (AI Assistant)'],
+      summary: '[🔒 Xác thực] Trò chuyện với Trợ lý AI theo luồng SSE Streaming (hỗ trợ trích dẫn RAG)',
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              required: ['tin_nhan'],
+              properties: {
+                tin_nhan: { type: 'string', example: 'Quy định tính BHXH 14 ngày áp dụng thế nào?' },
+                nha_cung_cap: { type: 'string', example: 'offline_mock' },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        200: { description: 'Luồng sự kiện text/event-stream trả về từng token và nguồn trích dẫn' },
+      },
+    },
+  },
+
   '/api/tro-ly-ai/tai-lieu/{id}': {
     get: {
       tags: ['18 - Trợ Lý AI & Kho Tri Thức RAG (AI Assistant)'],
@@ -397,5 +473,18 @@ module.exports = {
         200: { description: 'Xóa thành công' },
       },
     },
-  }
+  },
+  '/api/tro-ly-ai/tai-lieu/{id}/tep': {
+    get: {
+      tags: ['18 - Trợ Lý AI & Kho Tri Thức RAG (AI Assistant)'],
+      summary: '[🔒 Cá nhân/Quản trị] Tải xuống tệp gốc của tài liệu tri thức RAG từ MinIO',
+      security: [{ BearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        200: { description: 'Stream tệp tài liệu gốc' },
+        404: { description: 'Không tìm thấy tài liệu' },
+      },
+    },
+  },
 };
+

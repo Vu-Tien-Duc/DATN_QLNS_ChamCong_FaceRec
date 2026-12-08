@@ -20,8 +20,8 @@ const createCronOrchestrator = (deps = {}) => {
   const logger = deps.logger || console;
 
   const runExpiredScan = deps.scanAndMarkExpiredShiftsAbsent || (() => require('./tacVuHetCaVaDonDep.helper').scanAndMarkExpiredShiftsAbsent());
-  const runMissingCheckout = deps.danhDauThieuCheckOut || (() => require('./tacVuHetCaVaDonDep.helper').danhDauThieuCheckOut());
-  const runDailyAbsent = deps.runDailyAbsentCheck || (() => require('./tacVuDinhKy.service').runDailyAbsentCheck());
+  const runMissingCheckout = deps.danhDauThieuCheckOut || ((targetDate) => require('./tacVuHetCaVaDonDep.helper').danhDauThieuCheckOut(targetDate));
+  const runDailyAbsent = deps.runDailyAbsentCheck || ((targetDate) => require('./tacVuDinhKy.service').runDailyAbsentCheck(targetDate));
   const runRetentionCleanup = deps.cleanupExpiredRetentionData || (() => require('./tacVuHetCaVaDonDep.helper').cleanupExpiredRetentionData());
 
   const scheduledCronTasks = [];
@@ -47,6 +47,32 @@ const createCronOrchestrator = (deps = {}) => {
           logger.log(
             `[Cron Service] Đã tự động dọn dẹp ${deletedCount} bản ghi vắng mặt tương lai bị tạo nhầm do lỗi lệch múi giờ.`
           );
+        }
+
+        // Quét bù cho ngày hôm qua nếu máy chủ bị tắt trước khung giờ chốt ngày 23:59
+        const cfgSvc = getSystemConfig();
+        if (cfgSvc && typeof cfgSvc.getConfig === 'function') {
+          try {
+            const yesterdayDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+            const yesterdayStr = getDayRange(yesterdayDate).dateStr;
+            const lastRun = await cfgSvc.getConfig('CRON_LAST_RUN', null);
+            const lastRunDateStr = lastRun?.thoi_gian_chay ? getDayRange(new Date(lastRun.thoi_gian_chay)).dateStr : null;
+            if (!lastRunDateStr || lastRunDateStr < yesterdayStr) {
+              logger.log(`[Cron Service] Phát hiện chưa chạy chốt ngày hôm qua (${yesterdayStr}) — tự động quét bù vắng mặt (giảng viên + hành chính)...`);
+              await runMissingCheckout(yesterdayDate);
+              await runDailyAbsent(yesterdayDate);
+              if (typeof cfgSvc.updateConfig === 'function') {
+                await cfgSvc
+                  .updateConfig('CRON_LAST_RUN', {
+                    thoi_gian_chay: new Date().toISOString(),
+                    trang_thai: 'thanh_cong',
+                  })
+                  .catch((err) => logger.warn('[Cron Service] Không thể cập nhật CRON_LAST_RUN:', err.message));
+              }
+            }
+          } catch (catchUpErr) {
+            logger.warn('[Cron Service] Lỗi quét bù vắng mặt ngày hôm qua:', catchUpErr.message);
+          }
         }
 
         logger.log('[Cron Service] Tự động kích hoạt lượt quét kiểm tra ca quá hạn ngay sau khi khởi động máy chủ...');

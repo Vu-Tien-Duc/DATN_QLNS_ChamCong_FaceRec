@@ -435,8 +435,8 @@ export function matchScheduleToShift(item: ScheduleItem, shift: ShiftItem): bool
   // 2. So khớp khung giờ khi item không có ca_id
   const sStart = (item.gio_bat_dau || '07:00').slice(0, 5);
   const sEnd = (item.gio_ket_thuc || '11:30').slice(0, 5);
-  const shiftStartTime = String((shift as any).gio_bat_dau || shift.gio_bat_dau || '').slice(0, 5);
-  const shiftEndTime = String((shift as any).gio_ket_thuc || shift.gio_ket_thuc || '').slice(0, 5);
+  const shiftStartTime = String(shift.gio_bat_dau || '').slice(0, 5);
+  const shiftEndTime = String(shift.gio_ket_thuc || '').slice(0, 5);
 
   if (sStart === shiftStartTime && sEnd === shiftEndTime) return true;
   if (shiftStartTime && shiftEndTime) {

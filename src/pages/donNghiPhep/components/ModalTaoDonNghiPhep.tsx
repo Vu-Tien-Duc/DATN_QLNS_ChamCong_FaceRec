@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Plus,
   X,
@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { Portal } from '../../../components/chung/CongDichChuyen';
 import { Button } from '../../../components/chung/NutBam';
+import { useAuthStore } from '../../../stores/useXacThucStore';
+import { hasRole } from '../../../utils/phanQuyen';
 import {
   LeaveBalanceData,
   BackendLeaveType,
@@ -15,6 +17,7 @@ import { ShiftItem } from '../../../types/index';
 import { formatDateVN } from '../../../utils/dinhDang';
 import { CreateLeaveFormState } from './donNghiPhep.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface ModalTaoDonNghiPhepProps {
   isOpen: boolean;
   leaveBalance: LeaveBalanceData | null;
@@ -46,6 +49,29 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { user: authUser } = useAuthStore();
+  const effectiveUserId = String(currentUserId || authUser?.id || '');
+  const myOwnSchedules = (Array.isArray(schedules) ? schedules : []).filter(
+    (s: any) => Boolean(effectiveUserId) && String(s?.nguoi_dung_id || s?.giang_vien?.id || '') === effectiveUserId
+  );
+  const staffType = String(
+    (authUser as { loai_nhan_su?: string; ho_so?: { loai_nhan_su?: string } } | null)?.ho_so?.loai_nhan_su ||
+      (authUser as { loai_nhan_su?: string } | null)?.loai_nhan_su ||
+      ''
+  ).toLowerCase();
+  const canUseTeachingLeaveTypes =
+    hasRole(authUser, ['giang_vien', 'truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']) ||
+    staffType === 'giang_vien' ||
+    staffType === 'thinh_giang' ||
+    myOwnSchedules.length > 0;
+
+  useEffect(() => {
+    if (!isOpen || canUseTeachingLeaveTypes) return;
+    if (createFormData.loai_don === 'day_bu' || createFormData.loai_don === 'doi_ca') {
+      setCreateFormData((prev) => ({ ...prev, loai_don: 'nghi_phep' }));
+    }
+  }, [isOpen, canUseTeachingLeaveTypes, createFormData.loai_don, setCreateFormData]);
+
   if (!isOpen) return null;
 
   return (
@@ -119,18 +145,22 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Hình thức nghỉ phép:
                 </label>
-                <select
+                <CustomSelect
                   value={createFormData.loai_don}
                   onChange={(e) => setCreateFormData({ ...createFormData, loai_don: e.target.value as BackendLeaveType })}
                   className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-medium"
                 >
                   <option value="nghi_phep">Nghỉ phép thường niên (Trừ vào phép năm)</option>
-                  <option value="day_bu">Đăng ký dạy bù (Có chọn lịch học)</option>
-                  <option value="doi_ca">Xin đổi ca dạy với giảng viên khác</option>
+                  {canUseTeachingLeaveTypes && (
+                    <>
+                      <option value="day_bu">Đăng ký dạy bù (Có chọn lịch học)</option>
+                      <option value="doi_ca">Xin đổi ca dạy với giảng viên khác</option>
+                    </>
+                  )}
                   <option value="nghi_om">Nghỉ ốm đau / Y tế / Thai sản (Có xác nhận y tế)</option>
                   <option value="viec_rieng">Việc riêng không hưởng lương</option>
                   <option value="giai_trinh_cong">Giải trình chấm công (Quên quẹt thẻ / Bổ sung giờ dạy)</option>
-                </select>
+                </CustomSelect>
               </div>
 
               {/* Ngày bắt đầu & Ngày kết thúc */}
@@ -201,21 +231,23 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                 </span>
               </div>
 
-              {/* Số tiết nghỉ giảng dạy (nếu nghỉ theo tiết) */}
-              <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Số tiết nghỉ giảng dạy <span className="font-normal text-slate-400">(không bắt buộc)</span>:
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={20}
-                  value={createFormData.so_tiet_nghi}
-                  onChange={(e) => setCreateFormData({ ...createFormData, so_tiet_nghi: e.target.value })}
-                  placeholder="Nhập số tiết nếu xin nghỉ/đổi theo tiết (VD: 2 hoặc 4)"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
-                />
-              </div>
+              {/* Số tiết nghỉ giảng dạy (chỉ hiện với khối giảng dạy) */}
+              {canUseTeachingLeaveTypes && (
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Số tiết nghỉ giảng dạy <span className="font-normal text-slate-400">(không bắt buộc)</span>:
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    value={createFormData.so_tiet_nghi}
+                    onChange={(e) => setCreateFormData({ ...createFormData, so_tiet_nghi: e.target.value })}
+                    placeholder="Nhập số tiết nếu xin nghỉ/đổi theo tiết (VD: 2 hoặc 4)"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
+                  />
+                </div>
+              )}
 
               {/* Lịch học & Ngày dạy bù (nếu là day_bu) */}
               {createFormData.loai_don === 'day_bu' && (
@@ -225,13 +257,13 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Chọn lớp học:</label>
-                    <select
+                    <CustomSelect
                       value={createFormData.lich_trinh_id}
                       onChange={(e) => setCreateFormData({ ...createFormData, lich_trinh_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn buổi giảng dạy cần bù --</option>
-                      {schedules.map((s: any) => {
+                      {myOwnSchedules.map((s: any) => {
                         const sId = s.id;
                         return (
                           <option key={sId} value={sId}>
@@ -245,7 +277,7 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                           </option>
                         );
                       })}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ngày dạy bù dự kiến:</label>
@@ -267,13 +299,13 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Buổi giảng dạy liên quan:</label>
-                    <select
+                    <CustomSelect
                       value={createFormData.lich_trinh_id}
                       onChange={(e) => setCreateFormData({ ...createFormData, lich_trinh_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                     >
                       <option value="">-- Chọn buổi học cần đổi --</option>
-                      {schedules.map((s: any) => {
+                      {myOwnSchedules.map((s: any) => {
                         const sId = s.id;
                         return (
                           <option key={sId} value={sId}>
@@ -287,11 +319,11 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                           </option>
                         );
                       })}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ca làm việc thay thế:</label>
-                    <select
+                    <CustomSelect
                       value={createFormData.ca_thay_the_id}
                       onChange={(e) => setCreateFormData({ ...createFormData, ca_thay_the_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
@@ -305,11 +337,11 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                           </option>
                         );
                       })}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Giảng viên dạy thay:</label>
-                    <select
+                    <CustomSelect
                       value={createFormData.giang_vien_day_thay_id}
                       onChange={(e) => setCreateFormData({ ...createFormData, giang_vien_day_thay_id: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
@@ -325,7 +357,7 @@ export const ModalTaoDonNghiPhep: React.FC<ModalTaoDonNghiPhepProps> = ({
                             </option>
                           );
                         })}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="block text-slate-600 dark:text-slate-400 mb-1">Ngày dạy bù / đổi sang (tùy chọn):</label>

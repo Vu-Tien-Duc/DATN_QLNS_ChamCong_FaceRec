@@ -17,6 +17,11 @@ const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, ROLES, hasAnyActiveRole } = requi
 const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize');
 const ServiceError = require('../../utils/loiNghiepVu');
 const {
+  getRegisteredRooms,
+  resolveAndSyncRoomGps,
+  syncExistingScheduleRoomsToConfig,
+} = require('./phongHocLichTrinh.helper');
+const {
   timeStringToMinutes,
   assertSubjectRequiredIfLecturer,
   assertTeachingCapableTarget,
@@ -296,6 +301,14 @@ const createNewSchedule = async (data, currentUser) => {
     });
 
     await runInTransaction(async (transaction) => {
+      const resolvedRoomGps = await resolveAndSyncRoomGps({
+        phong_hoc,
+        la_truc_tuyen: Boolean(la_truc_tuyen),
+        vi_do,
+        kinh_do,
+        ban_kinh_met,
+        currentUser,
+      });
       const newSchedule = await LichTrinh.create(
         {
           nguoi_dung_id,
@@ -308,9 +321,9 @@ const createNewSchedule = async (data, currentUser) => {
           co_so: co_so || '',
           la_truc_tuyen: Boolean(la_truc_tuyen),
           mon_hoc_id: mon_hoc_id || null,
-          vi_do: vi_do ?? null,
-          kinh_do: kinh_do ?? null,
-          ban_kinh_met,
+          vi_do: resolvedRoomGps.vi_do ?? null,
+          kinh_do: resolvedRoomGps.kinh_do ?? null,
+          ban_kinh_met: resolvedRoomGps.ban_kinh_met,
           thu_trong_tuan: effectiveWeekday,
           lap_lai_hang_tuan: effectiveRecurring,
           ngay_bat_dau: effectiveStartDate,
@@ -521,6 +534,17 @@ const updateExistingSchedule = async (id, data, currentUser) => {
           schedule[field] = field === 'la_truc_tuyen' ? Boolean(data[field]) : data[field];
         }
       }
+      const resolvedRoomGps = await resolveAndSyncRoomGps({
+        phong_hoc: nextRoom,
+        la_truc_tuyen: nextOnline,
+        vi_do: data.vi_do !== undefined ? data.vi_do : schedule.vi_do,
+        kinh_do: data.kinh_do !== undefined ? data.kinh_do : schedule.kinh_do,
+        ban_kinh_met: data.ban_kinh_met !== undefined ? data.ban_kinh_met : schedule.ban_kinh_met,
+        currentUser,
+      });
+      schedule.vi_do = resolvedRoomGps.vi_do ?? null;
+      schedule.kinh_do = resolvedRoomGps.kinh_do ?? null;
+      schedule.ban_kinh_met = resolvedRoomGps.ban_kinh_met;
       schedule.nguoi_dung_id = nextUserId;
       schedule.thu_trong_tuan = nextWeekday;
       schedule.gio_bat_dau = nextStartTime;
@@ -599,11 +623,18 @@ const removeSchedule = async (id, currentUser) => {
 };
 
 
+// Lấy danh mục phòng học chuẩn đã đăng ký GPS từ DANH_SACH_PHONG_HOC
+const fetchRegisteredRooms = async () => {
+  await syncExistingScheduleRoomsToConfig();
+  return getRegisteredRooms();
+};
+
 module.exports = {
   ServiceError,
   timeStringToMinutes,
   detectScheduleConflicts,
   fetchSchedules,
+  fetchRegisteredRooms,
   fetchScheduleById,
   createNewSchedule,
   updateExistingSchedule,

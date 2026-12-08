@@ -4,6 +4,7 @@ import { Button } from '../../../../components/chung/NutBam';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
 import { UserProfile } from '../../../../types/index';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 // =============================================================================
 // PROPS
 // =============================================================================
@@ -72,14 +73,16 @@ export const ModalDiemDanhBoSung: React.FC<ModalDiemDanhBoSungProps> = ({
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Chọn Cán Bộ / Giảng Viên:
               </label>
-              <select
+              <CustomSelect
                 value={manualUserId}
                 onChange={(e) => setManualUserId(e.target.value)}
                 required
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
               >
                 <option value="">-- Chọn cán bộ cần điểm danh --</option>
-                {userList.map((u) => {
+                {userList
+                  .filter((u) => !['admin', 'bgh'].includes(String(u.vai_tro_chinh || '').toLowerCase()))
+                  .map((u) => {
                   const uId = u.id;
                   const uName = u.ho_ten;
                   const uCode = u.ma_can_bo || u.email;
@@ -89,7 +92,7 @@ export const ModalDiemDanhBoSung: React.FC<ModalDiemDanhBoSungProps> = ({
                     </option>
                   );
                 })}
-              </select>
+              </CustomSelect>
             </div>
 
             <div>

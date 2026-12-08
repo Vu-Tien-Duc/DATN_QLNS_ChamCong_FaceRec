@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const minioStorage = require('../../config/minio');
 const { DonNghiPhep, NguoiDung, LichTrinh, NhatKyChamCong } = require('../../models');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
+const { UNIT_LEADER_ROLES, normalizeRole } = require('../../utils/vaiTro.utils');
 const {
   ServiceError,
   PENDING_LEAVE_STATUSES,
@@ -366,6 +367,63 @@ const assertAnnualLeaveQuotaInTx = async ({
   }
 };
 
+// Chặn giảng viên thuần tạo đơn xin nghỉ vào khoảng thời gian không có bất kỳ lịch giảng dạy nào (tránh trừ oan ngày phép năm)
+const assertPureLecturerHasTeachingScheduleInRange = async ({
+  userId,
+  userRole,
+  loaiNhanSu,
+  startKey,
+  endKey,
+  holidaySet,
+  transaction,
+}) => {
+  const ownerRole = normalizeRole(userRole);
+  const normalizedLoai = String(loaiNhanSu || '').toLowerCase();
+  const isPureLecturer =
+    ownerRole === 'giang_vien' || (normalizedLoai === 'giang_vien' && !UNIT_LEADER_ROLES.includes(ownerRole));
+  if (!isPureLecturer) return;
+
+  const schedules = await LichTrinh.findAll({
+    where: {
+      nguoi_dung_id: userId,
+      ngay_bat_dau: { [Op.lte]: endKey },
+      ngay_ket_thuc: { [Op.gte]: startKey },
+    },
+    attributes: ['id', 'thu_trong_tuan', 'ngay_bat_dau', 'ngay_ket_thuc'],
+    transaction,
+  });
+
+  let hasTeachingDay = false;
+  if (schedules.length > 0) {
+    const cur = new Date(`${startKey}T00:00:00Z`);
+    const endCur = new Date(`${endKey}T00:00:00Z`);
+    while (cur <= endCur) {
+      const dayOfWeek = cur.getUTCDay();
+      const workDateStr = cur.toISOString().slice(0, 10);
+      if (dayOfWeek !== 0 && !holidaySet.has(workDateStr)) {
+        const matched = schedules.some((sch) => {
+          const sStart = getVietnamDateKey(sch.ngay_bat_dau);
+          const sEnd = getVietnamDateKey(sch.ngay_ket_thuc);
+          return Number(sch.thu_trong_tuan) === dayOfWeek && workDateStr >= sStart && workDateStr <= sEnd;
+        });
+        if (matched) {
+          hasTeachingDay = true;
+          break;
+        }
+      }
+      cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+  }
+
+  if (!hasTeachingDay) {
+    throw new ServiceError(
+      'Bạn không có lịch giảng dạy nào trong khoảng thời gian này nên không cần tạo đơn xin nghỉ (tránh bị trừ oan ngày phép năm).',
+      400,
+      'NO_TEACHING_SCHEDULE_IN_RANGE'
+    );
+  }
+};
+
 module.exports = {
   VALID_LEAVE_TYPES,
   TIME_OFF_LEAVE_TYPES,
@@ -377,4 +435,5 @@ module.exports = {
   resolveLeaveAttachment,
   assertNoOverlappingLeaveInTx,
   assertAnnualLeaveQuotaInTx,
+  assertPureLecturerHasTeachingScheduleInRange,
 };

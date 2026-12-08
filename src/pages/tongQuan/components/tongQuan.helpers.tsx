@@ -159,11 +159,21 @@ export const getPersonalTodayAttendanceSummary = (
   todayScheduleCount: number
 ): { title: string; subtitle: string } => {
   if (myTodayRecord?.thoi_gian_vao) {
+    const checkInTime = formatTimeVN(myTodayRecord.thoi_gian_vao);
+    const statusLabel = STATUS_CONFIGS[myTodayRecord.trang_thai]?.label || 'Đã vào ca';
+    if (myTodayRecord.thoi_gian_ra) {
+      const checkOutTime = formatTimeVN(myTodayRecord.thoi_gian_ra);
+      return {
+        title: `${checkInTime} – ${checkOutTime}`,
+        subtitle: `${statusLabel} • Đã check-out`,
+      };
+    }
     return {
-      title: formatTimeVN(myTodayRecord.thoi_gian_vao),
-      subtitle: myTodayRecord.thoi_gian_ra
-        ? `Tan ca: ${formatTimeVN(myTodayRecord.thoi_gian_ra)}`
-        : STATUS_CONFIGS[myTodayRecord.trang_thai]?.label || 'Đã vào ca',
+      title: `Vào ${checkInTime}`,
+      subtitle:
+        myTodayRecord.trang_thai === 'thieu_check_out'
+          ? 'Thiếu check-out (cần giải trình)'
+          : `${statusLabel} • Chưa check-out`,
     };
   }
 

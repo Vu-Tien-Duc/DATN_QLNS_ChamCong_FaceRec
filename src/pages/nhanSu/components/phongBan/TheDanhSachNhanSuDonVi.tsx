@@ -18,6 +18,7 @@ import {
   splitNameAndTitle,
 } from './phongBan.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface ClassifiedMember {
   user: UserProfile;
   primaryDeptId: string;
@@ -173,15 +174,15 @@ export const DanhSachNhanSuDonViCard: React.FC<DanhSachNhanSuDonViCardProps> = (
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
               />
             </div>
-            <select
+            <CustomSelect
               value={staffStatusFilter}
               onChange={(e) => setStaffStatusFilter(e.target.value as 'active' | 'all')}
               className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
             >
               <option value="active">Đang hoạt động</option>
               <option value="all">Tất cả (gồm đã khóa)</option>
-            </select>
-            <select
+            </CustomSelect>
+            <CustomSelect
               value={staffFaceFilter}
               onChange={(e) =>
                 setStaffFaceFilter(e.target.value as 'all' | 'registered' | 'unregistered')
@@ -191,7 +192,7 @@ export const DanhSachNhanSuDonViCard: React.FC<DanhSachNhanSuDonViCardProps> = (
               <option value="all">Tất cả Face ID</option>
               <option value="registered">Đã đăng ký Face ID</option>
               <option value="unregistered">Chưa đăng ký Face ID</option>
-            </select>
+            </CustomSelect>
           </div>
 
           {filteredMembers.length === 0 ? (

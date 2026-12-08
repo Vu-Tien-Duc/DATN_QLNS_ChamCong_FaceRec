@@ -26,7 +26,8 @@ import { ModalQuetQrTotp } from './components/chamCongCaNhan/ModalQuetQrTotp';
 import { ModalAnhMinhChung } from './components/chamCongCaNhan/ModalAnhMinhChung';
 import { ModalGiaiTrinhThieuCheckOut } from './components/chamCongCaNhan/ModalGiaiTrinhThieuCheckOut';
 import { BangVaLichChamCongCaNhan } from './components/chamCongCaNhan/BangVaLichChamCongCaNhan';
-
+
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 // =============================================================================
 // MAIN COMPONENT: ATTENDANCE ME
 // =============================================================================
@@ -211,7 +212,7 @@ export const AttendanceMe: React.FC = () => {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         {/* Hàng 1: Điều hướng tháng + Chuyển chế độ hiển thị + Xuất/In/Làm mới */}
         <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
             <div className="flex items-center bg-slate-100/80 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/80 dark:border-slate-700 h-9">
               <button
                 onClick={handlePrevMonth}
@@ -241,7 +242,7 @@ export const AttendanceMe: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
             {/* Switcher chế độ hiển thị: Bảng vs Lịch */}
             <div className="flex items-center bg-slate-100/80 dark:bg-slate-800 p-1 rounded-xl h-9 gap-0.5">
               <button
@@ -286,21 +287,22 @@ export const AttendanceMe: React.FC = () => {
         </div>
 
         {/* Hàng 2: Thanh tìm kiếm & bộ lọc trạng thái / phương thức */}
-        <div className="px-4 py-2.5 bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+        <div className="px-3 sm:px-4 py-2.5 bg-slate-50/50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 flex-1 min-w-0">
             <SearchInput
               value={searchKeyword}
               onChange={setSearchKeyword}
               debounceMs={180}
               placeholder="Tìm ca, phòng, môn..."
-              className="relative flex-1 min-w-[180px] max-w-xs"
+              className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs"
               iconClassName="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
             />
 
-            <select
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+            <CustomSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
+              className="h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
             >
               <option value="ALL">Tất cả trạng thái</option>
               <option value="on_time">Đúng giờ</option>
@@ -309,12 +311,12 @@ export const AttendanceMe: React.FC = () => {
               <option value="thieu_check_out">Thiếu check-out</option>
               <option value="excused_absence">Nghỉ có phép</option>
               <option value="absent">Vắng mặt</option>
-            </select>
+            </CustomSelect>
 
-            <select
+            <CustomSelect
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
-              className="h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer"
+              className="h-9 px-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
             >
               <option value="ALL">Tất cả phương thức</option>
               <option value="face_ai">FaceID</option>
@@ -322,7 +324,7 @@ export const AttendanceMe: React.FC = () => {
               <option value="gps_mobile">GPS Mobile</option>
               <option value="thu_cong_admin">Thủ công / Quản trị</option>
               <option value="system_auto">Hệ thống tự động</option>
-            </select>
+            </CustomSelect>
 
             {(statusFilter !== 'ALL' || methodFilter !== 'ALL' || searchKeyword.trim() !== '') && (
               <button
@@ -332,14 +334,15 @@ export const AttendanceMe: React.FC = () => {
                   setMethodFilter('ALL');
                   setSearchKeyword('');
                 }}
-                className="h-9 px-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl border border-rose-200/80 dark:border-rose-800/70 transition-colors cursor-pointer"
+                className="h-9 px-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl border border-rose-200/80 dark:border-rose-800/70 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
                 Xóa lọc
               </button>
             )}
+            </div>
           </div>
 
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+          <span className="text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
             Hiển thị <strong className="text-slate-800 dark:text-slate-200">{filteredRecords.length}</strong> / {records.length} bản ghi
           </span>
         </div>

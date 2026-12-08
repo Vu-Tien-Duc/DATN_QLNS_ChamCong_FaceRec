@@ -54,15 +54,19 @@ const sanitizeConfigOutput = (obj) => {
 const CANONICAL_CONFIG_META = {
   HOC_KY: { nhom: 'DAO_TAO', mo_ta: 'Thông tin năm học, học kỳ hiện hành, ngày bắt đầu và số tuần học' },
   DINH_MUC_GIO_CHUAN: { nhom: 'DAO_TAO', mo_ta: 'Định mức giờ chuẩn giảng dạy trong một học kỳ (tiết)' },
+  SO_THANG_HOC_KY: { nhom: 'DAO_TAO', mo_ta: 'Số tháng trong một học kỳ để quy đổi định mức tiết chuẩn theo tháng' },
   HE_SO_QUY_DOI_GIO: { nhom: 'DAO_TAO', mo_ta: 'Hệ số quy đổi giờ chuẩn theo hình thức học, hệ đào tạo và sĩ số lớp' },
   GEOFENCE_TRUONG: { nhom: 'GPS', mo_ta: 'Tọa độ tâm khuôn viên trường và bán kính Geofence GPS (mét)' },
   DANH_SACH_PHONG_HOC: { nhom: 'GPS', mo_ta: 'Danh mục phòng học kèm tọa độ GPS và bán kính điểm danh' },
+  SAI_SO_GPS_TOI_DA_MET: { nhom: 'GPS', mo_ta: 'Sai số tín hiệu GPS tối đa cho phép khi chấm công (mét; laptop/Wi-Fi nên đặt 150–300m)' },
   LUONG_CO_SO: { nhom: 'TIEN_LUONG', mo_ta: 'Mức lương cơ sở áp dụng tính lương ngạch bậc (VNĐ)' },
+  LUONG_TOI_THIEU_VUNG: { nhom: 'TIEN_LUONG', mo_ta: 'Mức lương tối thiểu vùng dùng tính trần đóng BHTN (20 × lương tối thiểu vùng)' },
   TY_LE_BAO_HIEM: { nhom: 'TIEN_LUONG', mo_ta: 'Tỷ lệ trích đóng BHXH (8%), BHYT (1.5%), BHTN (1%) của người lao động' },
   DON_GIA_GIO: { nhom: 'TIEN_LUONG', mo_ta: 'Đơn giá thanh toán 1 tiết giảng dạy vượt giờ định mức (VNĐ)' },
   TY_LE_UU_DAI: { nhom: 'TIEN_LUONG', mo_ta: 'Tỷ lệ phụ cấp ưu đãi nghề đối với giảng viên và khối hành chính' },
   GIAM_TRU: { nhom: 'THUE', mo_ta: 'Mức giảm trừ gia cảnh bản thân và người phụ thuộc khi tính thuế TNCN (VNĐ)' },
   BIEU_THUE_5_BAC: { nhom: 'THUE', mo_ta: 'Biểu thuế lũy tiến từng phần 5 bậc tính thuế Thu nhập cá nhân' },
+  THUE_THINH_GIANG: { nhom: 'THUE', mo_ta: 'Ngưỡng thu nhập và tỷ lệ khấu trừ thuế vãng lai đối với giảng viên thỉnh giảng' },
   CHUC_VU: { nhom: 'CHUC_VU', mo_ta: 'Danh mục hệ số phụ cấp chức vụ và tỷ lệ giảm định mức giờ giảng' },
   NGUONG_AI: { nhom: 'AI', mo_ta: 'Mô hình AI nhận diện khuôn mặt 512D, ngưỡng khớp Cosine và Liveness tối thiểu' },
   MARGIN_TOP1_TOP2: { nhom: 'AI', mo_ta: 'Biên độ chênh lệch tối thiểu giữa kết quả giống nhất (Top-1) và thứ hai (Top-2)' },
@@ -181,10 +185,18 @@ const getConfig = async (key, defaultValue = null) => {
 // Lấy danh sách toàn bộ tham số cấu hình hệ thống (tự động che dấu các khóa API bí mật)
 const getAllConfigs = async () => {
   await loadConfigsIntoCache(true);
+  try {
+    const { syncExistingScheduleRoomsToConfig } = require('../nhanSu/phongHocLichTrinh.helper');
+    await syncExistingScheduleRoomsToConfig();
+  } catch {
+    // Bỏ qua nếu chưa khởi tạo bảng LichTrinh trong môi trường unit test
+  }
   const configs = await CauHinhHeThong.findAll({
     order: [['nhom', 'ASC'], ['khoa_cau_hinh', 'ASC']],
   });
-  return configs.map((doc) => {
+  return configs
+    .filter((doc) => !String(doc.khoa_cau_hinh || '').toUpperCase().startsWith('LOCK_'))
+    .map((doc) => {
     const obj = doc.toJSON();
     obj.gia_tri = doc.gia_tri;
     obj.nhom = normalizeConfigGroup(doc.khoa_cau_hinh, doc.nhom);
@@ -216,6 +228,21 @@ const validateConfigValue = (key, value) => {
   switch (upperKey) {
     case 'LUONG_CO_SO':
       return Math.round(assertFiniteNumberInRange(value, 100000, 100000000, 'LUONG_CO_SO'));
+    case 'LUONG_TOI_THIEU_VUNG':
+      return Math.round(assertFiniteNumberInRange(value, 1000000, 100000000, 'LUONG_TOI_THIEU_VUNG'));
+    case 'SAI_SO_GPS_TOI_DA_MET':
+      return assertFiniteNumberInRange(value, 10, 1000, 'SAI_SO_GPS_TOI_DA_MET', true);
+    case 'SO_THANG_HOC_KY':
+      return assertFiniteNumberInRange(value, 1, 12, 'SO_THANG_HOC_KY', true);
+    case 'THUE_THINH_GIANG': {
+      assertPlainObject(value, 'THUE_THINH_GIANG');
+      return {
+        nguong_khau_tru: Math.round(
+          assertFiniteNumberInRange(value.nguong_khau_tru ?? 2000000, 0, 100000000, 'THUE_THINH_GIANG.nguong_khau_tru')
+        ),
+        ty_le: assertFiniteNumberInRange(value.ty_le ?? 0.1, 0, 0.5, 'THUE_THINH_GIANG.ty_le'),
+      };
+    }
     case 'DON_GIA_GIO':
       return Math.round(assertFiniteNumberInRange(value, 10000, 10000000, 'DON_GIA_GIO'));
     case 'DINH_MUC_GIO_CHUAN':
@@ -450,6 +477,10 @@ const applySingleConfigUpdate = async ({ key, rawValue, group, description, curr
   }
 
   const isSecret = SECRET_CONFIG_KEYS.has(upperKey);
+  if (upperKey === 'DANH_SACH_PHONG_HOC') {
+    const { propagateRoomGpsToSchedules } = require('../nhanSu/phongHocLichTrinh.helper');
+    await propagateRoomGpsToSchedules(validatedValue, { transaction });
+  }
   await NhatKyKiemToan.create(
     {
       nguoi_thuc_hien_id: currentUser?.id || null,
@@ -545,6 +576,12 @@ const bulkUpdateConfigs = async (configs = [], currentUser = null, req = null) =
 // Trả về nguyên văn các API Key AI cho tài khoản Admin khi chủ động bấm "Hiện Key" (có ghi audit log)
 const revealAiSecretConfigs = async (currentUser = null, req = null) => {
   await loadConfigsIntoCache(true);
+  try {
+    const { syncExistingScheduleRoomsToConfig } = require('../nhanSu/phongHocLichTrinh.helper');
+    await syncExistingScheduleRoomsToConfig();
+  } catch {
+    // Bỏ qua nếu chưa khởi tạo bảng LichTrinh trong môi trường unit test
+  }
   const result = {};
   for (const key of SECRET_CONFIG_KEYS) {
     const dbVal = getConfigSync(key, undefined);

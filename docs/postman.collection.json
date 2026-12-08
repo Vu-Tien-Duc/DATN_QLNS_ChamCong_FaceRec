@@ -609,6 +609,29 @@
             },
             "description": "Xóa sạch mẫu khuôn mặt khỏi mau_khuon_mat, hủy ảnh MinIO và gỡ khỏi RAM FAISS theo NĐ 13/2023/NĐ-CP (cấm tự xóa)."
           }
+        },
+        {
+          "name": "Nhap danh sach can bo tu Excel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/nguoi-dung/nhap-excel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "nguoi-dung",
+                "nhap-excel"
+              ]
+            }
+          }
         }
       ]
     },
@@ -1364,6 +1387,29 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "Lay danh sach phong hoc va GPS chuan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/lich-trinh/phong-hoc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lich-trinh",
+                "phong-hoc"
+              ]
             }
           }
         }
@@ -3015,6 +3061,61 @@
             },
             "description": "[🔒 Admin/BGH/Kế toán/Cá nhân] Xuất dữ liệu in ấn phiếu lương PDF theo ID"
           }
+        },
+        {
+          "name": "Danh dau chi tra bang luong theo thang",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/phieu-luong/chi-tra",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "phieu-luong",
+                "chi-tra"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"thang\": 12,\n  \"nam\": 2026\n}"
+            }
+          }
+        },
+        {
+          "name": "Danh dau chi tra mot phieu luong theo ID",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/phieu-luong/:id/chi-tra",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "phieu-luong",
+                ":id",
+                "chi-tra"
+              ]
+            }
+          }
         }
       ]
     },
@@ -3301,6 +3402,30 @@
               }
             }
           }
+        },
+        {
+          "name": "Hien thi nguyen ban API Key AI (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/he-thong/cau-hinh/hien-key-ai",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "he-thong",
+                "cau-hinh",
+                "hien-key-ai"
+              ]
+            }
+          }
         }
       ]
     },
@@ -3424,115 +3549,58 @@
       "description": "Website Phenikaa: Danh bạ giảng viên, hồ sơ khoa học, môn học và số liệu thống kê công khai",
       "item": [
         {
-          "name": "GET /api/cong-khai/giang-vien/thong-ke — [🌐 Public] Lấy số liệu thống kê tổng quan danh bạ giảng viên",
+          "name": "Tr? chuy?n AI d?ng SSE Streaming",
           "request": {
-            "method": "GET",
-            "header": [],
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/cong-khai/giang-vien/thong-ke",
+              "raw": "{{baseUrl}}/api/tro-ly-ai/tro-chuyen-stream",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "cong-khai",
-                "giang-vien",
-                "thong-ke"
+                "tro-ly-ai",
+                "tro-chuyen-stream"
               ]
             },
-            "description": "Trả về tổng số giảng viên, số GS, PGS, Tiến sĩ, tỷ lệ TS trở lên và danh sách các khoa đào tạo.",
-            "auth": {
-              "type": "noauth"
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tin_nhan\": \"Quy ??nh BHXH 14 ng?y l? g??\",\n  \"nha_cung_cap\": \"offline_mock\"\n}"
             }
           }
         },
         {
-          "name": "GET /api/cong-khai/giang-vien — [🌐 Public] Lấy danh bạ giảng viên (hỗ trợ phân trang, tìm kiếm & bộ lọc)",
+          "name": "T?i t?p g?c t?i li?u RAG",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/cong-khai/giang-vien",
+              "raw": "{{baseUrl}}/api/tro-ly-ai/tai-lieu/:id/tep",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "cong-khai",
-                "giang-vien"
-              ],
-              "query": [
-                {
-                  "key": "tim_kiem",
-                  "value": "",
-                  "description": "Từ khóa tìm kiếm theo họ tên hoặc email",
-                  "disabled": true
-                },
-                {
-                  "key": "phong_ban_id",
-                  "value": "",
-                  "description": "Mã định danh Khoa/Viện hoặc Bộ môn",
-                  "disabled": true
-                },
-                {
-                  "key": "hoc_ham",
-                  "value": "",
-                  "description": "",
-                  "disabled": true
-                },
-                {
-                  "key": "hoc_vi",
-                  "value": "",
-                  "description": "",
-                  "disabled": true
-                },
-                {
-                  "key": "trang",
-                  "value": "1",
-                  "description": "",
-                  "disabled": true
-                },
-                {
-                  "key": "gioi_han",
-                  "value": "12",
-                  "description": "",
-                  "disabled": true
-                }
+                "tro-ly-ai",
+                "tai-lieu",
+                ":id",
+                "tep"
               ]
-            },
-            "description": "Lấy danh sách giảng viên đang công tác, hỗ trợ lọc theo Khoa, Học hàm, Học vị, từ khóa tìm kiếm. Áp dụng chuẩn bảo mật Zero Data Leakage.",
-            "auth": {
-              "type": "noauth"
-            }
-          }
-        },
-        {
-          "name": "GET /api/cong-khai/giang-vien/:id — [🌐 Public] Lấy chi tiết hồ sơ khoa học của giảng viên theo ID",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/cong-khai/giang-vien/:id",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "cong-khai",
-                "giang-vien",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "00000000-0000-4000-8000-000000000001",
-                  "description": "Mã ID giảng viên"
-                }
-              ]
-            },
-            "description": "Trả về tiểu sử khoa học, chức vụ, học vị, hướng nghiên cứu, phòng làm việc và danh sách môn học đảm nhiệm.",
-            "auth": {
-              "type": "noauth"
             }
           }
         }

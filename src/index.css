@@ -81,7 +81,7 @@ html[data-theme="mint"] .bg-white\/70 {
   html {
     scroll-behavior: smooth;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
@@ -90,8 +90,8 @@ html[data-theme="mint"] .bg-white\/70 {
     transition: background-color 0.25s ease, color 0.25s ease;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    overflow-x: hidden;
-    max-width: 100vw;
+    overflow-x: clip;
+    max-width: 100%;
   }
 }
 
@@ -277,4 +277,42 @@ html.dark .dark\:text-slate-500 {
 
 :where(html.dark) .border-slate-100 {
   border-color: #26354f;
+}
+
+/* ─── Chuẩn hóa Mobile App UI (Safe Area, Touch, Viewport & Chống Zoom Ngẫu Nhiên) ─── */
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (max-width: 640px) {
+  html {
+    font-size: 14px;
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@layer base {
+  @media (max-width: 640px) {
+    :where(.overflow-x-auto > table.table-fixed) {
+      min-width: 720px;
+    }
+  }
 }

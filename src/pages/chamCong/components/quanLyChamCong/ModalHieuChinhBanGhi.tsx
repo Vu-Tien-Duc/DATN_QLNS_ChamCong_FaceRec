@@ -4,6 +4,7 @@ import { Button } from '../../../../components/chung/NutBam';
 import { Portal } from '../../../../components/chung/CongDichChuyen';
 import { AttendanceHistoryItem } from '../../../../services/chamCong.api';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 // =============================================================================
 // PROPS
 // =============================================================================
@@ -82,7 +83,7 @@ export const ModalHieuChinhBanGhi: React.FC<ModalHieuChinhBanGhiProps> = ({
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Trạng Thái Điểm Danh:
               </label>
-              <select
+              <CustomSelect
                 value={adjustStatus}
                 onChange={(e) => setAdjustStatus(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
@@ -93,7 +94,7 @@ export const ModalHieuChinhBanGhi: React.FC<ModalHieuChinhBanGhiProps> = ({
 <option value="thieu_check_out">Thiếu Check-out</option>
                 <option value="excused_absence">Nghỉ Có Phép</option>
                 <option value="absent">Vắng Mặt</option>
-              </select>
+              </CustomSelect>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

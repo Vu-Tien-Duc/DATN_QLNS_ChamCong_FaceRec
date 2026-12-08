@@ -38,6 +38,7 @@ interface LichTrinhTableViewProps {
   shifts: ShiftItem[];
   lecturers: UserProfile[];
   canModifyScheduleItem: (item: ScheduleItem) => boolean;
+  adminFallbackMessage?: string;
   getUserDepartmentName: (u: any) => string;
   onPageChange: (page: number) => void;
   onPageSizeChange: (newSize: number) => void;
@@ -58,6 +59,7 @@ export const LichTrinhTableView: React.FC<LichTrinhTableViewProps> = ({
   shifts,
   lecturers,
   canModifyScheduleItem,
+  adminFallbackMessage,
   getUserDepartmentName,
   onPageChange,
   onPageSizeChange,
@@ -68,7 +70,7 @@ export const LichTrinhTableView: React.FC<LichTrinhTableViewProps> = ({
 }) => (
   <div className="w-full overflow-hidden">
     <div className="overflow-x-auto custom-scrollbar">
-      <table className="w-full text-left text-xs border-collapse">
+      <table className="w-full min-w-[880px] text-left text-xs border-collapse">
         <thead>
           <tr className="bg-slate-50 dark:bg-slate-850/80 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-extrabold uppercase tracking-wider text-[11px]">
             <th className="p-3.5 w-12 text-center">#</th>
@@ -94,8 +96,12 @@ export const LichTrinhTableView: React.FC<LichTrinhTableViewProps> = ({
             <tr>
               <td colSpan={9} className="p-16 text-center text-slate-400">
                 <TableIcon className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-                <p className="font-semibold text-slate-700 dark:text-slate-300">Không tìm thấy phân công lịch nào</p>
-                <p className="text-xs text-slate-400 mt-1">Vui lòng thử tìm kiếm khác hoặc xóa bộ lọc.</p>
+                <p className="font-semibold text-slate-700 dark:text-slate-300">
+                  {adminFallbackMessage ? 'Không có tiết giảng dạy trong khoảng này' : 'Không tìm thấy phân công lịch nào'}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {adminFallbackMessage || 'Vui lòng thử tìm kiếm khác hoặc xóa bộ lọc.'}
+                </p>
               </td>
             </tr>
           ) : (

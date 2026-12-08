@@ -14,18 +14,18 @@ import {
   FileText,
   Users as UsersIcon,
   FolderTree,
-  ExternalLink,
   X,
   ArrowRight,
-  GraduationCap,
   Palette,
+  DollarSign,
+  AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../stores/useXacThucStore';
 import { ThemeToggle } from '../components/chung/NutChuyenGiaoDien';
 import { ModalCaiDatGiaoDien } from '../components/chung/ModalCaiDatGiaoDien';
 import { UserAvatar } from '../components/chung/AnhDaiDienNguoiDung';
-import { hasRole, getRoleLabel, isAdmin } from '../utils/phanQuyen';
+import { hasRole, getRoleLabel, canPersonalCheckIn } from '../utils/phanQuyen';
 import { thongBaoApi } from '../services/thongBao.api';
 import { useSocketEvent } from '../services/ketNoiSocket';
 
@@ -46,21 +46,13 @@ interface QuickSearchItem {
 
 const SEARCH_ITEMS: QuickSearchItem[] = [
   {
-    id: 'public-faculty',
-    title: 'Website Giới Thiệu & Danh Bạ Giảng Viên',
-    category: 'Trang Chức Năng',
-    path: '/giang-vien',
-    icon: GraduationCap,
-    description: 'Website giới thiệu, đào tạo, tuyển sinh và danh bạ giảng viên công khai',
-  },
-  {
     id: 'face-att',
     title: 'Điểm Danh AI Live (Kiosk)',
     category: 'Trang Chức Năng',
     path: '/diem-danh-khuon-mat',
     icon: Camera,
     description: 'Trạm camera điểm danh nhận diện khuôn mặt 512D & GPS Geofence',
-    excludeRoles: ['admin'],
+    excludeRoles: ['admin', 'bgh'],
   },
   {
     id: 'att-manage',
@@ -86,7 +78,7 @@ const SEARCH_ITEMS: QuickSearchItem[] = [
     path: '/cham-cong-ca-nhan',
     icon: Clock,
     description: 'Lịch sử vào - ra, ngày công cá nhân và gửi đơn giải trình công',
-    excludeRoles: ['admin'],
+    excludeRoles: ['admin', 'bgh'],
   },
   {
     id: 'users',
@@ -174,7 +166,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
       detail: string;
       time: string;
       path: string;
-      type: 'attendance' | 'leave' | 'schedule';
+      isUnread: boolean;
+      type: 'attendance' | 'leave' | 'schedule' | 'payroll' | 'alert';
     }>
   >([]);
 
@@ -187,15 +180,32 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
     if (!currentUserId) return;
     try {
       const lastReadAt = localStorage.getItem('ntu_notif_read_at') || undefined;
+      const lastReadMs = lastReadAt ? new Date(lastReadAt).getTime() : 0;
       const result = await thongBaoApi.getNotifications(lastReadAt);
       const mapped = result.danh_sach_thong_bao.map((item, idx) => {
         const rawType = String(item.loai || 'cham_cong');
-        const type: 'attendance' | 'leave' | 'schedule' = rawType.includes('don')
+        const type: 'attendance' | 'leave' | 'schedule' | 'payroll' | 'alert' = rawType.includes('don')
           ? 'leave'
           : rawType.includes('lich')
           ? 'schedule'
+          : rawType.includes('luong')
+          ? 'payroll'
+          : rawType.includes('canh_bao')
+          ? 'alert'
           : 'attendance';
-        const defaultPath = type === 'leave' ? '/don-nghi-phep' : type === 'schedule' ? '/lich-trinh' : '/cham-cong-ca-nhan';
+        const defaultPath =
+          type === 'leave'
+            ? '/don-nghi-phep'
+            : type === 'schedule'
+            ? '/lich-trinh'
+            : type === 'payroll'
+            ? '/phieu-luong'
+            : type === 'alert'
+            ? '/quan-ly-cham-cong'
+            : canPersonalCheckIn(user)
+            ? '/cham-cong-ca-nhan'
+            : '/quan-ly-cham-cong';
+        const itemMs = item.thoi_gian ? new Date(item.thoi_gian).getTime() : 0;
         return {
           id: String(item.id || `tb-${idx}`),
           title: item.tieu_de || 'Thông báo hệ thống',
@@ -204,6 +214,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
             ? new Date(item.thoi_gian).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
             : '',
           path: item.duong_dan || defaultPath,
+          isUnread: !lastReadMs || (itemMs > 0 && itemMs > lastReadMs),
           type,
         };
       });
@@ -318,19 +329,29 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 h-16 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 transition-colors">
-        <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 transition-colors pt-safe">
+        <div className="h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* ===================================================================
-              LEFT SECTION: MOBILE HAMBURGER + FLUX PILL SEARCH BAR
+              LEFT SECTION: MOBILE HAMBURGER + BRAND / FLUX PILL SEARCH BAR
              =================================================================== */}
-          <div className="flex items-center gap-3 flex-1 min-w-0">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <button
               onClick={onMobileOpen}
-              className="lg:hidden w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              className="lg:hidden w-10 h-10 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
               title="Mở menu điều hướng"
+              aria-label="Mở menu điều hướng"
             >
               <Menu className="w-5 h-5" />
             </button>
+
+            <div className="sm:hidden min-w-0">
+              <div className="text-xs font-extrabold text-brand-700 dark:text-brand-400 tracking-tight truncate">
+                NTU • QLNS
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                Chấm công Face AI
+              </div>
+            </div>
 
             {/* Simple Search Bar */}
             <div
@@ -401,7 +422,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
              =================================================================== */}
           <div ref={dropdownGroupRef} className="flex items-center gap-2 shrink-0">
             {/* Quick Action Button (Flux Style New Action Button) */}
-            {!isAdmin(user) && (
+            {canPersonalCheckIn(user) && (
               <button
                 type="button"
                 onClick={() => navigate('/diem-danh-khuon-mat')}
@@ -415,20 +436,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
             {/* 1. Realtime Digital Clock */}
             <NavbarClock />
 
-            {/* 2. Liên kết tới Website Giới Thiệu & Danh Bạ Giảng Viên Công Khai */}
-            <a
-              href="/giang-vien"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700 hover:border-brand-300 dark:hover:border-brand-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
-              title="Mở Website Giới Thiệu & Danh Bạ Giảng Viên (tab mới)"
-            >
-              <GraduationCap className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
-              <span className="hidden lg:inline">Website Giảng Viên</span>
-              <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-            </a>
-
-            {/* 3. Dark / Light Mode Switcher & Appearance Settings Popup Trigger */}
+            {/* 2. Dark / Light Mode Switcher & Appearance Settings Popup Trigger */}
             <div className="flex items-center gap-1 shrink-0">
               <ThemeToggle />
               <button
@@ -468,7 +476,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
 
               {showNotifications && (
                 <div
-                  className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 p-3 z-50 animate-fade-in"
+                  className="fixed inset-x-3 top-[4rem] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200/80 dark:border-slate-700 p-3 z-50 animate-fade-in"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -491,46 +499,79 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                     )}
                   </div>
 
-                  <div className="py-2 space-y-1.5 max-h-72 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          setShowNotifications(false);
-                          navigate(n.path);
-                        }}
-                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700/70 transition-colors cursor-pointer flex items-start gap-2.5"
-                      >
+                  <div className="py-2 space-y-1.5 max-h-80 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <div className="py-7 px-4 text-center flex flex-col items-center justify-center gap-1.5">
+                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700/60 flex items-center justify-center text-slate-400 dark:text-slate-500">
+                          <Bell className="w-5 h-5" />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
+                          Chưa có thông báo mới
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed max-w-[260px]">
+                          Các thông báo về điểm danh, đơn nghỉ phép, lịch giảng dạy, phiếu lương và cảnh báo hệ thống sẽ hiển thị tại đây.
+                        </p>
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
                         <div
-                          className={`p-1.5 rounded-lg flex-shrink-0 mt-0.5 ${
-                            n.type === 'attendance'
-                              ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'
-                              : n.type === 'leave'
-                              ? 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400'
-                              : 'bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400'
+                          key={n.id}
+                          onClick={() => {
+                            setShowNotifications(false);
+                            navigate(n.path);
+                          }}
+                          className={`p-2.5 rounded-xl transition-colors cursor-pointer flex items-start gap-2.5 ${
+                            n.isUnread
+                              ? 'bg-brand-50/50 dark:bg-brand-950/30 hover:bg-brand-50 dark:hover:bg-brand-950/50 border border-brand-100/80 dark:border-brand-900/50'
+                              : 'bg-slate-50/80 dark:bg-slate-700/40 hover:bg-slate-100 dark:hover:bg-slate-700/70'
                           }`}
                         >
-                          {n.type === 'attendance' ? (
-                            <Camera className="w-3.5 h-3.5" />
-                          ) : n.type === 'leave' ? (
-                            <FileText className="w-3.5 h-3.5" />
-                          ) : (
-                            <Calendar className="w-3.5 h-3.5" />
-                          )}
+                          <div
+                            className={`p-1.5 rounded-lg flex-shrink-0 mt-0.5 ${
+                              n.type === 'attendance'
+                                ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400'
+                                : n.type === 'leave'
+                                ? 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400'
+                                : n.type === 'payroll'
+                                ? 'bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400'
+                                : n.type === 'alert'
+                                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400'
+                                : 'bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400'
+                            }`}
+                          >
+                            {n.type === 'attendance' ? (
+                              <Camera className="w-3.5 h-3.5" />
+                            ) : n.type === 'leave' ? (
+                              <FileText className="w-3.5 h-3.5" />
+                            ) : n.type === 'payroll' ? (
+                              <DollarSign className="w-3.5 h-3.5" />
+                            ) : n.type === 'alert' ? (
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                            ) : (
+                              <Calendar className="w-3.5 h-3.5" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">
+                                {n.title}
+                              </p>
+                              {n.isUnread && (
+                                <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0 mt-1" />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
+                              {n.detail}
+                            </p>
+                            {n.time && (
+                              <span className="text-[10px] text-slate-400 block mt-1">
+                                {n.time}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                            {n.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
-                            {n.detail}
-                          </p>
-                          <span className="text-[10px] text-slate-400 block mt-1">
-                            {n.time}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 text-center">
@@ -542,7 +583,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                       }}
                       className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline inline-flex items-center gap-1"
                     >
-                      Xem toàn bộ lịch sử điểm danh <ArrowRight className="w-3 h-3" />
+                      {canManageAttendance ? 'Xem bảng quản lý chấm công' : 'Xem toàn bộ lịch sử điểm danh'}{' '}
+                      <ArrowRight className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
@@ -635,7 +677,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                         HRM
                       </span>
                     </button>
-                    {user?.vai_tro_chinh !== 'admin' && (
+                    {canPersonalCheckIn(user) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -694,19 +736,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                       <Palette className="w-4 h-4 text-brand-500" />
                       Tùy chỉnh giao diện &amp; màu sắc
                     </button>
-                    <a
-                      href="/giang-vien"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setShowUserMenu(false)}
-                      className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-between transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <GraduationCap className="w-4 h-4 text-indigo-500" />
-                        Website Giảng Viên
-                      </span>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                    </a>
                   </div>
 
                   <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-700/80">

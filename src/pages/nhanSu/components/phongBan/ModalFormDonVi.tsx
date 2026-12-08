@@ -28,6 +28,7 @@ import {
   isBghDepartmentName,
 } from './phongBan.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface ModalFormDonViProps {
   isOpen: boolean;
   isEditing: boolean;
@@ -513,7 +514,7 @@ export const ModalFormDonVi: React.FC<ModalFormDonViProps> = ({
                     <label className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
                       Khoa đào tạo chủ quản <span className="text-rose-500">*</span>
                     </label>
-                    <select
+                    <CustomSelect
                       required
                       value={parentId}
                       onChange={(e) => {
@@ -531,7 +532,7 @@ export const ModalFormDonVi: React.FC<ModalFormDonViProps> = ({
                             {f.ten_phong_ban}
                           </option>
                         ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
@@ -556,7 +557,7 @@ export const ModalFormDonVi: React.FC<ModalFormDonViProps> = ({
                     )}
                   </div>
 
-                  <select
+                  <CustomSelect
                     value={managerId}
                     disabled={candidateEntry.status === 'loading'}
                     onChange={(e) => {
@@ -575,7 +576,7 @@ export const ModalFormDonVi: React.FC<ModalFormDonViProps> = ({
                         </option>
                       );
                     })}
-                  </select>
+                  </CustomSelect>
 
                   {candidateEntry.status === 'loaded' && eligibleManagers.length === 0 && (
                     <p className="text-[11px] text-amber-600 dark:text-amber-400 leading-relaxed">

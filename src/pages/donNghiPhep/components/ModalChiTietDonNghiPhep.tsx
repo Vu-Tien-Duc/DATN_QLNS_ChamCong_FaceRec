@@ -166,7 +166,7 @@ export const ModalChiTietDonNghiPhep: React.FC<ModalChiTietDonNghiPhepProps> = (
                       : 'Đã hết hạn mức'}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                   <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-blue-100 dark:border-blue-900/40">
                     <span className="text-[10px] text-slate-500 block uppercase font-medium">Được hưởng</span>
                     <strong className="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono">

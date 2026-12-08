@@ -9,6 +9,7 @@ import {
   isAdminShiftName,
 } from './lichTrinh/lichTrinh.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface ModalNgoaiLeLichTrinhProps {
   isOpen: boolean;
   exceptionData: ScheduleExceptionFormData;
@@ -86,7 +87,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Trạng thái ngoại lệ
               </label>
-              <select
+              <CustomSelect
                 value={exceptionData.trang_thai}
                 onChange={(e) => {
                   const nextStatus = e.target.value;
@@ -105,7 +106,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                 <option value="day_bu">Xếp Lịch Học Bù</option>
                 <option value="doi_ca">Đổi Ca / Dạy Thay</option>
                 <option value="huy">Hủy Bỏ Buổi Học Này</option>
-              </select>
+              </CustomSelect>
             </div>
 
             {isMakeup && (
@@ -129,7 +130,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Giảng viên dạy thay
                   </label>
-                  <select
+                  <CustomSelect
                     aria-label="Giảng viên dạy thay"
                     value={exceptionData.giang_vien_day_thay_id}
                     onChange={(e) => onChange({ ...exceptionData, giang_vien_day_thay_id: e.target.value })}
@@ -142,14 +143,14 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                         {lec.ma_can_bo ? ` (${lec.ma_can_bo})` : ''}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Ca thay thế (tùy chọn)
                   </label>
-                  <select
+                  <CustomSelect
                     aria-label="Ca thay thế"
                     value={exceptionData.ca_thay_the_id}
                     onChange={(e) => onChange({ ...exceptionData, ca_thay_the_id: e.target.value })}
@@ -161,7 +162,7 @@ export const ModalNgoaiLeLichTrinh: React.FC<ModalNgoaiLeLichTrinhProps> = ({
                         {shift.ten_ca} ({shift.gio_bat_dau} - {shift.gio_ket_thuc})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="space-y-1">

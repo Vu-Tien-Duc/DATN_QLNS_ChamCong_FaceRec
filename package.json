@@ -17,11 +17,7 @@
     "lint": "oxlint src server",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "seed": "node server/utils/khoiTaoDuLieuMau.js",
-    "seed:test": "node server/utils/chaySeedTest.js",
-    "schema:test": "node server/utils/khoiTaoSchemaTest.js",
-    "test:client": "vitest run --config vitest.config.mts",
-    "test": "node -e \"process.env.NODE_ENV='test'; require('dotenv').config({quiet:true}); const t=String(process.env.DB_TEST_NAME||'').trim(); const d=String(process.env.DB_NAME||'DATN_QLNS_ChamCong_FaceRec').trim(); const p=String(process.env.DB_PROD_NAME||'').trim(); const bad=new Set([d,p,'DATN_QLNS_ChamCong_FaceRec'].filter(Boolean).map(x=>x.toLowerCase())); if(!t||bad.has(t.toLowerCase())){console.error('[Test Safety Guard] Bat buoc cau hinh DB_TEST_NAME rieng biet (khac DB_NAME/production) truoc khi chay npm test.'); process.exit(1);}\" && node --test --test-concurrency=1 server/tests/*.test.js"
+    "seed": "node server/utils/khoiTaoDuLieuMau.js"
   },
   "nodemonConfig": {
     "watch": [

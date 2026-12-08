@@ -9,8 +9,19 @@ export interface AttendanceGpsResult {
   error: string | null;
 }
 
-export const MAX_GPS_ACCURACY_METERS = 50;
+export const MAX_GPS_ACCURACY_METERS = 250;
 export const MAX_GPS_RETRIES = 3;
+
+let runtimeMaxGpsAccuracyMeters = MAX_GPS_ACCURACY_METERS;
+
+export const setRuntimeMaxGpsAccuracyMeters = (meters?: number | null) => {
+  const num = Number(meters);
+  if (Number.isFinite(num) && num >= 10 && num <= 1000) {
+    runtimeMaxGpsAccuracyMeters = Math.round(num);
+  }
+};
+
+export const getMaxGpsAccuracyMeters = () => runtimeMaxGpsAccuracyMeters;
 
 const RETRY_DELAY_MS = 400;
 const MAX_STABLE_DRIFT_METERS = 50;
@@ -113,8 +124,9 @@ export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResu
         previousAccurateLocation = null;
         lastError = new Error('Invalid GPS reading');
       } else {
+        const maxAllowedAccuracy = getMaxGpsAccuracyMeters();
         const location = { lat: latitude, lng: longitude, accuracy };
-        if (accuracy > MAX_GPS_ACCURACY_METERS) {
+        if (accuracy > maxAllowedAccuracy) {
           lastLowAccuracy = location;
           previousAccurateLocation = null;
         } else {
@@ -150,9 +162,10 @@ export const getReliableAttendanceLocation = async (): Promise<AttendanceGpsResu
     };
   }
   if (lastLowAccuracy) {
+    const maxAllowedAccuracy = getMaxGpsAccuracyMeters();
     return {
       location: lastLowAccuracy,
-      error: `Tín hiệu GPS hiện chưa đủ chính xác (sai số khoảng ${Math.round(lastLowAccuracy.accuracy)} mét, yêu cầu không quá ${MAX_GPS_ACCURACY_METERS} mét). Vui lòng di chuyển đến khu vực thông thoáng và thử lại.`,
+      error: `Tín hiệu GPS hiện chưa đủ chính xác (sai số khoảng ${Math.round(lastLowAccuracy.accuracy)} mét, yêu cầu không quá ${maxAllowedAccuracy} mét). Vui lòng di chuyển đến khu vực thông thoáng và thử lại.`,
     };
   }
   return { location: null, error: gpsErrorMessage(lastError) };

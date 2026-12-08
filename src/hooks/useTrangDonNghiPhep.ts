@@ -26,6 +26,19 @@ export function useTrangDonNghiPhep() {
 
   const isAdmin = useMemo(() => checkIsAdmin(user), [user]);
   const canCreateLeave = useMemo(() => !hasRole(user, ['admin', 'bgh']), [user]);
+  const canUseTeachingLeaveTypes = useMemo(() => {
+    if (!canCreateLeave || !user) return false;
+    const staffType = String(
+      (user as { loai_nhan_su?: string; ho_so?: { loai_nhan_su?: string } }).ho_so?.loai_nhan_su ||
+        (user as { loai_nhan_su?: string }).loai_nhan_su ||
+        ''
+    ).toLowerCase();
+    return (
+      hasRole(user, ['giang_vien', 'truong_khoa', 'pho_khoa', 'truong_bo_mon', 'pho_bo_mon']) ||
+      staffType === 'giang_vien' ||
+      staffType === 'thinh_giang'
+    );
+  }, [canCreateLeave, user]);
 
   // Trạng thái dữ liệu chính & phụ trợ
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestData[]>([]);
@@ -110,9 +123,11 @@ export function useTrangDonNghiPhep() {
       const results = await Promise.allSettled([
         departmentApi.getDepartmentsFlat(),
         leaveRequestApi.getLeaveBalance(),
-        scheduleApi.getSchedules({ gioi_han: 100 }),
-        shiftApi.getShifts(),
-        canCreateLeave ? leaveRequestApi.getSubstituteLecturers() : Promise.resolve([]),
+        canUseTeachingLeaveTypes && currentUserId
+          ? scheduleApi.getSchedules({ nguoi_dung_id: currentUserId, gioi_han: 50 })
+          : Promise.resolve({ data: { schedules: [] } }),
+        canUseTeachingLeaveTypes ? shiftApi.getShifts() : Promise.resolve([]),
+        canUseTeachingLeaveTypes ? leaveRequestApi.getSubstituteLecturers() : Promise.resolve([]),
         holidayApi.getHolidays({ nam: String(new Date().getFullYear()) }),
       ]);
       const [deptResult, balanceResult, scheduleResult, shiftResult, teachersResult, holidayResult] = results;
@@ -170,7 +185,7 @@ export function useTrangDonNghiPhep() {
     } finally {
       metadataLoadingRef.current = false;
     }
-  }, [canCreateLeave]);
+  }, [canUseTeachingLeaveTypes, currentUserId]);
 
   const reloadAll = useCallback(() => {
     loadRequests();
@@ -181,7 +196,17 @@ export function useTrangDonNghiPhep() {
     reloadAll();
   }, [reloadAll]);
 
-  useSocketEvent('leave:status-changed', reloadAll);
+  const refreshRequestsAndBalance = useCallback(() => {
+    void loadRequests();
+    void leaveRequestApi
+      .getLeaveBalance()
+      .then((bal) => {
+        if (bal) setLeaveBalance(bal);
+      })
+      .catch(() => {});
+  }, [loadRequests]);
+
+  useSocketEvent('leave:status-changed', refreshRequestsAndBalance);
 
   // Tích hợp 2 hook con tách biệt ranh giới: biểu mẫu tạo đơn & thao tác duyệt/hủy
   const formHook = useBieuMauDonNghiPhep({

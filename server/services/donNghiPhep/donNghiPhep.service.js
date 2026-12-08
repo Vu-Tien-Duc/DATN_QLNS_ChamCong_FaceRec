@@ -21,6 +21,7 @@ const {
   resolveLeaveAttachment,
   assertNoOverlappingLeaveInTx,
   assertAnnualLeaveQuotaInTx,
+  assertPureLecturerHasTeachingScheduleInRange,
 } = require('./quyTacTaoDon.helper');
 const truyVanDonService = require('./truyVanDonNghiPhep.service');
 const pheDuyetDonService = require('./pheDuyetDon.service');
@@ -133,7 +134,7 @@ const createLeaveRequestDomain = async ({
         let applicantInfo = null;
         const leaveRequest = await runInTransaction(async (transaction) => {
           const user = await NguoiDung.findByPk(userId, {
-            include: [{ model: HoSoCanBo, as: 'ho_so', attributes: ['han_muc_phep_nam'] }],
+            include: [{ model: HoSoCanBo, as: 'ho_so', attributes: ['han_muc_phep_nam', 'loai_nhan_su'] }],
             transaction,
           });
           if (!user) {
@@ -153,6 +154,18 @@ const createLeaveRequestDomain = async ({
             endKey,
             transaction,
           });
+
+          if (isTimeOffLeaveType) {
+            await assertPureLecturerHasTeachingScheduleInRange({
+              userId,
+              userRole: user.vai_tro_chinh,
+              loaiNhanSu: user.ho_so?.loai_nhan_su,
+              startKey,
+              endKey,
+              holidaySet,
+              transaction,
+            });
+          }
 
           if (canonicalType === 'nghi_phep') {
             const quota = user.ho_so?.han_muc_phep_nam !== undefined ? Number(user.ho_so.han_muc_phep_nam) : 12;

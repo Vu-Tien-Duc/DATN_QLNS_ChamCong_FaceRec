@@ -3,6 +3,7 @@ import { Search, Check, ChevronDown, X } from 'lucide-react';
 import { SubjectItem, UserProfile } from '../../../../types/index';
 import { ScheduleFormData } from './lichTrinh.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface DeptOption {
   id: string;
   label: string;
@@ -83,7 +84,7 @@ export const ChonNhanSuLichTrinh: React.FC<ChonNhanSuLichTrinhProps> = ({
                   className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>
-              <select
+              <CustomSelect
                 value={formLecturerDeptFilter}
                 onChange={(e) => setFormLecturerDeptFilter(e.target.value)}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -94,7 +95,7 @@ export const ChonNhanSuLichTrinh: React.FC<ChonNhanSuLichTrinhProps> = ({
                     {d.label}
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
             </div>
 
             <div className="max-h-52 overflow-y-auto space-y-0.5 custom-scrollbar">
@@ -254,7 +255,7 @@ export const ChonMonHocLichTrinh: React.FC<ChonMonHocLichTrinhProps> = ({
                 />
               </div>
               <div className="flex items-center gap-1">
-                <select
+                <CustomSelect
                   value={formSubjectDeptFilter}
                   onChange={(e) => setFormSubjectDeptFilter(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -265,7 +266,7 @@ export const ChonMonHocLichTrinh: React.FC<ChonMonHocLichTrinhProps> = ({
                       {d.label}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
                 {selectedLecturerDeptId && formSubjectDeptFilter !== selectedLecturerDeptId && (
                   <button
                     type="button"

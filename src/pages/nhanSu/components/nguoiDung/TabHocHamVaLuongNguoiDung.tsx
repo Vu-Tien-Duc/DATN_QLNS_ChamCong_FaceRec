@@ -17,6 +17,7 @@ import {
   SALARY_SCALE_PRESETS,
 } from './nguoiDung.helpers';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface TabFormDataProps {
   formData: CreateUserPayload & { kich_hoat?: boolean };
   setFormData: React.Dispatch<React.SetStateAction<CreateUserPayload & { kich_hoat?: boolean }>>;
@@ -28,7 +29,7 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Học hàm (Academic Rank)
       </label>
-      <select
+      <CustomSelect
         value={formData.hoc_ham}
         onChange={(e) => setFormData({ ...formData, hoc_ham: e.target.value as AcademicRankType })}
         className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -38,14 +39,14 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
             {opt.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Học vị chuyên môn (Degree)
       </label>
-      <select
+      <CustomSelect
         value={formData.hoc_vi}
         onChange={(e) => setFormData({ ...formData, hoc_vi: e.target.value as DegreeType })}
         className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -55,14 +56,14 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
             {opt.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Phân loại ngạch nhân sự
       </label>
-      <select
+      <CustomSelect
         value={formData.loai_nhan_su}
         onChange={(e) => setFormData({ ...formData, loai_nhan_su: e.target.value as StaffType })}
         className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
@@ -72,14 +73,14 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
             {opt.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Loại hợp đồng lao động
       </label>
-      <select
+      <CustomSelect
         value={formData.loai_hop_dong}
         onChange={(e) => {
           const nextContract = e.target.value as ContractType;
@@ -97,14 +98,14 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
             {opt.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Trạng thái công tác
       </label>
-      <select
+      <CustomSelect
         value={formData.trang_thai_lam_viec}
         onChange={(e) =>
           setFormData({ ...formData, trang_thai_lam_viec: e.target.value as EmploymentStatusType })
@@ -116,7 +117,7 @@ export const TabHocHamBienCheNguoiDung: React.FC<TabFormDataProps> = ({ formData
             {opt.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>
@@ -191,7 +192,7 @@ export const TabNgachLuongPhepNguoiDung: React.FC<TabNgachLuongPhepNguoiDungProp
       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
         Mã ngạch viên chức / giảng viên (Chọn nhanh)
       </label>
-      <select
+      <CustomSelect
         value={formData.ngach_luong}
         onChange={(e) => {
           const preset = SALARY_SCALE_PRESETS.find((p) => p.code === e.target.value);
@@ -208,7 +209,7 @@ export const TabNgachLuongPhepNguoiDung: React.FC<TabNgachLuongPhepNguoiDungProp
             {p.label}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div>

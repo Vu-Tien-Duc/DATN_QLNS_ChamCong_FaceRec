@@ -21,6 +21,7 @@ import { ModalQuetVangTuDong } from './components/quanLyChamCong/ModalQuetVangTu
 import { ModalDiemDanhBoSung } from './components/quanLyChamCong/ModalDiemDanhBoSung';
 import { BangNhatKyChamCongToanTruong } from './components/quanLyChamCong/BangNhatKyChamCongToanTruong';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 export const AttendanceManage: React.FC = () => {
   const {
     user,
@@ -217,7 +218,7 @@ export const AttendanceManage: React.FC = () => {
             />
 
             <div className="relative h-9">
-              <select
+              <CustomSelect
                 value={dateRangePreset}
                 onChange={(e) => {
                   setDateRangePreset(e.target.value as any);
@@ -232,12 +233,11 @@ export const AttendanceManage: React.FC = () => {
                 <option value="week">Tuần này</option>
                 <option value="month">Tháng này</option>
                 <option value="custom">Tùy chọn ngày...</option>
-              </select>
-              <ChevronRight className="w-3 h-3 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </CustomSelect>
             </div>
 
             <div className="relative h-9">
-              <select
+              <CustomSelect
                 value={selectedStatus}
                 onChange={(e) => {
                   setSelectedStatus(e.target.value);
@@ -253,8 +253,7 @@ export const AttendanceManage: React.FC = () => {
                 <option value="thieu_check_out">Thiếu check-out</option>
                 <option value="excused_absence">Nghỉ có phép</option>
                 <option value="absent">Vắng mặt</option>
-              </select>
-              <ChevronRight className="w-3 h-3 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </CustomSelect>
             </div>
 
             {(() => {
@@ -306,7 +305,7 @@ export const AttendanceManage: React.FC = () => {
               </div>
 
               <div className="relative w-full sm:w-48">
-                <select
+                <CustomSelect
                   value={selectedMethod}
                   onChange={(e) => {
                     setSelectedMethod(e.target.value);
@@ -320,8 +319,7 @@ export const AttendanceManage: React.FC = () => {
                   <option value="qr_code">Mã QR Động</option>
                   <option value="gps_mobile">Mobile GPS</option>
                   <option value="thu_cong_admin">Thủ công / Quản trị</option>
-                </select>
-                <ChevronRight className="w-3.5 h-3.5 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </CustomSelect>
               </div>
 
               <label

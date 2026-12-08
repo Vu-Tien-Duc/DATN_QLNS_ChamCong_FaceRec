@@ -15,6 +15,7 @@ import {
   Building2,
 } from 'lucide-react';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 interface KhungQuetQrDongProps {
   qrVideoRef: React.RefObject<HTMLVideoElement | null>;
   qrCanvasRef: React.RefObject<HTMLCanvasElement | null>;
@@ -151,7 +152,7 @@ export const KhungPhatQrKiosk: React.FC<KhungPhatQrKioskProps> = ({
         <Building2 className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
         <span>Chọn phòng học / vị trí đặt trạm QR</span>
       </label>
-      <select
+      <CustomSelect
         value={selectedRoom}
         onChange={(e) => setSelectedRoom(e.target.value)}
         disabled={loadingDynamicQr}
@@ -163,7 +164,7 @@ export const KhungPhatQrKiosk: React.FC<KhungPhatQrKioskProps> = ({
             {room}
           </option>
         ))}
-      </select>
+      </CustomSelect>
     </div>
 
     <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 text-[11px] font-semibold">
@@ -371,76 +372,78 @@ export const KhungQrDongKiosk: React.FC<KhungQrDongKioskProps> = ({
     className={
       embedded
         ? 'space-y-4'
-        : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'
+        : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4'
     }
   >
-    <div className="flex items-center justify-between gap-3 flex-wrap">
-      <div className="inline-flex p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
-        {allowPersonalCheckIn && (
-          <button
-            type="button"
-            onClick={() => setQrSubMode('scan')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              qrSubMode === 'scan'
-                ? 'bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Camera className="w-3.5 h-3.5" />
-            <span>Quét mã QR</span>
-          </button>
-        )}
-        {allowKioskQrDisplay && (
-          <button
-            type="button"
-            onClick={() => setQrSubMode('display')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-              qrSubMode === 'display'
-                ? 'bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>Hiển thị mã QR động (20s)</span>
-          </button>
+    {(allowPersonalCheckIn || qrSubMode === 'scan') && (
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="inline-flex p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70">
+          {allowPersonalCheckIn && (
+            <button
+              type="button"
+              onClick={() => setQrSubMode('scan')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                qrSubMode === 'scan'
+                  ? 'bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>Quét mã QR</span>
+            </button>
+          )}
+          {allowKioskQrDisplay && (
+            <button
+              type="button"
+              onClick={() => setQrSubMode('display')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                qrSubMode === 'display'
+                  ? 'bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Hiển thị mã QR động (20s)</span>
+            </button>
+          )}
+        </div>
+
+        {qrSubMode === 'scan' && (
+          <div className="flex items-center gap-2">
+            <input
+              ref={qrFileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={onQrImageUpload}
+            />
+            <button
+              type="button"
+              onClick={() => qrFileInputRef.current?.click()}
+              disabled={isSubmitting}
+              className="h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+              title="Tải ảnh chứa mã QR để điểm danh"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Tải ảnh QR</span>
+            </button>
+            <button
+              type="button"
+              onClick={isQrCamActive ? onStopQrCamera : onStartQrCamera}
+              disabled={qrCamLoading}
+              className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                isQrCamActive
+                  ? 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800'
+                  : 'bg-brand-600 text-white border-brand-600 hover:bg-brand-700'
+              }`}
+            >
+              {isQrCamActive ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
+              <span>{isQrCamActive ? 'Tắt Camera QR' : 'Mở Camera Quét QR'}</span>
+            </button>
+          </div>
         )}
       </div>
-
-      {qrSubMode === 'scan' && (
-        <div className="flex items-center gap-2">
-          <input
-            ref={qrFileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={onQrImageUpload}
-          />
-          <button
-            type="button"
-            onClick={() => qrFileInputRef.current?.click()}
-            disabled={isSubmitting}
-            className="h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
-            title="Tải ảnh chứa mã QR để điểm danh"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>Tải ảnh QR</span>
-          </button>
-          <button
-            type="button"
-            onClick={isQrCamActive ? onStopQrCamera : onStartQrCamera}
-            disabled={qrCamLoading}
-            className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
-              isQrCamActive
-                ? 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800'
-                : 'bg-brand-600 text-white border-brand-600 hover:bg-brand-700'
-            }`}
-          >
-            {isQrCamActive ? <CameraOff className="w-3.5 h-3.5" /> : <Camera className="w-3.5 h-3.5" />}
-            <span>{isQrCamActive ? 'Tắt Camera QR' : 'Mở Camera Quét QR'}</span>
-          </button>
-        </div>
-      )}
-    </div>
+    )}
 
     {qrSubMode === 'scan' ? (
       <KhungQuetQrDong

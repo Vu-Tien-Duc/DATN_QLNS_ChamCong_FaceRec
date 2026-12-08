@@ -21,6 +21,7 @@ import { ModalTaoDonNghiPhep } from './components/ModalTaoDonNghiPhep';
 import { ModalChiTietDonNghiPhep } from './components/ModalChiTietDonNghiPhep';
 import { BangDanhSachDonNghiPhep } from './components/BangDanhSachDonNghiPhep';
 
+import { CustomSelect } from '@/components/chung/ChonTuyChinh';
 // =============================================================================
 // MAIN COMPONENT: LEAVE REQUESTS
 // =============================================================================
@@ -206,84 +207,84 @@ export const LeaveRequests: React.FC = () => {
          ========================================================================= */}
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
         {/* Compact Toolbar */}
-        <div className="p-3.5 border-b border-slate-200/70 dark:border-slate-800 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="p-3 sm:p-3.5 border-b border-slate-200/70 dark:border-slate-800 space-y-2.5">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2">
             {/* Search */}
             <SearchInput
               value={searchKeyword}
               onChange={setSearchKeyword}
               debounceMs={180}
               placeholder="Tìm theo tên, mã CB, môn học hoặc lý do..."
-              className="relative flex-1 min-w-[200px]"
+              className="relative w-full lg:flex-1 lg:min-w-[200px]"
             />
 
-            {/* Date Preset */}
-            <div className="relative h-9 shrink-0">
-              <select
-                value={datePreset}
-                onChange={(e) => setDatePreset(e.target.value as any)}
-                className="h-9 appearance-none pl-3 pr-7 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium outline-none focus:border-brand-500 cursor-pointer"
-                aria-label="Khoảng thời gian"
-              >
-                <option value="all">Tất cả thời gian</option>
-                <option value="today">Hôm nay</option>
-                <option value="week">Tuần này</option>
-                <option value="month">Tháng này</option>
-                <option value="semester">Học kỳ hiện tại</option>
-              </select>
-              <ChevronRight className="w-3.5 h-3.5 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            {/* Workflow Status */}
-            <div className="relative h-9 shrink-0">
-              <select
-                value={selectedWorkflowStatus}
-                onChange={(e) => setSelectedWorkflowStatus(e.target.value)}
-                className="h-9 appearance-none pl-3 pr-7 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium outline-none focus:border-brand-500 cursor-pointer"
-                aria-label="Trạng thái duyệt"
-              >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="unprocessed">Chưa xử lý (Chờ duyệt)</option>
-                <option value="processed">Đã xử lý</option>
-                <option value="step1">── Chờ duyệt Cấp 1</option>
-                <option value="step2">── Chờ duyệt Cấp 2</option>
-                <option value="approved">── Đã phê duyệt</option>
-                <option value="rejected">── Từ chối</option>
-                <option value="cancelled">── Đã hủy</option>
-              </select>
-              <ChevronRight className="w-3.5 h-3.5 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            {/* Expandable Advanced Filters Button */}
-            {(() => {
-              const extraCount =
-                (selectedDeptId !== 'all' ? 1 : 0) +
-                (selectedType !== 'all' ? 1 : 0) +
-                (onlyMyApproval ? 1 : 0);
-              return (
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
-                  className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors shrink-0 ${
-                    showAdvancedFilters || extraCount > 0
-                      ? 'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-950/50 dark:text-brand-300 dark:border-brand-800'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/70'
-                  }`}
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0 w-full lg:w-auto">
+              {/* Date Preset */}
+              <div className="relative h-9 shrink-0">
+                <CustomSelect
+                  value={datePreset}
+                  onChange={(e) => setDatePreset(e.target.value as any)}
+                  className="h-9 appearance-none pl-3 pr-7 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium outline-none focus:border-brand-500 cursor-pointer"
+                  aria-label="Khoảng thời gian"
                 >
-                  <Filter className="w-3.5 h-3.5" />
-                  <span>Bộ lọc</span>
-                  {extraCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-brand-600 text-white text-[10px] font-semibold">
-                      {extraCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
+                  <option value="all">Tất cả thời gian</option>
+                  <option value="today">Hôm nay</option>
+                  <option value="week">Tuần này</option>
+                  <option value="month">Tháng này</option>
+                  <option value="semester">Học kỳ hiện tại</option>
+                </CustomSelect>
+              </div>
 
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium ml-auto whitespace-nowrap">
-              {filteredRequests.length} đơn
-            </span>
+              {/* Workflow Status */}
+              <div className="relative h-9 shrink-0">
+                <CustomSelect
+                  value={selectedWorkflowStatus}
+                  onChange={(e) => setSelectedWorkflowStatus(e.target.value)}
+                  className="h-9 appearance-none pl-3 pr-7 rounded-xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium outline-none focus:border-brand-500 cursor-pointer"
+                  aria-label="Trạng thái duyệt"
+                >
+                  <option value="all">Tất cả trạng thái</option>
+                  <option value="unprocessed">Chưa xử lý (Chờ duyệt)</option>
+                  <option value="processed">Đã xử lý</option>
+                  <option value="step1">── Chờ duyệt Cấp 1</option>
+                  <option value="step2">── Chờ duyệt Cấp 2</option>
+                  <option value="approved">── Đã phê duyệt</option>
+                  <option value="rejected">── Từ chối</option>
+                  <option value="cancelled">── Đã hủy</option>
+                </CustomSelect>
+              </div>
+
+              {/* Expandable Advanced Filters Button */}
+              {(() => {
+                const extraCount =
+                  (selectedDeptId !== 'all' ? 1 : 0) +
+                  (selectedType !== 'all' ? 1 : 0) +
+                  (onlyMyApproval ? 1 : 0);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                    className={`h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border text-xs font-medium transition-colors shrink-0 ${
+                      showAdvancedFilters || extraCount > 0
+                        ? 'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-950/50 dark:text-brand-300 dark:border-brand-800'
+                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/70'
+                    }`}
+                  >
+                    <Filter className="w-3.5 h-3.5" />
+                    <span>Bộ lọc</span>
+                    {extraCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-brand-600 text-white text-[10px] font-semibold">
+                        {extraCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
+
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium ml-auto shrink-0 whitespace-nowrap pl-1">
+                {filteredRequests.length} đơn
+              </span>
+            </div>
           </div>
 
           {/* Expandable Secondary Filters Row */}
@@ -303,7 +304,7 @@ export const LeaveRequests: React.FC = () => {
               </div>
 
               <div className="relative w-full sm:w-56">
-                <select
+                <CustomSelect
                   value={selectedType}
                   onChange={(e) => setSelectedType(e.target.value)}
                   className="w-full h-9 appearance-none px-3 pr-7 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs outline-none focus:border-brand-500 cursor-pointer"
@@ -316,8 +317,7 @@ export const LeaveRequests: React.FC = () => {
                   <option value="viec_rieng">Việc riêng / Không lương</option>
                   <option value="giai_trinh_cong">Giải trình chấm công</option>
                   <option value="giai_trinh_thieu_check_out">Giải trình thiếu check-out</option>
-                </select>
-                <ChevronRight className="w-3.5 h-3.5 rotate-90 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </CustomSelect>
               </div>
 
               <label className="h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-2 cursor-pointer select-none">
