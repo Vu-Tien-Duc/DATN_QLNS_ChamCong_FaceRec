@@ -65,7 +65,7 @@ class AudioFeedbackService {
         osc.start(now + idx * 0.08);
         osc.stop(now + idx * 0.08 + 0.4);
       });
-    } catch (_) { }
+    } catch { }
   }
 
   /**
@@ -92,7 +92,7 @@ class AudioFeedbackService {
 
       osc.start(now);
       osc.stop(now + 0.09);
-    } catch (_) { }
+    } catch { }
   }
 
   /**
@@ -120,7 +120,7 @@ class AudioFeedbackService {
 
       osc.start(now);
       osc.stop(now + 0.26);
-    } catch (_) { }
+    } catch { }
   }
 
   /**
@@ -148,7 +148,7 @@ class AudioFeedbackService {
 
       osc.start(now);
       osc.stop(now + 0.065);
-    } catch (_) {}
+    } catch {}
   }
 }
 

@@ -12,8 +12,8 @@ const {
   resetPassword,
 } = require('../controllers/xacThuc.controller');
 const { verifyToken, attachOptionalUser } = require('../middlewares/xacThuc.middleware');
-const { upload } = require('../middlewares/taiTep.middleware');
-const { loginLimiter, passwordResetLimiter } = require('../middlewares/gioiHanTruyCap.middleware');
+const { upload, verifyUploadedFileMagicBytes } = require('../middlewares/taiTep.middleware');
+const { loginLimiter, passwordResetLimiter, uploadRateLimit } = require('../middlewares/gioiHanTruyCap.middleware');
 
 // Middleware hỗ trợ upload ảnh (nếu client gửi multipart/form-data) hoặc bỏ qua nếu là JSON
 const handleAvatarUpload = (req, res, next) => {
@@ -37,7 +37,7 @@ router.get('/ho-so', verifyToken, getMe);
 router.put('/doi-mat-khau', verifyToken, passwordResetLimiter, changePassword);
 
 // 4. Cập nhật ảnh đại diện
-router.put('/anh-dai-dien', verifyToken, handleAvatarUpload, updateAvatar);
+router.put('/anh-dai-dien', verifyToken, uploadRateLimit, handleAvatarUpload, verifyUploadedFileMagicBytes, updateAvatar);
 
 // 5. Quên mật khẩu & Đặt lại mật khẩu bằng mã OTP (Public, có Rate Limiting)
 router.post('/quen-mat-khau', passwordResetLimiter, forgotPassword);

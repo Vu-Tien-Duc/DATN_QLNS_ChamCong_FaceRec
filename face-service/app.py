@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from config import (
+    FACE_SERVICE_ENV,
     CORS_ALLOW_ORIGINS,
     DETECTION_SIZE,
     INTERNAL_API_KEY,
@@ -80,6 +81,9 @@ def create_app(
         description="Dịch vụ nhận diện khuôn mặt chấm công và xử lý thị giác máy tính.",
         version="2.5.0",
         lifespan=lifespan,
+        docs_url=None if FACE_SERVICE_ENV == "production" else "/docs",
+        redoc_url=None if FACE_SERVICE_ENV == "production" else "/redoc",
+        openapi_url=None if FACE_SERVICE_ENV == "production" else "/openapi.json",
     )
     application.state.container = container
 
@@ -96,7 +100,14 @@ def create_app(
     async def verify_internal_api_key(request: Request, call_next):
         """Bảo vệ các endpoint /v1/* bằng INTERNAL_API_KEY (fail-closed khi production hoặc bắt buộc)."""
         if request.method != "OPTIONS" and request.url.path not in {"/", "/health"}:
-            if not active_api_key:
+            key_lower = active_api_key.lower()
+            is_invalid_key = (
+                not active_api_key
+                or key_lower.startswith("replace_with_")
+                or key_lower.startswith("change_me")
+                or (active_require_key and len(active_api_key) < 16)
+            )
+            if is_invalid_key:
                 if active_require_key:
                     return JSONResponse(
                         status_code=503,

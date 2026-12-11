@@ -55,23 +55,38 @@ export interface NtuTestimonialItem {
   quote: string;
 }
 
+export const NTU_HERO_BANNERS = [
+  {
+    src: '/images/banner-ntu/banner-1.jpg',
+    alt: 'Trường Đại học Nguyễn Trãi (NTU) - Banner 1',
+  },
+  {
+    src: '/images/banner-ntu/banner-2.jpg',
+    alt: 'Trường Đại học Nguyễn Trãi (NTU) - Banner 2',
+  },
+  {
+    src: '/images/banner-ntu/banner-3.jpg',
+    alt: 'Trường Đại học Nguyễn Trãi (NTU) - Banner 3',
+  },
+  {
+    src: '/images/banner-ntu/banner-4.jpg',
+    alt: 'Trường Đại học Nguyễn Trãi (NTU) - Banner 4',
+  },
+  {
+    src: '/images/banner-ntu/banner-5.jpg',
+    alt: 'Trường Đại học Nguyễn Trãi (NTU) - Banner 5',
+  },
+];
+
 export const NTU_IMAGES = {
-  campusHero:
-    'https://lh3.googleusercontent.com/aida/ALJJyrBtKBbcNWAw0ZZNt7GFbgdLC0fCTiphmpzHAVij0fW7FeFIM_6_uccFRQl0TvQ3yzUi-mQ9xC6ElmHp51iC3e5dy8C9F3Tr04iWqgj-tKdsSR3mwDhg3vuQn2S-_MMczVXSLlkdRrQ-XMnvd2avvtHLXrxv5YVtL18pa_iqMXuj7WQMLDsncMNXkl4ePX4DcxoLkkvim4M8enmghgpjni4jWormGoZQm6YBxMTWQg6ZvR2uIQ',
-  greenArchitecture:
-    'https://lh3.googleusercontent.com/aida/ALJJyrCbuoICNe-THf83hSu9MVVTdg518ITmRF2zexYeeoaD9mZJIePddUGRZMUjFasX5VkESMfMTHlHUYJNt2FTvj5lOufyKRF_k0Pzx98UHAmEmKyufQ4fOYfOwPR5JP8MbkKktgwOPyWqcI2QCSUNt1X7YNlZOkaZ9Y5pa3OJbpxzfP6KpZPu3Wv4_CEvnKLBI5hNvjQy0uH1p7DCb7feAg9YRFuSQtQhhCNFQCZB00xBtQXDABQ',
-  lightingWorkshop:
-    'https://lh3.googleusercontent.com/aida/ALJJyrDqiIuNexHhBhDC6liH1_2iqKxoxbLwTFtI1sl6Mi9lSd0kF0i_2DF-QvtrP5lfWmbvzqfkePZG6jhNRuXAlFDgt_sW9w2I20NUjgz2fsLsWw18XXe-5prS7RJgKeJlqqfLDwWsX0yiM6YfS17O3mdomwH2xSJ_t5aXXIDaI-rrVDv7SBFbpsOz79SMiaF133X7mAkbJ7Uu5kCzSR3cS1HsIPjTkD3VSnMuqP-MSvPoyyNo3-ZbBx1m',
-  galaSaoMai:
-    'https://lh3.googleusercontent.com/aida/ALJJyrDrocIYsbfQs6bSlShvSJff13Wdpwserp0RV3wx0-SfDNiET14HM1D1BMF1xKE_EaH_Vjp1LfjhOTx-kACrPNoH9LXnxn5yGj-k_VS_ximPBCDpOMP952G1x_XyJKPpJDQt_RxoKiRWBB1o6IhaxCLlWX6m_Ttcq2DzAZOggJol73ryRr05uNL_P3Sm0z2xwXXgD8o2dmpostaG9iJAm5sBFCJrxEbH17MQ_Qy1ZC0kLfY0mf5tB22e4OjB',
-  admissionsBanner:
-    'https://lh3.googleusercontent.com/aida/ALJJyrBjOhGPVlOgrxgtyfCmoeJUQ4IP3fqW5SAM1X4U6aosvjWQbf-PMPAHssKjRW12FbemBaNwxQz5SnLRBNm0cgVqwbb-SBkWFBXpHTf8HsJJxnrQa79KgIpkc7mnTvY_zqpOdc-_-_mUJ_IWUva8OWEGBznuFz5SkWUZrGZXHcK4W0Ud1z524LJftDPHetLKDK48-MLv6_mgitMV8hHc8Wm-ZB0LRhb0UVPGLqTN7y1Z2VhZ0EGNYUSVajo',
-  greenCampus:
-    'https://lh3.googleusercontent.com/aida/ALJJyrCTK1LcUsbFbIJfy9OOOUlRNqHwsCGJymZY851rZ35o7u5DbctVADChZJ46yv2s23xnt_wPLwF5v6nuY6a6gtUDn87JTLd7fLpP69iEWGAGWg7-j3R_WXfF2ZJgUupndp2PKsPEmLaUGZTT6V-9WAUIJLW6kDhkeqvDVCEG4fwZB5LBFV3r8GHYMWExgG6f2Rca4WUwbrnNRT4fS5I7G5smPrTe3_UErErK1xN0lmHxw3TM1ddFhdscWesX',
-  avatarTuan:
-    'https://lh3.googleusercontent.com/aida/ALJJyrD91p8ttnJJqJXm1riMTrx8BVWQuoS1P50VRWW0Kzv3adXRTj7vtIEcS3ykcSIk1F_Qj0oGtPh8n-H6j601QJ_CUW_A2Vtm7tCb-9dmHMGdTYKwzi1K71t4f2TXNkLInFgZCQMEAzx6JfcpAY5tiigT1xuEIlTjDIgLpO7TeWpQTLyoVjqNK2ULUe0wJsgbUv3SsrmopJOLt7fMMZL3eFO6LATac9DagbpPM4RQBzXuiGmKkPhOhA42IA',
-  avatarNham:
-    'https://lh3.googleusercontent.com/aida/ALJJyrB2kUgLC3n9CeSTSLK1hghSH24Aq3lk7zYYKAcME-E20Us_JdNfRMkSIDCnakh0Os65WtUSHBT7EedteCcJOipiVbhbR0lUIw6VJ0Uy91ko7Qir-XYGGMkfFqvHRAR88HcC6VOm3hdpfkU7-yab_-LBzMAvxLJmgvC9lS8Qv95ez6DSc9SC6y6UWCE-3XgjY5-cRAGNzz7qtDE5nzmiycIr24_O9xjpfrWZ_vqfZu3ACj8mxss7PV8riR0k',
+  campusHero: '/images/banner-ntu/banner-1.jpg',
+  greenArchitecture: '/images/banner-ntu/banner-2.jpg',
+  lightingWorkshop: '/images/banner-ntu/banner-3.jpg',
+  galaSaoMai: '/images/banner-ntu/banner-4.jpg',
+  admissionsBanner: '/images/banner-ntu/banner-5.jpg',
+  greenCampus: '/images/banner-ntu/banner-3.jpg',
+  avatarTuan: '/images/banner-ntu/banner-1.jpg',
+  avatarNham: '/images/banner-ntu/banner-2.jpg',
 };
 
 export const NTU_STATS = [

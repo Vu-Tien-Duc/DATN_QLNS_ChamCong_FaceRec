@@ -109,7 +109,7 @@ export function useTrangDangKyKhuonMat() {
     try {
       const saved = localStorage.getItem('face_reg_view_mode');
       return saved === 'department' ? 'department' : 'table';
-    } catch (_) {
+    } catch {
       return 'table';
     }
   });
@@ -126,7 +126,7 @@ export function useTrangDangKyKhuonMat() {
     setViewMode(mode);
     try {
       localStorage.setItem('face_reg_view_mode', mode);
-    } catch (_) {}
+    } catch {}
   };
 
   const canManageOthers = useMemo(
@@ -152,7 +152,7 @@ export function useTrangDangKyKhuonMat() {
       if (res.success) {
         setStatus(res.data);
       }
-    } catch (_) {
+    } catch {
       // Offline fallback
     } finally {
       setLoading(false);
@@ -190,7 +190,7 @@ export function useTrangDangKyKhuonMat() {
       if (Array.isArray(users)) {
         setEmployeeList(users.filter((u: any) => !isAdmin(u)));
       }
-    } catch (_) {
+    } catch {
     } finally {
       if (reqSeq === searchSeqRef.current) {
         setLoadingEmployees(false);
@@ -246,7 +246,7 @@ export function useTrangDangKyKhuonMat() {
       if (res?.success && res.data) {
         setDetailFaceStatus(res.data);
       }
-    } catch (_) {
+    } catch {
       // Fallback sang dữ liệu danh sách nếu không tải được chi tiết
     } finally {
       setLoadingDetailFace(false);

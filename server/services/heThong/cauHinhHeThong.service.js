@@ -422,7 +422,16 @@ const validateConfigValue = (key, value) => {
     case 'GROQ_MODEL':
     case 'DEEPSEEK_MODEL': {
       const m = String(value || '').trim();
-      if (!m || !/^[a-zA-Z0-9._-]{1,100}$/.test(m) || m.includes('..')) {
+      if (
+        !m ||
+        !/^[a-zA-Z0-9._/-]{1,100}$/.test(m) ||
+        m.includes('..') ||
+        m.includes('//') ||
+        m.startsWith('/') ||
+        m.endsWith('/') ||
+        m.startsWith('.') ||
+        m.endsWith('.')
+      ) {
         throw new ServiceError(`${upperKey} chứa tên mô hình không hợp lệ.`, 400, 'INVALID_CONFIG_VALUE');
       }
       return m;

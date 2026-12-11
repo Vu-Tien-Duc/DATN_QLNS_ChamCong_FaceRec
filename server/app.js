@@ -113,11 +113,12 @@ const createApp = (options = {}) => {
 
   // Phục vụ tệp tải lên qua controller để kiểm tra quyền
   if (downloadHandler) {
-    app.get('/uploads/:filename', downloadHandler);
-    app.get('/uploads/faces/:filename', downloadHandler);
-    app.get('/api/uploads/:filename', downloadHandler);
-    app.get('/api/uploads/faces/:filename', downloadHandler);
-    app.get('/api/tai-tep/tep/:filename', downloadHandler);
+    const downloadMiddlewares = apiRateLimiter ? [apiRateLimiter, downloadHandler] : [downloadHandler];
+    app.get('/uploads/:filename', ...downloadMiddlewares);
+    app.get('/uploads/faces/:filename', ...downloadMiddlewares);
+    app.get('/api/uploads/:filename', ...downloadMiddlewares);
+    app.get('/api/uploads/faces/:filename', ...downloadMiddlewares);
+    app.get('/api/tai-tep/tep/:filename', ...downloadMiddlewares);
   }
 
   // Tài liệu API (Swagger UI): chỉ mở ngoài production hoặc khi bật tường minh ENABLE_SWAGGER_PROD=true
@@ -157,7 +158,15 @@ const createApp = (options = {}) => {
   const indexHtml = distPath ? path.join(distPath, 'index.html') : '';
 
   if (distPath && fs.existsSync(distPath) && fs.existsSync(indexHtml)) {
-    app.use(express.static(distPath));
+    const assetsPath = path.join(distPath, 'assets');
+    if (fs.existsSync(assetsPath)) {
+      app.use('/assets', express.static(assetsPath, { maxAge: '1y', immutable: true }));
+    }
+    app.use(express.static(distPath, { setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }}));
 
     // Trả về index.html cho các đường dẫn trang phía trình duyệt
     app.use((req, res, next) => {

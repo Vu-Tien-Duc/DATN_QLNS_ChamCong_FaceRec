@@ -97,7 +97,7 @@ export function cleanShiftName(name?: string): string {
   return name.replace(/\s*\(\s*\d{1,2}h?\s*-\s*\d{1,2}h?\s*\)\s*$/i, '').trim();
 }
 
-// Map trạng thái CSDL v2.5
+// Map trạng thái chấm công
 export const STATUS_CONFIG: Record<
   string,
   { label: string; badgeCls: string; dotColor: string; bgSoft: string; icon: any }

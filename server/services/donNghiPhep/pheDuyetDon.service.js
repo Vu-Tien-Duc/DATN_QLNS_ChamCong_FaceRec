@@ -8,6 +8,7 @@ const {
   NhatKyKiemToan,
 } = require('../../models');
 const { runInTransaction } = require('../../utils/giaoDichDb');
+const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { hasAnyActiveRole } = require('../../utils/vaiTro.utils');
 const { sendLeaveApprovedEmail, sendLeaveRejectedEmail } = require('../heThong/guiEmail.service');
@@ -145,7 +146,8 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
     }
   }
 
-  const updatedRequest = await runInTransaction(async (transaction) => {
+  const updatedRequest = await withDistributedLock(`leave_user_${request.nguoi_dung_id}`, 15, () =>
+    runInTransaction(async (transaction) => {
     const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
     await assertSufficientAnnualLeaveQuota(lockedRequest, transaction);
 
@@ -181,7 +183,8 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
     }
 
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
-  });
+    })
+  );
 
   recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,
@@ -230,7 +233,8 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, cu
   const currentUserId = currentUser.id;
   const cleanRejectReason = ly_do_tu_choi.trim();
 
-  const updatedRequest = await runInTransaction(async (transaction) => {
+  const updatedRequest = await withDistributedLock(`leave_user_${request.nguoi_dung_id}`, 15, () =>
+    runInTransaction(async (transaction) => {
     const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
     const [affectedCount] = await DonNghiPhep.update(
       {
@@ -258,7 +262,8 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, cu
     );
 
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
-  });
+    })
+  );
 
   recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,
@@ -307,7 +312,8 @@ const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_
     );
   }
 
-  const updatedRequest = await runInTransaction(async (transaction) => {
+  const updatedRequest = await withDistributedLock(`leave_user_${request.nguoi_dung_id}`, 15, () =>
+    runInTransaction(async (transaction) => {
     const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
     const [affectedCount] = await DonNghiPhep.update(
       {
@@ -327,7 +333,8 @@ const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_
     await cleanupScheduleExceptionsOnCancel(request, transaction);
 
     return DonNghiPhep.findByPk(request.id, { include: leaveInclude, transaction });
-  });
+    })
+  );
 
   recordLeaveAudit({
     nguoi_thuc_hien_id: currentUserId,

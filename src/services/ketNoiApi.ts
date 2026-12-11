@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-// Định nghĩa kiểu phản hồi chuẩn từ Backend CSDL v2.5
+// Định nghĩa kiểu phản hồi chuẩn từ Backend
 export interface ApiResponse<T = any> {
   success: boolean;
   data: T;
@@ -16,7 +16,7 @@ const resolvedApiBaseUrl =
 
 export const apiClient = axios.create({
   baseURL: resolvedApiBaseUrl,
-  timeout: 15000,
+  timeout: 30000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -156,11 +156,11 @@ apiClient.interceptors.response.use(
       _getRetryCount?: number;
     };
 
-    // Tự động retry tối đa 3 lần cho GET khi server đang khởi động lại / lỗi proxy tạm thời (502/503/504 hoặc ECONNREFUSED)
+    // Tự động retry tối đa 4 lần cho GET khi máy chủ mới khởi động (cold start), timeout tạm thời hoặc lỗi proxy (502/503/504)
     const method = String(originalRequest?.method || '').toLowerCase();
     const status = error.response?.status;
     const isTransientProxyOrNetworkError =
-      (!error.response && error.code !== 'ECONNABORTED' && error.code !== 'ERR_CANCELED') ||
+      (!error.response && error.code !== 'ERR_CANCELED') ||
       status === 502 ||
       status === 503 ||
       status === 504;
@@ -169,10 +169,12 @@ apiClient.interceptors.response.use(
       originalRequest &&
       method === 'get' &&
       isTransientProxyOrNetworkError &&
-      (originalRequest._getRetryCount ?? 0) < 3
+      (typeof document === 'undefined' || !document.hidden) &&
+      (originalRequest._getRetryCount ?? 0) < 2
     ) {
       originalRequest._getRetryCount = (originalRequest._getRetryCount ?? 0) + 1;
-      await new Promise((resolve) => setTimeout(resolve, 500 * (originalRequest._getRetryCount ?? 1)));
+      const backoffMs = 600 * (originalRequest._getRetryCount ?? 1) + Math.floor(Math.random() * 250);
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
       return apiClient(originalRequest);
     }
 

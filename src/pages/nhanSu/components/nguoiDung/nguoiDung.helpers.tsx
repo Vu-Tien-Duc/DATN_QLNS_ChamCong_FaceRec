@@ -14,7 +14,7 @@ import { UserAvatar } from '../../../../components/chung/AnhDaiDienNguoiDung';
 import { getDeptCategory } from '../../../../components/chung/ChonDonVi';
 
 // =============================================================================
-// HẰNG SỐ VÀ BẢNG ÁNH XẠ CHUẨN ĐẠI HỌC (CSDL v2.5)
+// HẰNG SỐ VÀ BẢNG ÁNH XẠ CHUẨN ĐẠI HỌC
 // =============================================================================
 
 export const GLOBAL_SCOPE_ROLES = new Set(['admin', 'bgh', 'tccb', 'dao_tao', 'ke_toan']);

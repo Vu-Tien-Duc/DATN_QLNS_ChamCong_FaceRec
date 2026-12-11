@@ -134,20 +134,20 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
       {/* TAB 1: BẢNG TỔNG HỢP THEO CÁN BỘ */}
       {activeTab === 'staff-summary' && (
         <div id="staff-summary-panel" role="tabpanel" className="overflow-x-auto">
-          <table className="w-full min-w-[1040px] text-left border-collapse text-xs">
+          <table className="w-full min-w-[820px] xl:min-w-0 text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                <th className="py-3 px-4">Cán Bộ / Giảng Viên</th>
-                <th className="py-3 px-4">Khoa / Bộ Môn</th>
-                <th className="py-3 px-4 text-center">Tổng Ca</th>
-                <th className="py-3 px-4 text-center text-emerald-600">Đúng Giờ</th>
-                <th className="py-3 px-4 text-center text-amber-600">Đi Muộn</th>
-                <th className="py-3 px-4 text-center text-orange-600">Về Sớm</th>
-                <th className="py-3 px-4 text-center text-blue-600">Nghỉ Phép</th>
-                <th className="py-3 px-4 text-center text-rose-600">Vắng</th>
-                <th className="py-3 px-4 text-center text-purple-600">Thiếu C/O</th>
-                <th className="py-3 px-4 text-center text-red-600">Gian Lận</th>
-                <th className="py-3 px-4">Tỷ Lệ Chuyên Cần</th>
+                <th className="py-3 px-3">Cán Bộ / Giảng Viên</th>
+                <th className="py-3 px-3">Khoa / Bộ Môn</th>
+                <th className="py-3 px-2 text-center">Tổng Ca</th>
+                <th className="py-3 px-2 text-center text-emerald-600">Đúng Giờ</th>
+                <th className="py-3 px-2 text-center text-amber-600">Đi Muộn</th>
+                <th className="py-3 px-2 text-center text-orange-600">Về Sớm</th>
+                <th className="py-3 px-2 text-center text-blue-600">Nghỉ Phép</th>
+                <th className="py-3 px-2 text-center text-rose-600">Vắng</th>
+                <th className="py-3 px-2 text-center text-purple-600">Thiếu C/O</th>
+                <th className="py-3 px-2 text-center text-red-600">Gian Lận</th>
+                <th className="py-3 px-3">Chuyên Cần</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -190,13 +190,20 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
 
                   return (
                     <tr key={item.nguoi_dung_id || idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-3 max-w-[230px]">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <UserAvatar
+                            user={{
+                              id: item.nguoi_dung_id,
+                              ho_ten: fullName,
+                              anh_dai_dien: avatarUrl,
+                              ma_can_bo: staffCode,
+                              vai_tro_chinh: item.vai_tro_chinh,
+                            }}
                             name={fullName}
                             avatarUrl={avatarUrl}
-                            staffCode={staffCode}
-                            size="sm"
+                            staffCode={staffCode || item.nguoi_dung_id}
+                            size="md"
                             shape="circle"
                           />
                           <div className="min-w-0">
@@ -210,43 +217,43 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
                         </div>
                       </td>
 
-                      <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
+                      <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 max-w-[160px] truncate" title={departmentName}>
                         {departmentName}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-slate-800 dark:text-slate-200">
+                      <td className="py-2.5 px-2 text-center font-bold text-slate-800 dark:text-slate-200 tabular-nums">
                         {totalShifts}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-emerald-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-emerald-600 tabular-nums">
                         {onTime}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-amber-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-amber-600 tabular-nums">
                         {late}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-orange-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-orange-600 tabular-nums">
                         {early}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-blue-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-blue-600 tabular-nums">
                         {excused}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-rose-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-rose-600 tabular-nums">
                         {absent}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-purple-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-purple-600 tabular-nums">
                         {thieuCheckOut}
                       </td>
 
-                      <td className="py-2.5 px-4 text-center font-bold text-red-600">
+                      <td className="py-2.5 px-2 text-center font-bold text-red-600 tabular-nums">
                         {fraudCount}
                       </td>
 
-                      <td className="py-2.5 px-4 w-44">
+                      <td className="py-2.5 px-3 w-32">
                         {hasShifts ? (
                           <>
                             <div className="flex items-center justify-between text-xs mb-1">

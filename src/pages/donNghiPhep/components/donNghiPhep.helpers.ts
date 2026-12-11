@@ -20,16 +20,6 @@ export interface CreateLeaveFormState {
   file: File | null;
 }
 
-export function resolveMediaUrl(path?: string): string {
-  if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
-    return path;
-  }
-  const filename = path.split('/').pop()?.split('\\').pop() || '';
-  if (!filename) return '';
-  return `http://localhost:5000/uploads/${filename}`;
-}
-
 // Bóc tách tên viết tắt: loại bỏ các học hàm, học vị tiền tố tiếng Việt
 export function getUserInitials(name?: string): string {
   if (!name) return 'CB';

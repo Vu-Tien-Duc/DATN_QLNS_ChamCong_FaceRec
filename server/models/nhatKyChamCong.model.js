@@ -1,5 +1,5 @@
 // Mô hình bảng nhat_ky_cham_cong: tổng hợp chấm công theo ngày và ca làm việc.
-const { DataTypes, Model } = require('sequelize');
+const { DataTypes, Model, Op } = require('sequelize');
 const { sequelize } = require('../config/db');
 const { uuidPk, uuidFk, jsonText } = require('./modelHelpers');
 
@@ -79,8 +79,14 @@ NhatKyChamCong.init(
       },
     },
     indexes: [
-      { fields: ['nguoi_dung_id', 'ngay_cong'] },
+      { fields: ['ngay_cong'] },
       { fields: ['nguoi_dung_id', 'ngay_cong', 'lich_trinh_id'] },
+      {
+        unique: true,
+        name: 'UX_nhat_ky_cham_cong_user_day_schedule',
+        fields: ['nguoi_dung_id', 'ngay_cong', 'lich_trinh_id'],
+        where: { lich_trinh_id: { [Op.ne]: null } },
+      },
       { fields: ['trang_thai'] },
     ],
   }

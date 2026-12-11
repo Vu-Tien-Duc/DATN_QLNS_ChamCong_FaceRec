@@ -49,6 +49,8 @@ export function useQuetChamCong({
 
   const scanLineYRef = useRef<number>(0);
   const scanDirectionRef = useRef<number>(1);
+  const isOpenRef = useRef<boolean>(isOpen);
+  isOpenRef.current = isOpen;
 
   // States
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
@@ -97,7 +99,7 @@ export function useQuetChamCong({
         try {
           t.stop();
           t.enabled = false;
-        } catch (_) {}
+        } catch {}
       });
       cameraManager.unregisterStream(streamRef.current);
       streamRef.current = null;
@@ -136,24 +138,23 @@ export function useQuetChamCong({
     onClose();
   };
 
-  // Đếm ngược 15 giây tự động hủy popup nếu không xác nhận
+  // Đếm ngược 15 giây tự động hủy popup nếu không xác nhận (tách side-effect khỏi state updater)
   useEffect(() => {
     if (!successInfo) return;
 
     setCountdown(15);
     const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleCancelPopup();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
   }, [successInfo]);
+
+  useEffect(() => {
+    if (successInfo && countdown === 0) {
+      handleCancelPopup();
+    }
+  }, [countdown, successInfo]);
 
   // Chụp frame ảnh webcam chuẩn (không lật ngang) để gửi backend/AI xác thực
   const captureHighQualityBlob = (): Promise<Blob | null> =>
@@ -379,7 +380,7 @@ export function useQuetChamCong({
                   try {
                     const data = await faceApi.detectPose(blob);
                     handleDetectionResult(data, overlay.width, overlay.height);
-                  } catch (_) {
+                  } catch {
                     // Frame drop
                   } finally {
                     isDetecting = false;
@@ -432,7 +433,7 @@ export function useQuetChamCong({
 
       cameraManager.registerStream(stream);
 
-      if (!isOpen) {
+      if (!isOpenRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         cameraManager.unregisterStream(stream);
         return;
@@ -514,7 +515,7 @@ export function useQuetChamCong({
             });
           }
         }
-      } catch (_err: any) {
+      } catch {
         if (isCancelled) return;
         setIsNotRegistered(true);
         setErrorMsg('Tài khoản của bạn chưa đăng ký khuôn mặt trong hệ thống.');

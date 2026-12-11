@@ -62,7 +62,7 @@ services:
       - --maxmemory
       - 256mb
       - --maxmemory-policy
-      - allkeys-lru
+      - noeviction
     volumes:
       - redis_data:/data
     ports:

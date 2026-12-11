@@ -37,7 +37,7 @@ if exist "%PROJECT_ROOT%\.env" (
 
 set "BACKEND_URL=http://127.0.0.1:%BACKEND_PORT%"
 set "BACKEND_HEALTH_URL=http://127.0.0.1:%BACKEND_PORT%/api/health"
-set "BACKEND_DATA_PROBE_URL=http://127.0.0.1:%BACKEND_PORT%/api/cong-khai/giang-vien/thong-ke"
+set "BACKEND_DATA_PROBE_URL=http://127.0.0.1:%BACKEND_PORT%/api/cong-khai/giang-vien"
 set "FRONTEND_URL=http://localhost:%FRONTEND_PORT%"
 set "AI_HEALTH_URL=http://127.0.0.1:%AI_PORT%/health"
 set "MINIO_SCHEME=http"

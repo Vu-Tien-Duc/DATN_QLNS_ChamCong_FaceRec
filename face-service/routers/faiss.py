@@ -5,6 +5,7 @@ import asyncio
 from typing import Annotated, Any, Dict
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
+from config import FACE_SERVICE_ENV
 from dependencies import get_recognition_use_case, get_vector_index
 from schemas import AddTemplateRequest, RemoveRequest, SyncRequest
 from services.use_cases import RecognitionUseCase
@@ -19,7 +20,9 @@ def get_faiss_stats(index: Any = Depends(get_vector_index)) -> Dict[str, Any]:
 
 @router.get("/v1/faiss/users")
 def get_faiss_users(index: Any = Depends(get_vector_index)) -> Dict[str, Any]:
-    return {"users": list(index.user_to_indices.keys()), "profiles": index.profiles}
+    if FACE_SERVICE_ENV == "production":
+        raise HTTPException(status_code=404, detail="Not found")
+    return index.snapshot_users()
 
 
 @router.post("/v1/faiss/sync")

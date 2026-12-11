@@ -1,7 +1,7 @@
 # Báo Cáo Đánh Giá Tổng Thể Hệ Thống
 
 **Tên đề tài:** Ứng dụng thị giác máy tính xây dựng hệ thống chấm công và quản lý nhân sự trường Đại học (`DATN_QLNS_ChamCong_FaceRec`)  
-**Phiên bản rà soát:** CSDL v2.5 (3NF SQL Server) — Tháng 12/2026
+**Phiên bản rà soát:** 3NF SQL Server — Tháng 12/2026
 
 ---
 

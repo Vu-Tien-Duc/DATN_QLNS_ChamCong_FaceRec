@@ -1,9 +1,10 @@
 // Tuyến API công khai (không yêu cầu đăng nhập) cung cấp dữ liệu thực về đội ngũ giảng viên NTU.
 const express = require('express');
 const { Op } = require('sequelize');
-const { NguoiDung, HoSoCanBo, PhongBan, MauKhuonMat } = require('../models');
+const { NguoiDung, HoSoCanBo, PhongBan } = require('../models');
 const { getObject } = require('../config/minio');
 const { classifyFileByName } = require('../services/heThong/chinhSachQuyenTep.helper');
+const { isValidUuid } = require('../utils/hoTroSequelize');
 
 const router = express.Router();
 
@@ -110,30 +111,12 @@ router.get('/giang-vien', async (req, res) => {
       ],
     });
 
-    const userIds = lecturers.map((u) => u.id);
-    const facePhotos =
-      userIds.length > 0
-        ? await MauKhuonMat.findAll({
-            where: {
-              nguoi_dung_id: { [Op.in]: userIds },
-              anh_dai_dien: { [Op.ne]: null },
-            },
-            attributes: ['nguoi_dung_id', 'anh_dai_dien'],
-            order: [['mac_dinh', 'DESC'], ['ngay_dang_ky', 'DESC']],
-          })
-        : [];
-    const facePhotoMap = new Map();
-    facePhotos.forEach((fp) => {
-      if (!facePhotoMap.has(fp.nguoi_dung_id) && fp.anh_dai_dien) {
-        facePhotoMap.set(fp.nguoi_dung_id, fp.anh_dai_dien);
-      }
-    });
-
+    // Chỉ dùng ảnh đại diện công khai trên hồ sơ NguoiDung (tuyệt đối không fallback ảnh sinh trắc học MauKhuonMat)
     const formatted = lecturers
       .map((u) => {
         const hoSo = u.ho_so;
         const donVi = u.don_vi_chinh;
-        const rawAvatar = u.getDataValue('anh_dai_dien') || facePhotoMap.get(u.id) || null;
+        const rawAvatar = u.getDataValue('anh_dai_dien') || null;
         return {
           id: u.id,
           ma_can_bo: u.ma_can_bo || '',
@@ -190,9 +173,13 @@ router.get('/giang-vien', async (req, res) => {
   }
 });
 
-// Phục vụ ảnh đại diện công khai cho giảng viên (không cần JWT, chỉ cho phép tài khoản giảng viên đang làm việc)
+// Phục vụ ảnh đại diện công khai cho giảng viên (không cần JWT, chỉ phục vụ NguoiDung.anh_dai_dien — không fallback ảnh sinh trắc học)
 router.get('/avatar/:userId', async (req, res) => {
   try {
+    if (!isValidUuid(req.params.userId)) {
+      return res.status(400).end();
+    }
+
     const user = await NguoiDung.findOne({
       where: {
         id: req.params.userId,
@@ -202,18 +189,7 @@ router.get('/avatar/:userId', async (req, res) => {
       attributes: ['id', 'anh_dai_dien'],
     });
 
-    let rawAvatar = user?.getDataValue('anh_dai_dien');
-    if (!rawAvatar && user) {
-      const faceRec = await MauKhuonMat.findOne({
-        where: {
-          nguoi_dung_id: user.id,
-          anh_dai_dien: { [Op.ne]: null },
-        },
-        attributes: ['anh_dai_dien'],
-        order: [['mac_dinh', 'DESC'], ['ngay_dang_ky', 'DESC']],
-      });
-      rawAvatar = faceRec?.anh_dai_dien || null;
-    }
+    const rawAvatar = user?.getDataValue('anh_dai_dien') || null;
     const objectKey = extractAvatarObjectKey(rawAvatar);
     if (!objectKey) {
       return res.status(404).end();
@@ -221,6 +197,9 @@ router.get('/avatar/:userId', async (req, res) => {
 
     const baseName = objectKey.includes('/') ? objectKey.split('/').pop() : objectKey;
     const classified = baseName ? classifyFileByName(baseName) : null;
+    if (classified?.category === 'SENSITIVE_BIOMETRIC') {
+      return res.status(404).end();
+    }
     const candidateKeys = Array.from(
       new Set(
         [
@@ -228,7 +207,6 @@ router.get('/avatar/:userId', async (req, res) => {
           objectKey,
           baseName ? `avatars/${baseName}` : null,
           baseName ? `tep_dinh_kem/${baseName}` : null,
-          baseName ? `faces/${baseName}` : null,
         ].filter(Boolean)
       )
     );

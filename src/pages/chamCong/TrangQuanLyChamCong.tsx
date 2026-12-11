@@ -3,7 +3,6 @@ import {
   RefreshCw,
   Filter,
   ShieldAlert,
-  ChevronRight,
   PlayCircle,
   FilePlus,
   FileSpreadsheet,

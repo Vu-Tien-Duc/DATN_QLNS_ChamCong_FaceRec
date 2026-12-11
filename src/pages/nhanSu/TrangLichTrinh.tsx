@@ -23,16 +23,6 @@ import {
 
 export type { ScheduleType, ScheduleExceptionStatus, ViewMode };
 
-const ADMIN_WEEK_DAYS = [
-  { label: 'Thứ 2', active: true },
-  { label: 'Thứ 3', active: true },
-  { label: 'Thứ 4', active: true },
-  { label: 'Thứ 5', active: true },
-  { label: 'Thứ 6', active: true },
-  { label: 'Thứ 7', active: false },
-  { label: 'Chủ nhật', active: false },
-];
-
 export const Schedules: React.FC = () => {
   const s = useTrangLichTrinh();
   const isPureAdminStaff =
@@ -176,60 +166,6 @@ export const Schedules: React.FC = () => {
                 </div>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {isPureAdminStaff && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  Lịch làm việc hành chính của bạn (Tự động áp dụng)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {adminShift
-                    ? `${adminShift.ten_ca}: ${String(adminShift.gio_bat_dau || '').slice(0, 5)} – ${String(adminShift.gio_ket_thuc || '').slice(0, 5)} (Thứ 2 – Thứ 6, nghỉ lễ theo quy định)`
-                    : 'Ca hành chính: Thứ 2 – Thứ 6, nghỉ cuối tuần và ngày lễ theo quy định'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {adminRoleLabel && (
-                <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                  Vai trò: {adminRoleLabel}
-                </span>
-              )}
-              <span className="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Không cần xếp tay ở Thời khóa biểu
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1.5 text-center">
-            {ADMIN_WEEK_DAYS.map((day) => (
-              <div
-                key={day.label}
-                className={`px-2 py-2 rounded-xl border text-[11px] ${
-                  day.active
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-400'
-                }`}
-              >
-                <div className="font-semibold">{day.label}</div>
-                <div className="text-[10px] font-mono mt-0.5">
-                  {day.active
-                    ? adminShift
-                      ? `${String(adminShift.gio_bat_dau || '').slice(0, 5)}–${String(adminShift.gio_ket_thuc || '').slice(0, 5)}`
-                      : 'Đi làm'
-                    : 'Nghỉ'}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}

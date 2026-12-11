@@ -337,11 +337,13 @@ export function useTrangTongQuan() {
   );
 
   const myTodayRecord = useMemo(
-    () => resolveMyCurrentRecord(todayAttendanceRecords, sevenDaysRecords, userIdStr, isPersonalView),
-    [todayAttendanceRecords, sevenDaysRecords, userIdStr, isPersonalView]
+    () => resolveMyCurrentRecord(todayAttendanceRecords, userIdStr, isPersonalView),
+    [todayAttendanceRecords, userIdStr, isPersonalView]
   );
 
-  const isMyOpenShift = Boolean(myTodayRecord?.thoi_gian_vao && !myTodayRecord?.thoi_gian_ra);
+  const isMyOpenShift = Boolean(
+    myTodayRecord?.thoi_gian_vao && !myTodayRecord?.thoi_gian_ra && myTodayRecord?.trang_thai !== 'thieu_check_out'
+  );
   const canTriggerAttendanceModal = isMyOpenShift || !khoiHomNay || Boolean(khoiHomNay.co_the_check_in);
   const attendanceButtonTooltip = !canTriggerAttendanceModal
     ? khoiHomNay?.thong_bao || 'Hiện không có ca điểm danh phù hợp'

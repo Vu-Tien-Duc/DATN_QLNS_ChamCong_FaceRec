@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -6,6 +6,8 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   FileText,
   Globe,
@@ -38,6 +40,7 @@ import {
   NTU_ADMISSIONS,
   NTU_CONSULTATION_MAJORS,
   NTU_EVENTS,
+  NTU_HERO_BANNERS,
   NTU_IMAGES,
   NTU_MAJORS,
   NTU_NEWS,
@@ -81,6 +84,17 @@ export const TrangCongKhaiNtu: React.FC = () => {
   const { isAuthenticated } = useAuthStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedNews, setSelectedNews] = useState<NtuNewsItem | null>(null);
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [isBannerPaused, setIsBannerPaused] = useState(false);
+  const bannerTouchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isBannerPaused || NTU_HERO_BANNERS.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setBannerIndex((prev) => (prev + 1) % NTU_HERO_BANNERS.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [isBannerPaused]);
 
   // Form đăng ký tư vấn tuyển sinh
   const [fullName, setFullName] = useState('');
@@ -277,75 +291,117 @@ export const TrangCongKhaiNtu: React.FC = () => {
       </header>
 
       <main id="top" className="flex-1">
-        {/* 3. Hero Banner Section */}
-        <section id="gioi-thieu" className="relative bg-[#071D3D] overflow-hidden">
-          <div className="absolute inset-0">
-            <img
-              src={NTU_IMAGES.campusHero}
-              alt="Khuôn viên Trường Đại học Nguyễn Trãi"
-              className="w-full h-full object-cover opacity-35"
-            />
-          </div>
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 flex flex-col gap-4 sm:gap-5">
-              <div className="inline-flex items-center gap-2 self-start px-3.5 py-1 rounded-full bg-[#A04100] text-white">
-                <span className="text-[11px] font-bold tracking-wide">
-                  TUYỂN SINH ĐẠI HỌC CHÍNH QUY 2026 • MÃ TRƯỜNG: NTU
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-extrabold text-white leading-tight tracking-tight">
-                Đại học Ứng dụng – Trải nghiệm Doanh nghiệp &amp; Hội nhập Quốc tế
-              </h1>
-              <p className="text-sm sm:text-base text-[#D7E2FF] max-w-2xl leading-relaxed">
-                Trường Đại học Nguyễn Trãi (NTU) đào tạo gắn kết thực tiễn tại hệ thống giảng đường
-                doanh nghiệp, chuẩn 2 ngoại ngữ và cơ hội thực tập hưởng lương tại Nhật Bản, Hàn
-                Quốc, Singapore.
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <a
-                  href="#dang-ky-tu-van"
-                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-md bg-[#A04100] text-white hover:bg-[#C75300] transition-colors text-sm font-semibold"
-                >
-                  <span>Đăng ký xét tuyển ngay</span>
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-                <a
-                  href="#nganh-dao-tao"
-                  className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-md border border-white text-white hover:bg-[#0D2E5C] transition-colors text-sm font-semibold"
-                >
-                  <span>Khám phá 11 ngành học</span>
-                </a>
-              </div>
+        {/* 3. Hero Banner Carousel (5 ảnh banner NTU nội bộ) */}
+        <section
+          id="gioi-thieu"
+          className="relative bg-[#071D3D] overflow-hidden select-none"
+          onMouseEnter={() => setIsBannerPaused(true)}
+          onMouseLeave={() => setIsBannerPaused(false)}
+          onTouchStart={(e) => {
+            setIsBannerPaused(true);
+            bannerTouchStartX.current = e.touches[0].clientX;
+          }}
+          onTouchEnd={(e) => {
+            if (bannerTouchStartX.current !== null) {
+              const delta = e.changedTouches[0].clientX - bannerTouchStartX.current;
+              if (delta <= -40) {
+                setBannerIndex((prev) => (prev + 1) % NTU_HERO_BANNERS.length);
+              } else if (delta >= 40) {
+                setBannerIndex((prev) => (prev - 1 + NTU_HERO_BANNERS.length) % NTU_HERO_BANNERS.length);
+              }
+              bannerTouchStartX.current = null;
+            }
+            window.setTimeout(() => setIsBannerPaused(false), 1200);
+          }}
+        >
+          <div className="relative w-full aspect-[16/7] sm:aspect-[16/6] lg:h-[520px] overflow-hidden bg-[#071D3D]">
+            <div
+              className="flex h-full w-full transition-transform duration-700 ease-out"
+              style={{ transform: `translate3d(-${bannerIndex * 100}%, 0, 0)` }}
+            >
+              {NTU_HERO_BANNERS.map((banner, idx) => (
+                <div key={banner.src} className="w-full h-full shrink-0 relative">
+                  <img
+                    src={banner.src}
+                    alt={banner.alt}
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    draggable={false}
+                    className="w-full h-full object-cover object-center"
+                  />
+                </div>
+              ))}
             </div>
 
-            <div className="lg:col-span-4 bg-[#0D2E5C]/92 border border-[#00193C] rounded-lg p-5 sm:p-6 flex flex-col gap-4 shadow-xl">
-              <h2 className="text-base sm:text-lg font-bold text-white border-b border-white/15 pb-3">
-                Thông tin nhanh Tuyển sinh 2026
-              </h2>
-              <div className="flex flex-col gap-3.5">
-                <div className="flex items-start gap-3">
-                  <GraduationCap className="w-5 h-5 text-[#F37021] shrink-0 mt-0.5" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-bold text-white">500 chỉ tiêu xét tuyển bổ sung</span>
-                    <span className="text-xs text-[#D7E2FF]">11 ngành đào tạo đại học chính quy</span>
-                  </div>
+            {/* Mũi tên điều hướng trái/phải trên desktop */}
+            <button
+              type="button"
+              onClick={() =>
+                setBannerIndex((prev) => (prev - 1 + NTU_HERO_BANNERS.length) % NTU_HERO_BANNERS.length)
+              }
+              aria-label="Banner trước"
+              className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white backdrop-blur-xs transition-colors absolute left-4 top-1/2 -translate-y-1/2 z-10 cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setBannerIndex((prev) => (prev + 1) % NTU_HERO_BANNERS.length)}
+              aria-label="Banner tiếp theo"
+              className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white backdrop-blur-xs transition-colors absolute right-4 top-1/2 -translate-y-1/2 z-10 cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            {/* Chấm chỉ báo 5 banner */}
+            <div className="absolute bottom-3 sm:bottom-4 inset-x-0 flex items-center justify-center gap-2 z-10">
+              {NTU_HERO_BANNERS.map((banner, idx) => (
+                <button
+                  key={banner.src}
+                  type="button"
+                  onClick={() => setBannerIndex(idx)}
+                  aria-label={`Xem banner ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                    idx === bannerIndex
+                      ? 'w-8 bg-[#F37021] shadow-sm'
+                      : 'w-2 bg-white/65 hover:bg-white'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Thanh thông tin nhanh Tuyển sinh 2026 dưới banner */}
+          <div className="bg-[#071D3D] border-t border-white/10">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-center">
+              <div className="flex items-center gap-2.5">
+                <GraduationCap className="w-5 h-5 text-[#F37021] shrink-0" />
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold text-white">500 chỉ tiêu xét tuyển bổ sung</span>
+                  <span className="text-[11px] text-[#D7E2FF]">11 ngành đào tạo đại học chính quy</span>
                 </div>
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-[#F37021] shrink-0 mt-0.5" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-bold text-white">
-                      Từ 15 điểm thi THPT / 18 điểm học bạ
-                    </span>
-                    <span className="text-xs text-[#D7E2FF]">Nhận hồ sơ đến 31/12/2026</span>
-                  </div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-[#F37021] shrink-0" />
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold text-white">Từ 15 điểm THPT / 18 điểm học bạ</span>
+                  <span className="text-[11px] text-[#D7E2FF]">Nhận hồ sơ đến 31/12/2026</span>
                 </div>
-                <div className="flex items-start gap-3">
-                  <Phone className="w-5 h-5 text-[#F37021] shrink-0 mt-0.5" />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-bold text-white">Hotline: 0981 924 302</span>
-                    <span className="text-xs text-[#D7E2FF]">28A Lê Trọng Tấn, Hà Đông, Hà Nội</span>
-                  </div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Phone className="w-5 h-5 text-[#F37021] shrink-0" />
+                <div className="flex flex-col">
+                  <span className="text-xs font-bold text-white">Hotline: 0981 924 302</span>
+                  <span className="text-[11px] text-[#D7E2FF]">28A Lê Trọng Tấn, Hà Đông, Hà Nội</span>
                 </div>
+              </div>
+              <div className="sm:col-span-3 lg:col-span-1 flex lg:justify-end">
+                <a
+                  href="#dang-ky-tu-van"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#A04100] text-white hover:bg-[#C75300] transition-colors text-xs font-bold w-full lg:w-auto"
+                >
+                  <span>Đăng ký xét tuyển ngay</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
               </div>
             </div>
           </div>
@@ -473,21 +529,30 @@ export const TrangCongKhaiNtu: React.FC = () => {
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedNews(item)}
-                    className="group flex-1 text-left bg-[#F4F3F8] rounded-lg border border-[#C4C6D0] p-4 flex items-start gap-4 hover:border-[#0D2E5C] transition-colors cursor-pointer"
+                    className="group flex-1 text-left bg-[#F4F3F8] rounded-lg border border-[#C4C6D0] p-4 flex items-stretch gap-4 hover:border-[#0D2E5C] hover:bg-white transition-all cursor-pointer"
                   >
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="w-24 h-20 sm:w-28 sm:h-24 shrink-0 rounded-md object-cover"
-                    />
-                    <div className="flex flex-col gap-1.5 min-w-0">
-                      <span className="text-[11px] font-semibold text-[#A04100] tabular-nums">
-                        {item.date}
+                    <div className="w-28 sm:w-36 shrink-0 rounded-md overflow-hidden bg-[#EEEDF2] self-stretch min-h-[104px]">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="flex flex-col justify-between gap-1.5 min-w-0 flex-1 py-0.5">
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-[#A04100] tabular-nums block">
+                          {item.date}
+                        </span>
+                        <h3 className="text-sm font-bold text-[#0D2E5C] group-hover:text-[#A04100] transition-colors leading-snug line-clamp-2">
+                          {item.title}
+                        </h3>
+                        <p className="text-xs text-[#44474F] leading-relaxed line-clamp-2">
+                          {item.summary}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold text-[#0D2E5C] group-hover:text-[#A04100] transition-colors pt-1">
+                        Xem thêm →
                       </span>
-                      <h3 className="text-sm font-bold text-[#0D2E5C] group-hover:text-[#A04100] transition-colors leading-snug line-clamp-3">
-                        {item.title}
-                      </h3>
-                      <span className="text-xs font-semibold text-[#0D2E5C]">Xem thêm →</span>
                     </div>
                   </button>
                 ))}

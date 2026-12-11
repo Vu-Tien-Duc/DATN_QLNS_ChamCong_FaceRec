@@ -295,18 +295,19 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
         </div>
 
         {/* Filter 1: Ca */}
-        <div className="relative">
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs">
+        <div className="relative min-w-0">
+          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs min-w-0">
             <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <button
               type="button"
               onClick={() => {
                 setIsShiftFilterOpen((prev) => !prev);
                 setIsLecturerFilterOpen(false);
+                setIsSubjectFilterOpen(false);
               }}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none"
+              className="flex items-center justify-between gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none min-w-0 flex-1"
             >
-              <span>
+              <span className="truncate">
                 {selectedShiftFilter === 'all'
                   ? 'Tất cả các ca'
                   : (() => {
@@ -335,7 +336,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
           {isShiftFilterOpen && (
             <>
               <div className="fixed inset-0 z-30" onClick={() => setIsShiftFilterOpen(false)} />
-              <div className="absolute left-0 top-full mt-1 w-64 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-1.5 space-y-0.5">
+              <div className="absolute left-0 top-full mt-1 w-[min(16rem,calc(100vw-2rem))] sm:w-64 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-1.5 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -404,19 +405,20 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
 
         {/* Filter 3: Giảng viên */}
         {!isMyScheduleOnly && (
-          <div className="relative">
-            <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs">
+          <div className="relative min-w-0">
+            <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs min-w-0">
               <User className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <button
                 type="button"
                 onClick={() => {
                   setIsLecturerFilterOpen((prev) => !prev);
                   setIsShiftFilterOpen(false);
+                  setIsSubjectFilterOpen(false);
                   setLecturerSearchQuery('');
                 }}
-                className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none"
+                className="flex items-center justify-between gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none min-w-0 flex-1"
               >
-                <span>
+                <span className="truncate">
                   {selectedLecturerFilter === 'all'
                     ? 'Tất cả giảng viên'
                     : (() => {
@@ -445,7 +447,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
             {isLecturerFilterOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setIsLecturerFilterOpen(false)} />
-                <div className="absolute left-0 top-full mt-1 w-72 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-2 space-y-1.5">
+                <div className="absolute left-0 top-full mt-1 w-[min(18rem,calc(100vw-2rem))] sm:w-72 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-2 space-y-1.5">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -520,8 +522,8 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
         )}
 
         {/* Filter 3.5: Môn học */}
-        <div className="relative">
-          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs">
+        <div className="relative min-w-0">
+          <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-850 text-xs min-w-0">
             <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
             <button
               type="button"
@@ -531,7 +533,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
                 setIsShiftFilterOpen(false);
                 setSubjectFilterSearch('');
               }}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none max-w-[200px]"
+              className="flex items-center justify-between gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none min-w-0 flex-1 sm:max-w-[200px]"
             >
               <span className="truncate">
                 {selectedSubjectFilter === 'all'
@@ -562,7 +564,7 @@ export const LichTrinhFilterBar: React.FC<LichTrinhFilterBarProps> = ({
           {isSubjectFilterOpen && (
             <>
               <div className="fixed inset-0 z-30" onClick={() => setIsSubjectFilterOpen(false)} />
-              <div className="absolute left-0 top-full mt-1 w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-2 space-y-1.5">
+              <div className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-[min(20rem,calc(100vw-2rem))] sm:w-80 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-xl z-40 p-2 space-y-1.5">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input

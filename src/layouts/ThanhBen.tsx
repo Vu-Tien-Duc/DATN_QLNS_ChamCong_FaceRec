@@ -350,12 +350,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-col min-w-0">
-                  <span
-                    className="font-bold text-[11.5px] leading-tight tracking-tight text-slate-900 dark:text-white line-clamp-2"
-                    title="Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự"
-                  >
-                    Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự
+                <div
+                  className="flex flex-col min-w-0"
+                  title="Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự Goldeye"
+                >
+                  <span className="font-extrabold text-[15px] leading-tight tracking-tight text-slate-900 dark:text-white truncate">
+                    Goldeye
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-brand-600 dark:text-brand-400 truncate mt-0.5">
+                    NTU • Chấm công AI
                   </span>
                 </div>
               </div>
@@ -610,7 +613,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                  CSDL v2.5 • Thị giác máy tính
+                  Goldeye • QLNS &amp; Thị giác máy tính
                 </span>
               </div>
 

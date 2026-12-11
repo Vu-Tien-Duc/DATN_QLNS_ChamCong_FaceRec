@@ -61,7 +61,10 @@ DonNghiPhep.init(
         }
       },
     },
-    indexes: [{ fields: ['nguoi_dung_id', 'trang_thai'] }],
+    indexes: [
+      { fields: ['nguoi_dung_id', 'trang_thai'] },
+      { fields: ['trang_thai', 'ngay_bat_dau', 'ngay_ket_thuc'] },
+    ],
   }
 );
 

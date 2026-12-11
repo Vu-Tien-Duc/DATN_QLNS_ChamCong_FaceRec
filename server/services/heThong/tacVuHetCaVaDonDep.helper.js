@@ -199,7 +199,7 @@ const cleanupExpiredRetentionData = async (referenceDate = new Date()) => {
     process.env.STORAGE_LOCAL_DIR ? path.resolve(process.env.STORAGE_LOCAL_DIR) : null,
   ].filter(Boolean);
 
-  let clearedPhotosCount = 0;
+  const clearedIds = [];
 
   for (const punch of expiredPunches) {
     const rawPath = String(punch.anh_minh_chung || '');
@@ -212,17 +212,22 @@ const cleanupExpiredRetentionData = async (referenceDate = new Date()) => {
           path.join(rootDir, 'evidence', fileName),
           path.join(rootDir, 'faces', fileName),
         ]) {
-          if ((candidate === rootDir || candidate.startsWith(rootDir + path.sep)) && fs.existsSync(candidate)) {
-            try {
-              fs.unlinkSync(candidate);
-            } catch {}
+          if (candidate === rootDir || candidate.startsWith(rootDir + path.sep)) {
+            await fs.promises.unlink(candidate).catch(() => {});
           }
         }
       }
     }
-    punch.anh_minh_chung = null;
-    await punch.save();
-    clearedPhotosCount += 1;
+    clearedIds.push(punch.id);
+  }
+
+  let clearedPhotosCount = 0;
+  if (clearedIds.length > 0) {
+    await LuotQuetChamCong.update(
+      { anh_minh_chung: null },
+      { where: { id: { [Op.in]: clearedIds } } }
+    );
+    clearedPhotosCount = clearedIds.length;
   }
 
   if (clearedPhotosCount > 0) {

@@ -1,8 +1,6 @@
 import React from 'react';
 import {
   Clock,
-  ChevronLeft,
-  ChevronRight,
   MapPin,
   Building2,
   BookOpen,
@@ -86,31 +84,6 @@ export const LichTrinhMatrixView: React.FC<LichTrinhMatrixViewProps> = ({
 
   return (
     <div className="w-full">
-      {isHorizontalScroll && (
-        <div className="px-3.5 py-1.5 bg-slate-50/80 dark:bg-slate-800/40 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>Chế độ cuộn rộng (7 ngày) — Kéo thanh trượt bên dưới hoặc bấm mũi tên để xem các ngày bên phải</span>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => matrixScrollRef.current?.scrollBy({ left: -360, behavior: 'smooth' })}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 text-slate-600 dark:text-slate-300 font-semibold transition-colors cursor-pointer"
-              title="Cuộn sang trái"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Trái</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => matrixScrollRef.current?.scrollBy({ left: 360, behavior: 'smooth' })}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 text-slate-600 dark:text-slate-300 font-semibold transition-colors cursor-pointer"
-              title="Cuộn sang phải"
-            >
-              <span>Phải</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
       <div
         ref={matrixScrollRef}
         className={`w-full ${isHorizontalScroll ? 'overflow-x-scroll' : 'overflow-x-auto'} custom-scrollbar pb-1`}

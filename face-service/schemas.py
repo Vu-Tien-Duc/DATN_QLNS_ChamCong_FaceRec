@@ -2,7 +2,8 @@
 Định nghĩa Pydantic Schemas cho Face Service
 """
 from typing import Any, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from config import MAX_TEMPLATES
 
 
 class BoundingBoxDict(BaseModel):
@@ -46,18 +47,18 @@ class FaceVerifyResponse(BaseModel):
 
 
 class TemplateItem(BaseModel):
-    userId: str
+    userId: str = Field(..., min_length=1, max_length=128)
     embedding: Any
     fullName: Optional[str] = None
     employeeId: Optional[str] = None
 
 
 class SyncRequest(BaseModel):
-    templates: List[TemplateItem]
+    templates: List[TemplateItem] = Field(..., max_length=MAX_TEMPLATES)
 
 
 class AddTemplateRequest(BaseModel):
-    userId: str
+    userId: str = Field(..., min_length=1, max_length=128)
     embedding: Optional[Any] = None
     embeddings: Optional[Any] = None
     fullName: Optional[str] = None
@@ -65,4 +66,4 @@ class AddTemplateRequest(BaseModel):
 
 
 class RemoveRequest(BaseModel):
-    userId: str
+    userId: str = Field(..., min_length=1, max_length=128)

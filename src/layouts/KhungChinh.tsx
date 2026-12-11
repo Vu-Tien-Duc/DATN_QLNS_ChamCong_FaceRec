@@ -54,7 +54,7 @@ export const MainLayout: React.FC = () => {
       const next = !prev;
       try {
         localStorage.setItem('ntu_sidebar_collapsed', String(next));
-      } catch (_) {}
+      } catch {}
       return next;
     });
   }, []);

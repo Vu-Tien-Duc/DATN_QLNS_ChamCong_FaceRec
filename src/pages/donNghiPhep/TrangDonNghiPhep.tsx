@@ -4,7 +4,6 @@ import {
   AlertCircle,
   Filter,
   RefreshCw,
-  ChevronRight,
   Info,
   ArrowRight,
   FileSpreadsheet,

@@ -1,0 +1,183 @@
+# =============================================================================
+# Docker Compose tối ưu cho VPS Linux 2 vCPU / 2 GB RAM / 30 GB SSD (Hybrid)
+# - Chạy 5 dịch vụ nhẹ trên VPS: caddy, web, face-service, minio, redis
+# - Tách Microsoft SQL Server ra Cloud ngoài (Azure SQL Free / Somee / Remote)
+# - Tự động cấp chứng chỉ SSL/HTTPS Let's Encrypt qua Caddy 2 (bắt buộc cho Camera)
+# =============================================================================
+
+services:
+  face-service:
+    build:
+      context: ./face-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    mem_limit: 1g
+    memswap_limit: 2g
+    environment:
+      PORT: "8001"
+      TZ: Asia/Ho_Chi_Minh
+      PYTHONUNBUFFERED: "1"
+      OMP_NUM_THREADS: "2"
+      ORT_INTRA_OP_NUM_THREADS: "2"
+      INSIGHTFACE_HOME: /app/.insightface
+      FACE_MODEL_NAME: ${FACE_MODEL_NAME:-buffalo_s}
+      FACE_DETECTION_SIZE: ${FACE_DETECTION_SIZE:-320}
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.45}
+      FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set a unique FACE_SERVICE_API_KEY in .env}
+    volumes:
+      - insightface_models:/app/.insightface
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis_data:/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    mem_limit: 256m
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set a unique MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set a unique MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - minio_data:/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    mem_limit: 512m
+    memswap_limit: 1g
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      face-service:
+        condition: service_healthy
+    environment:
+      PORT: "5000"
+      TZ: Asia/Ho_Chi_Minh
+      NODE_ENV: production
+      NODE_OPTIONS: "--max-old-space-size=384"
+      DB_DIALECT: mssql
+      DB_HOST: ${DB_HOST:?Set Cloud SQL Server DB_HOST in .env}
+      DB_PORT: ${DB_PORT:-1433}
+      DB_NAME: ${DB_NAME:?Set DB_NAME in .env}
+      DB_USER: ${DB_USER:?Set DB_USER in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_ENCRYPT: ${DB_ENCRYPT:-true}
+      DB_TRUST_SERVER_CERTIFICATE: ${DB_TRUST_SERVER_CERTIFICATE:-false}
+      REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: minio
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-datn-qlns-storage}
+      STORAGE_LOCAL_DIR: /app/uploads/storage-fallback
+      ATTENDANCE_EVIDENCE_DIR: /app/uploads/attendance-evidence
+      FACE_SERVICE_URL: http://face-service:8001
+      FACE_SERVICE_API_KEY: ${FACE_SERVICE_API_KEY:?Set FACE_SERVICE_API_KEY in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in .env}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Set a different REFRESH_TOKEN_SECRET in .env}
+      TERMINAL_KEY: ${TERMINAL_KEY:?Set a unique TERMINAL_KEY in .env}
+      BIOMETRIC_ENCRYPTION_KEY: ${BIOMETRIC_ENCRYPTION_KEY:?Set and back up BIOMETRIC_ENCRYPTION_KEY in .env}
+      QR_SECRET: ${QR_SECRET:-}
+      ENABLE_SWAGGER_PROD: ${ENABLE_SWAGGER_PROD:-false}
+      AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_EXPIRES_DAYS: ${REFRESH_TOKEN_EXPIRES_DAYS:-7}
+      CLIENT_URL: ${CLIENT_URL:?Set the public frontend origin in .env}
+      CORS_WHITELIST: ${CORS_WHITELIST:?Set allowed HTTPS origins in .env}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./docs/schema_3nf_sqlserver.sql:/app/docs/schema_3nf_sqlserver.sql:ro
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/suc-khoe"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    depends_on:
+      web:
+        condition: service_healthy
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - app_network
+
+volumes:
+  redis_data:
+    name: qlns_redis_data
+  minio_data:
+    name: qlns_minio_data
+  insightface_models:
+    name: qlns_insightface_models
+  caddy_data:
+    name: qlns_caddy_data
+  caddy_config:
+    name: qlns_caddy_config
+
+networks:
+  app_network:
+    name: qlns_network
+    driver: bridge

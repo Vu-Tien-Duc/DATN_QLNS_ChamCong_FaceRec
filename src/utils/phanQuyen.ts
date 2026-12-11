@@ -41,7 +41,7 @@ const isRoleAssignmentActive = (item: any, todayKey: string): boolean => {
 };
 
 /**
- * Thu thập tập hợp các vai trò chuẩn hóa duy nhất còn hiệu lực của người dùng (CSDL v2.5 RBAC).
+ * Thu thập tập hợp các vai trò chuẩn hóa duy nhất còn hiệu lực của người dùng (RBAC).
  */
 export const getUserRoles = (user: UserProfile | null | undefined): Set<string> => {
   const set = new Set<string>();

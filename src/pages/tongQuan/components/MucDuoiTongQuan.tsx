@@ -111,50 +111,43 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
                 const startHHMM = String(sched.gio_bat_dau || '').slice(0, 5);
                 const endHHMM = String(sched.gio_ket_thuc || '').slice(0, 5);
 
-                const accentBorder = isMakeup
-                  ? 'border-l-amber-500'
-                  : isOnline
-                    ? 'border-l-sky-500'
-                    : 'border-l-indigo-500';
-                const timePillCls = isMakeup
-                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60'
-                  : isOnline
-                    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/60'
-                    : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/60';
                 const badgeCls = isMakeup
-                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/60'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
                   : isOnline
-                    ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200/70 dark:border-sky-800/60'
-                    : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-800/60';
+                    ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
                 const badgeLabel = isMakeup ? 'Dạy bù' : isOnline ? 'Trực tuyến' : 'Chính khóa';
 
                 return (
                   <div
                     key={sched.id || sIdx}
-                    className={`group p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 border-l-4 ${accentBorder} transition-all flex items-center justify-between gap-3`}
+                    className="group px-3.5 py-3 rounded-xl bg-white dark:bg-slate-900/60 hover:bg-slate-50/70 dark:hover:bg-slate-800/70 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all flex items-center justify-between gap-3"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Khung giờ dạy trực quan thay cho ô ngày lặp lại */}
-                      <div className={`w-16 py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center shrink-0 font-mono ${timePillCls}`}>
-                        <span className="text-xs font-extrabold leading-tight">{startHHMM || '--:--'}</span>
-                        <span className="text-[10px] opacity-75 leading-tight">{endHHMM || '--:--'}</span>
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-14 pr-3 border-r border-slate-200/80 dark:border-slate-800 flex flex-col items-center justify-center shrink-0 font-mono">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                          {startHHMM || '--:--'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
+                          {endHHMM || '--:--'}
+                        </span>
                       </div>
 
                       <div className="flex flex-col min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                            {subjectName}
+                          </span>
                           {subjectCode && (
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+                            <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 shrink-0">
                               {subjectCode}
                             </span>
                           )}
-                          <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                            {subjectName}
-                          </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
                           {teacherName && (
-                            <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300 truncate">
+                            <span className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300 truncate">
                               <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span className="truncate">{teacherName}</span>
                             </span>
@@ -163,7 +156,7 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
                             {isOnline ? (
                               <Video className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                             ) : (
-                              <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             )}
                             <span>{formatRoomDisplay(sched.phong_hoc)}</span>
                           </span>
@@ -176,7 +169,7 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
                       </div>
                     </div>
 
-                    <span className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 ${badgeCls}`}>
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${badgeCls}`}>
                       {badgeLabel}
                     </span>
                   </div>
@@ -185,24 +178,24 @@ export const TongQuanBottomSection: React.FC<TongQuanBottomSectionProps> = ({
             ) : (
               <div className="py-10 text-center flex flex-col items-center justify-center text-slate-400">
               {showAutoAdminShift ? (
-                <div className="w-full p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-800/70 border-l-4 border-l-emerald-500 flex items-center justify-between gap-3 text-left">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-16 py-1.5 px-1 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-white/80 dark:bg-slate-900/60 text-emerald-700 dark:text-emerald-300 flex flex-col items-center justify-center shrink-0 font-mono">
-                      <span className="text-xs font-extrabold leading-tight">08:00</span>
-                      <span className="text-[10px] opacity-75 leading-tight">17:00</span>
+                <div className="w-full px-3.5 py-3 rounded-xl bg-white dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 text-left">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-14 pr-3 border-r border-slate-200/80 dark:border-slate-800 flex flex-col items-center justify-center shrink-0 font-mono">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white leading-tight">08:00</span>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">17:00</span>
                     </div>
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-900 dark:text-white text-sm truncate">
+                      <div className="font-semibold text-slate-900 dark:text-white text-sm truncate">
                         Ca Hành chính
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                         {isPersonalView && isHybridFacultyLeader
                           ? `${autoAdminShiftUnitLabel} • Không có tiết dạy hôm nay (Trực hành chính T2–T6)`
                           : `${autoAdminShiftUnitLabel} • Thứ 2 – Thứ 6 (trừ ngày lễ)`}
                       </div>
                     </div>
                   </div>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
+                  <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shrink-0">
                     Tự động
                   </span>
                 </div>

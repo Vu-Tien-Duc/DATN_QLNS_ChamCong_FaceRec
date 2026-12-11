@@ -3,7 +3,7 @@
 const DEFAULT_TIMEOUT_MS = 25000;
 const STREAM_CONNECT_TIMEOUT_MS = 10000;
 const STREAM_TOTAL_TIMEOUT_MS = 60000;
-const SAFE_MODEL_NAME_REGEX = /^[a-zA-Z0-9._-]{1,100}$/;
+const SAFE_MODEL_NAME_REGEX = /^[a-zA-Z0-9._/-]{1,100}$/;
 
 const buildCombinedSignal = (signals = []) => {
   const active = signals.filter(Boolean);
@@ -42,7 +42,7 @@ const sanitizeModelName = (modelInput, fallbackModel = null) => {
   if (!trimmed) return fallbackModel;
   if (
     !SAFE_MODEL_NAME_REGEX.test(trimmed) ||
-    trimmed.includes('..') ||
+    trimmed.includes('..') || trimmed.includes('//') || trimmed.startsWith('/') || trimmed.endsWith('/') ||
     trimmed.startsWith('.') ||
     trimmed.endsWith('.')
   ) {
@@ -109,21 +109,16 @@ const getGeminiChatModelChain = (explicitModel = null, apiKey = null) => {
   const workingModel = workingGeminiByKey.get(fp) || null;
   const deprecatedSet = deprecatedGeminiByKey.get(fp) || null;
 
-  const prioritizedEnvModel =
-    safeEnvModel && safeEnvModel !== 'gemini-2.5-flash' ? safeEnvModel : null;
-
   const ordered = Array.from(
     new Set(
       [
-        workingModel,
         safeExplicit,
-        prioritizedEnvModel,
-        'gemini-3.5-flash-lite',
         safeEnvModel,
+        workingModel,
         'gemini-2.5-flash',
-        'gemini-flash-lite-latest',
-        'gemini-3.5-flash',
-        'gemini-3.6-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
+        'gemini-flash-latest',
       ].filter(Boolean)
     )
   );

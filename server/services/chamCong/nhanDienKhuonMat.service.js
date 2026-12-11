@@ -55,7 +55,17 @@ const processFaceAttendance = async ({
     throw new ServiceError('Vui lòng cung cấp hình ảnh khuôn mặt từ camera.', 400);
   }
 
-  await ensureRamCacheWarm();
+  const warmupResult = await ensureRamCacheWarm();
+  if (warmupResult && warmupResult.ok === false && warmupResult.errorCode === 'BIOMETRIC_TEMPLATES_UNREADABLE') {
+    return {
+      success: false,
+      matched: false,
+      errorCode: 'BIOMETRIC_TEMPLATES_UNREADABLE',
+      message:
+        'Không thể giải mã dữ liệu khuôn mặt đã đăng ký (lệch khóa BIOMETRIC_ENCRYPTION_KEY). Vui lòng kiểm tra cấu hình hoặc đăng ký lại khuôn mặt.',
+      similarity: 0,
+    };
+  }
   const aiResult = await recognizeFace({ imageBuffer });
   if (!aiResult.matched) {
     return mapAiMismatchResponse(aiResult);

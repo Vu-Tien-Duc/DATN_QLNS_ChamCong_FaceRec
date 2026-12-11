@@ -28,6 +28,8 @@ FROM python:3.12-slim AS runner
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    FACE_SERVICE_ENV=production \
+    FACE_SERVICE_REQUIRE_API_KEY=true \
     TZ=Asia/Ho_Chi_Minh \
     PORT=8001 \
     INSIGHTFACE_HOME=/app/.insightface \

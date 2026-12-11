@@ -20,9 +20,17 @@ class MemoryVectorIndex:
         self.reset()
 
     def reset(self):
-        self.vectors_matrix: Optional[np.ndarray] = None  # Shape (N, 512) L2-normalized
-        self.profiles: List[Dict[str, Any]] = []          # Metadata { userId, employee_id, full_name }
-        self.user_to_indices: Dict[str, List[int]] = {}
+        with self._lock:
+            self.vectors_matrix: Optional[np.ndarray] = None  # Shape (N, 512) L2-normalized
+            self.profiles: List[Dict[str, Any]] = []          # Metadata { userId, employee_id, full_name }
+            self.user_to_indices: Dict[str, List[int]] = {}
+
+    def snapshot_users(self) -> Dict[str, Any]:
+        with self._lock:
+            return {
+                "users": list(self.user_to_indices.keys()),
+                "profiles": [dict(p) for p in self.profiles],
+            }
 
     def size(self) -> int:
         with self._lock:
@@ -170,9 +178,12 @@ class MemoryVectorIndex:
                 return []
 
             q = np.asarray(query_vec, dtype=np.float32).flatten()
+            if q.size != self.dimension or not np.isfinite(q).all():
+                return []
             norm = np.linalg.norm(q)
-            if norm > 0:
-                q = q / norm
+            if not np.isfinite(norm) or norm <= 0:
+                return []
+            q = q / norm
 
             # Ma trận chấm vector: (N, 512) x (512,) -> (N,)
             scores = np.dot(self.vectors_matrix, q)

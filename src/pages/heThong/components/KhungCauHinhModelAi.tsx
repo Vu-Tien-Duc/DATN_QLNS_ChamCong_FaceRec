@@ -137,7 +137,7 @@ export const KhungCauHinhModelAi: React.FC<KhungCauHinhModelAiProps> = ({
               className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
             >
               <option value="gemini">Google Gemini (Khuyên dùng - Hỗ trợ OCR Ảnh &amp; RAG)</option>
-              <option value="groq">Groq Cloud (Llama 3.3 Tốc độ cao)</option>
+              <option value="groq">Groq Cloud (Tốc độ cao - GPT-OSS / Qwen)</option>
               <option value="deepseek">DeepSeek AI</option>
               <option value="offline_mock">Offline CSDL Engine (Nội bộ)</option>
             </CustomSelect>
@@ -193,17 +193,11 @@ export const KhungCauHinhModelAi: React.FC<KhungCauHinhModelAiProps> = ({
               </label>
               <input
                 type="text"
-                list="gemini-model-suggestions"
                 value={geminiModel}
                 onChange={(e) => setGeminiModel(e.target.value)}
-                placeholder="gemini-3.5-flash-lite"
+                placeholder="gemini-2.5-flash"
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]"
               />
-              <datalist id="gemini-model-suggestions">
-                <option value="gemini-3.5-flash-lite" />
-                <option value="gemini-3.6-flash" />
-                <option value="gemini-2.5-flash" />
-              </datalist>
             </div>
           </div>
 
@@ -256,7 +250,7 @@ export const KhungCauHinhModelAi: React.FC<KhungCauHinhModelAiProps> = ({
                 type="text"
                 value={groqModel}
                 onChange={(e) => setGroqModel(e.target.value)}
-                placeholder="llama-3.3-70b-versatile"
+                placeholder="openai/gpt-oss-120b"
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]"
               />
             </div>

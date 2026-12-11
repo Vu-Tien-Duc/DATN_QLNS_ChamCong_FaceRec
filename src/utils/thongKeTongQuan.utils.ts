@@ -245,33 +245,26 @@ export const filterPunches = (items: AttendanceHistoryItem[], methodFilter: BoLo
   });
 };
 
-// Chọn bản ghi ưu tiên cho nhân sự: ca đang mở → ca có check-in → bản ghi khác
+// Chọn bản ghi ưu tiên cho nhân sự trong ngày: ca đang mở → ca có check-in → bản ghi khác
 export const pickPreferredRecordForUser = (records: AttendanceHistoryItem[], targetUserId: string) => {
   const uid = String(targetUserId || '').toLowerCase();
   const matched = records.filter((r) => getRecordUserId(r) === uid);
   if (matched.length === 0) return null;
   return (
-    matched.find((r) => Boolean(r.thoi_gian_vao) && !r.thoi_gian_ra) ||
+    matched.find((r) => Boolean(r.thoi_gian_vao) && !r.thoi_gian_ra && r.trang_thai !== 'thieu_check_out') ||
     matched.find((r) => Boolean(r.thoi_gian_vao)) ||
     matched[0]
   );
 };
 
-// Xác định bản ghi hiện tại của chính người dùng (hỗ trợ ca qua đêm còn mở từ hôm trước)
+// Xác định bản ghi chấm công trong ngày hôm nay của chính người dùng (ngày nào hiển thị ở ngày đó)
 export const resolveMyCurrentRecord = (
   todayRecords: AttendanceHistoryItem[],
-  sevenDaysRecords: AttendanceHistoryItem[],
   myUserId: string,
   isPersonalView: boolean
 ): AttendanceHistoryItem | null => {
   const myId = String(myUserId || '').toLowerCase();
   const todayMatch = pickPreferredRecordForUser(todayRecords, myId);
-  if (todayMatch?.thoi_gian_vao && !todayMatch.thoi_gian_ra) return todayMatch;
-
-  const openOvernight = sevenDaysRecords.find(
-    (r) => getRecordUserId(r) === myId && Boolean(r.thoi_gian_vao) && !r.thoi_gian_ra && r.trang_thai !== 'thieu_check_out'
-  );
-  if (openOvernight) return openOvernight;
   return todayMatch || (isPersonalView ? todayRecords[0] : null) || null;
 };
 

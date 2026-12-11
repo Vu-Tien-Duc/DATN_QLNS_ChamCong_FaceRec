@@ -103,7 +103,7 @@ const generateExportReportData = async ({
 
   const rawUsers = await NguoiDung.findAll({
     where: userWhere,
-    attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo'],
+    attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo', 'anh_dai_dien'],
     include: [{ model: VaiTroNguoiDung, as: 'danh_sach_vai_tro', attributes: ['ma_vai_tro'] }],
   });
   const users = rawUsers.filter((u) => !isSystemAdminUser(u));
@@ -262,6 +262,7 @@ const generateExportReportData = async ({
   });
 
   const staffStatsList = users.map((user, index) => {
+    const userJson = typeof user.toJSON === 'function' ? user.toJSON() : user;
     const uLogs = attendanceLogs.filter((l) => String(l.nguoi_dung_id) === String(user.id));
     const deptName = user.don_vi_chinh_id
       ? deptMap[String(user.don_vi_chinh_id)] || 'Chưa phân bổ'
@@ -279,7 +280,9 @@ const generateExportReportData = async ({
 
     return {
       stt: index + 1,
+      nguoi_dung_id: user.id,
       ma_can_bo: user.ma_can_bo || `CB-${String(user.id).slice(-4).toUpperCase()}`,
+      anh_dai_dien: userJson.anh_dai_dien || null,
       ho_ten: user.ho_ten,
       email: user.email,
       ten_phong_ban: deptName,

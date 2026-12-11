@@ -88,11 +88,9 @@ const processScanQRCode = async ({
   };
   const now = new Date();
   const { dateStr } = getVietnamDayRange(now);
-  const yesterdayStr = getVietnamDayRange(new Date(now.getTime() - 24 * 60 * 60 * 1000)).dateStr;
-  const overnightCutoff = new Date(now.getTime() - 18 * 60 * 60 * 1000);
 
   // 2. Tra cứu bản ghi chấm công đang mở (hỗ trợ cả ca qua đêm, loại trừ bản ghi đã bị đánh dấu thiếu check-out)
-  let attendance = await NhatKyChamCong.findOne({
+  const attendance = await NhatKyChamCong.findOne({
     where: {
       nguoi_dung_id,
       ngay_cong: dateStr,
@@ -103,20 +101,6 @@ const processScanQRCode = async ({
     include: [{ model: CaLamViec, as: 'ca' }],
     order: [['tao_luc', 'DESC']],
   });
-
-  if (!attendance) {
-    attendance = await NhatKyChamCong.findOne({
-      where: {
-        nguoi_dung_id,
-        ngay_cong: { [Op.in]: [dateStr, yesterdayStr] },
-        thoi_gian_vao: { [Op.gte]: overnightCutoff },
-        thoi_gian_ra: null,
-        trang_thai: { [Op.ne]: 'thieu_check_out' },
-      },
-      include: [{ model: CaLamViec, as: 'ca' }],
-      order: [['thoi_gian_vao', 'DESC']],
-    });
-  }
 
   // Đánh giá xem đã sang khối ca giảng dạy tiếp theo hay vẫn đang ở ca hiện tại
   let evalResult = null;

@@ -122,49 +122,39 @@ module.exports = {
     },
   },
 
-  // 5. Ca làm việc,
-
-  '/api/cong-khai/giang-vien/thong-ke': {
+  // 5. Cổng thông tin công khai & Health Check
+  '/api/health': {
     get: {
       tags: ['17 - Cổng Thông Tin Giảng Viên Công Khai (Public Faculty)'],
-      summary: '[🌐 Public] Lấy số liệu thống kê tổng quan danh bạ giảng viên',
-      description: 'Trả về tổng số giảng viên, số GS, PGS, Tiến sĩ, tỷ lệ TS trở lên và danh sách các khoa đào tạo.',
+      summary: '[Public] Kiểm tra trạng thái hoạt động API',
       security: [],
       responses: {
-        200: { description: 'Lấy số liệu thống kê thành công' },
+        200: { description: 'Hệ thống hoạt động bình thường' },
       },
     },
   },
   '/api/cong-khai/giang-vien': {
     get: {
       tags: ['17 - Cổng Thông Tin Giảng Viên Công Khai (Public Faculty)'],
-      summary: '[🌐 Public] Lấy danh bạ giảng viên (hỗ trợ phân trang, tìm kiếm & bộ lọc)',
-      description: 'Lấy danh sách giảng viên đang công tác, hỗ trợ lọc theo Khoa, Học hàm, Học vị, từ khóa tìm kiếm. Áp dụng chuẩn bảo mật Zero Data Leakage.',
+      summary: '[Public] Lấy danh bạ đội ngũ giảng viên NTU',
+      description: 'Lấy danh sách giảng viên đang công tác cùng cơ cấu khoa/đơn vị trực thuộc.',
       security: [],
-      parameters: [
-        { name: 'tim_kiem', in: 'query', schema: { type: 'string' }, description: 'Từ khóa tìm kiếm theo họ tên hoặc email' },
-        { name: 'phong_ban_id', in: 'query', schema: { type: 'string', format: 'uuid' }, description: 'Mã định danh Khoa/Viện hoặc Bộ môn (mở rộng bộ môn con nếu là Khoa)' },
-        { name: 'hoc_ham', in: 'query', schema: { type: 'string', enum: ['tat_ca', 'giao_su', 'pho_giao_su'] } },
-        { name: 'hoc_vi', in: 'query', schema: { type: 'string', enum: ['tat_ca', 'tien_si', 'thac_si', 'ky_su', 'cu_nhan'] } },
-        { name: 'trang', in: 'query', schema: { type: 'integer', default: 1 } },
-        { name: 'gioi_han', in: 'query', schema: { type: 'integer', default: 12 } },
-      ],
       responses: {
         200: { description: 'Lấy danh bạ giảng viên thành công' },
       },
     },
   },
-  '/api/cong-khai/giang-vien/{id}': {
+  '/api/cong-khai/avatar/{userId}': {
     get: {
       tags: ['17 - Cổng Thông Tin Giảng Viên Công Khai (Public Faculty)'],
-      summary: '[🌐 Public] Lấy chi tiết hồ sơ khoa học của giảng viên theo ID',
-      description: 'Trả về tiểu sử khoa học, chức vụ, học vị, hướng nghiên cứu, phòng làm việc và danh sách môn học đảm nhiệm.',
+      summary: '[Public] Phục vụ ảnh đại diện công khai của giảng viên',
       security: [],
-      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Mã ID giảng viên' }],
+      parameters: [{ name: 'userId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' }, description: 'UUID giảng viên' }],
       responses: {
-        200: { description: 'Lấy hồ sơ giảng viên thành công' },
-        404: { description: 'Không tìm thấy hồ sơ giảng viên' },
+        200: { description: 'Ảnh đại diện công khai' },
+        400: { description: 'UUID không hợp lệ' },
+        404: { description: 'Không tìm thấy ảnh đại diện' },
       },
     },
-  }
+  },
 };

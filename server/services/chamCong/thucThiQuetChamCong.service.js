@@ -35,10 +35,8 @@ const defaultMakeError = (message, statusCode = 400, errorCode = null) =>
 // Tìm bản ghi chấm công đang mở (ưu tiên trong ngày, có hỗ trợ ca qua đêm)
 const findOpenAttendanceLog = async (nguoi_dung_id, punchTime) => {
   const { dateStr: workDateStr } = getVietnamDayRange(punchTime);
-  const yesterdayStr = getVietnamDayRange(new Date(punchTime.getTime() - 24 * 60 * 60 * 1000)).dateStr;
-  const overnightCutoff = new Date(punchTime.getTime() - 18 * 60 * 60 * 1000);
 
-  let openLog = await NhatKyChamCong.findOne({
+  const openLog = await NhatKyChamCong.findOne({
     where: {
       nguoi_dung_id,
       ngay_cong: workDateStr,
@@ -49,20 +47,6 @@ const findOpenAttendanceLog = async (nguoi_dung_id, punchTime) => {
     include: [{ model: CaLamViec, as: 'ca' }],
     order: [['tao_luc', 'DESC']],
   });
-
-  if (!openLog) {
-    openLog = await NhatKyChamCong.findOne({
-      where: {
-        nguoi_dung_id,
-        ngay_cong: { [Op.in]: [workDateStr, yesterdayStr] },
-        thoi_gian_vao: { [Op.gte]: overnightCutoff },
-        thoi_gian_ra: null,
-        trang_thai: { [Op.ne]: 'thieu_check_out' },
-      },
-      include: [{ model: CaLamViec, as: 'ca' }],
-      order: [['thoi_gian_vao', 'DESC']],
-    });
-  }
 
   return { openLog, workDateStr };
 };

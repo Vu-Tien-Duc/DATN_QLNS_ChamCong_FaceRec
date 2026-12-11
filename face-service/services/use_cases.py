@@ -8,7 +8,13 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException, UploadFile
 import numpy as np
 
-from config import CROSS_ANGLE_MIN_SIMILARITY, MARGIN_TOP1_TOP2, MATCH_THRESHOLD
+from config import (
+    CROSS_ANGLE_MIN_SIMILARITY,
+    MARGIN_TOP1_TOP2,
+    MATCH_THRESHOLD,
+    MAX_TEMPLATES,
+    MAX_TEMPLATES_JSON_BYTES,
+)
 from schemas import BoundingBoxDict, CandidateItem, FaceRecognizeResponse, FaceVerifyResponse
 from services.liveness import FaceQualityChecker, LivenessChecker
 from services.pose_estimator import HeadPose3DEstimator
@@ -379,11 +385,15 @@ class RecognitionUseCase:
         )
 
     async def identify_with_templates(self, image: UploadFile, templates_json: str) -> Dict[str, Any]:
+        if len(templates_json.encode("utf-8")) > MAX_TEMPLATES_JSON_BYTES:
+            raise HTTPException(status_code=413, detail="templates payload exceeds size limit.")
         try:
-            raw_templates = json.loads(templates_json)
+            raw_templates = await asyncio.to_thread(json.loads, templates_json)
         except Exception as e:
             raise HTTPException(status_code=400, detail="templates phải là chuỗi JSON hợp lệ.") from e
 
+        if isinstance(raw_templates, list) and len(raw_templates) > MAX_TEMPLATES:
+            raise HTTPException(status_code=413, detail="templates count exceeds limit.")
         if not isinstance(raw_templates, list) or not raw_templates:
             raise HTTPException(status_code=400, detail="templates không được rỗng.")
 
@@ -431,6 +441,11 @@ class RecognitionUseCase:
             raise HTTPException(status_code=400, detail=f"Không có vector mẫu hợp lệ {expected_dim} chiều.")
 
         candidates = np.asarray(matrix_rows, dtype=np.float32)
+        valid_mask = np.isfinite(candidates).all(axis=1)
+        if not valid_mask.any():
+            raise HTTPException(status_code=400, detail="No finite candidate embeddings.")
+        candidates = candidates[valid_mask]
+        user_ids = [uid for uid, ok in zip(user_ids, valid_mask) if ok]
         norms = np.linalg.norm(candidates, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
         normalized_candidates = candidates / norms

@@ -25,9 +25,9 @@ export function useQuanLyAiVaTaiLieuRag() {
   const [providers, setProviders] = useState<AIProviderInfo[]>([]);
   const [defaultProvider, setDefaultProvider] = useState('gemini');
   const [geminiKey, setGeminiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
+  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
   const [groqKey, setGroqKey] = useState('');
-  const [groqModel, setGroqModel] = useState('llama-3.3-70b-versatile');
+  const [groqModel, setGroqModel] = useState('openai/gpt-oss-120b');
   const [deepseekKey, setDeepseekKey] = useState('');
   const [deepseekModel, setDeepseekModel] = useState('deepseek-chat');
   const [configuredMasks, setConfiguredMasks] = useState<Record<string, string>>({});
@@ -168,8 +168,8 @@ export function useQuanLyAiVaTaiLieuRag() {
     try {
       const payload: Array<{ khoa_cau_hinh: string; gia_tri: string }> = [
         { khoa_cau_hinh: 'AI_DEFAULT_PROVIDER', gia_tri: defaultProvider },
-        { khoa_cau_hinh: 'GEMINI_MODEL', gia_tri: geminiModel.trim() || 'gemini-3.5-flash-lite' },
-        { khoa_cau_hinh: 'GROQ_MODEL', gia_tri: groqModel.trim() || 'llama-3.3-70b-versatile' },
+        { khoa_cau_hinh: 'GEMINI_MODEL', gia_tri: geminiModel.trim() || 'gemini-2.5-flash' },
+        { khoa_cau_hinh: 'GROQ_MODEL', gia_tri: groqModel.trim() || 'openai/gpt-oss-120b' },
         { khoa_cau_hinh: 'DEEPSEEK_MODEL', gia_tri: deepseekModel.trim() || 'deepseek-chat' },
       ];
       if (pendingClearKeys.GEMINI_API_KEY) {

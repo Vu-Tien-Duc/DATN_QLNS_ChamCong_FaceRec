@@ -8,6 +8,7 @@ const { isTokenRevokedAsync } = require('../utils/thuHoiToken');
 const { isValidUuid } = require('../utils/hoTroSequelize');
 const { getDeanDepartmentIds } = require('../utils/phamViTruongKhoa');
 const { UNIT_LEADER_ROLES, normalizeRole, getActiveUserRoles, hasAnyActiveRole } = require('../utils/vaiTro.utils');
+const { resolveCorsOrigins } = require('./env');
 
 let io = null;
 
@@ -23,19 +24,12 @@ const getJwtSecret = () => {
 const initSocketServer = (httpServer, customOptions = {}) => {
   if (io) return io;
 
-  const allowedOrigins = [
-    process.env.CLIENT_URL || 'http://localhost:5173',
-    'http://localhost:3000',
-    'http://localhost:5000',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:5000',
-  ];
+  const { allowedOrigins, allowWildcardInDev } = resolveCorsOrigins(process.env);
 
   io = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (!origin || allowWildcardInDev || allowedOrigins.includes(origin)) {
           callback(null, true);
         } else if (process.env.NODE_ENV === 'production') {
           callback(new Error('Not allowed by Socket.IO CORS policy'), false);

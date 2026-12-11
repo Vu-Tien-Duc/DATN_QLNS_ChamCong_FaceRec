@@ -98,7 +98,7 @@ export const ModalFormNguoiDung: React.FC<ModalFormNguoiDungProps> = ({
                   {editingUser ? 'Cập Nhật Hồ Sơ Cán Bộ / Giảng Viên' : 'Thêm Mới Cán Bộ / Giảng Viên'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Chuẩn hóa theo CSDL Nhân sự Đại học v2.5
+                  Chuẩn hóa theo hồ sơ nhân sự Đại học Nguyễn Trãi
                 </p>
               </div>
             </div>

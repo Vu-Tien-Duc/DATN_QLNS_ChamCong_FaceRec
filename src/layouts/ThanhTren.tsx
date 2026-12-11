@@ -19,6 +19,7 @@ import {
   Palette,
   DollarSign,
   AlertTriangle,
+  Globe,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../stores/useXacThucStore';
@@ -345,11 +346,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
             </button>
 
             <div className="sm:hidden min-w-0">
-              <div className="text-xs font-extrabold text-brand-700 dark:text-brand-400 tracking-tight truncate">
-                NTU • QLNS
+              <div className="text-sm font-extrabold text-brand-700 dark:text-brand-400 tracking-tight leading-tight truncate">
+                Goldeye
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                Chấm công Face AI
+              <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                NTU • Chấm công AI
               </div>
             </div>
 
@@ -433,6 +434,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onMobileOpen }) => {
                 <span>+ Điểm danh</span>
               </button>
             )}
+            {/* Cổng thông tin công khai NTU */}
+            <button
+              type="button"
+              onClick={() => navigate('/cong-khai')}
+              className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/70 dark:hover:bg-slate-700/80 border border-slate-200/80 dark:border-slate-700 hover:border-brand-300 dark:hover:border-brand-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              title="Mở Cổng thông tin công khai Trường Đại học Nguyễn Trãi (NTU)"
+            >
+              <Globe className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
+              <span className="hidden md:inline">Cổng NTU</span>
+            </button>
+
             {/* 1. Realtime Digital Clock */}
             <NavbarClock />
 

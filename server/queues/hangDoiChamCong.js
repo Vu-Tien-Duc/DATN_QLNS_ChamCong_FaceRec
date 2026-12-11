@@ -6,7 +6,12 @@ const {
   runWithAuditRequestContext,
   extractSessionIdFromUserAgent,
 } = require('../utils/nguCanhKiemToan');
-const { buildPunchIdempotencyKey } = require('../services/chamCong/khoaIdempotencyChamCong.helper');
+const {
+  buildPunchIdempotencyKey,
+  buildPunchLockKey,
+  PUNCH_LOCK_TTL_SECONDS,
+} = require('../services/chamCong/khoaIdempotencyChamCong.helper');
+const { withDistributedLock } = require('../utils/khoaPhanTan');
 const {
   DEFAULT_BULLMQ_DRAIN_TIMEOUT_MS,
   BullMqDrainError,
@@ -136,42 +141,44 @@ const processPunchJobData = async (jobData, deps = {}) => {
     const canonicalMethod = normalizeAttendanceMethod(type || 'face_ai');
     const makeUnrecoverable = (msg) => new UnrecoverableError(msg);
 
-    const context = await punchExecutor.preparePunchContext({
-      nguoi_dung_id,
-      currentUser: null,
-      requestedAction: requestedAction || punchType || null,
-      punchTime: punchTime ? new Date(punchTime) : new Date(),
-      location,
-      dia_chi_ip,
-      makeError: makeUnrecoverable,
-    });
+    return withDistributedLock(buildPunchLockKey(nguoi_dung_id), PUNCH_LOCK_TTL_SECONDS, async () => {
+      const context = await punchExecutor.preparePunchContext({
+        nguoi_dung_id,
+        currentUser: null,
+        requestedAction: requestedAction || punchType || null,
+        punchTime: punchTime ? new Date(punchTime) : new Date(),
+        location,
+        dia_chi_ip,
+        makeError: makeUnrecoverable,
+      });
 
-    const { actionType, attendanceRecord, geoCheck } = await punchExecutor.executePunchPersistence({
-      nguoi_dung_id,
-      currentUser: null,
-      context,
-      method: canonicalMethod,
-      aiResult,
-      evidenceRef,
-      location,
-      ma_thiet_bi,
-      dia_chi_ip,
-      auditActionPrefix: 'ATTENDANCE_QUEUE',
-      auditExtra: {
-        phuong_thuc: canonicalMethod,
-        xu_ly_qua: 'BULLMQ_ASYNC_PIPELINE',
-      },
-      makeError: makeUnrecoverable,
-    });
+      const { actionType, attendanceRecord, geoCheck } = await punchExecutor.executePunchPersistence({
+        nguoi_dung_id,
+        currentUser: null,
+        context,
+        method: canonicalMethod,
+        aiResult,
+        evidenceRef,
+        location,
+        ma_thiet_bi,
+        dia_chi_ip,
+        auditActionPrefix: 'ATTENDANCE_QUEUE',
+        auditExtra: {
+          phuong_thuc: canonicalMethod,
+          xu_ly_qua: 'BULLMQ_ASYNC_PIPELINE',
+        },
+        makeError: makeUnrecoverable,
+      });
 
-    return {
-      success: true,
-      action: actionType,
-      recordId: attendanceRecord.id,
-      nguoi_dung_id,
-      isFraud: geoCheck.isFraud,
-      processedAt: new Date(),
-    };
+      return {
+        success: true,
+        action: actionType,
+        recordId: attendanceRecord.id,
+        nguoi_dung_id,
+        isFraud: geoCheck.isFraud,
+        processedAt: new Date(),
+      };
+    });
   });
 };
 

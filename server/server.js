@@ -29,6 +29,20 @@ const startServer = async () => {
       console.warn('[SystemConfig] Không thể nạp cache cấu hình lúc khởi động:', err.message);
     });
 
+    // Làm nóng sẵn SQL Server buffer pool & connection pool trước khi mở cổng HTTP
+    // Tránh tình trạng lần đầu mở máy các truy vấn Dashboard/FaceID bị chậm hoặc timeout
+    try {
+      const { NguoiDung, PhongBan, CaLamViec, NhatKyChamCong } = require('./models');
+      await Promise.allSettled([
+        NguoiDung.count(),
+        PhongBan.count(),
+        CaLamViec.count(),
+        NhatKyChamCong.count(),
+      ]);
+    } catch (warmErr) {
+      console.warn('[Database Warmup] Bỏ qua lỗi làm nóng pool:', warmErr.message);
+    }
+
     // Khởi chạy các tác vụ định kỳ (node-cron)
     initCronJobs();
 
@@ -43,15 +57,30 @@ const startServer = async () => {
       });
     }
 
-    // Nạp sẵn vector khuôn mặt vào RAM dịch vụ AI sau khi khởi động
-    setTimeout(async () => {
-      try {
-        const { ensureRamCacheWarm } = require('./services/khuonMat/ketNoiDichVuKhuonMat');
-        await ensureRamCacheWarm();
-      } catch (faissSyncErr) {
-        console.warn('[Face Service] Bỏ qua đồng bộ vector lúc khởi động (Face Service có thể chưa sẵn sàng):', faissSyncErr.message);
-      }
-    }, 2000);
+    // Nạp sẵn vector khuôn mặt vào RAM dịch vụ AI sau khi Face Service sẵn sàng (tự thử lại thay vì báo lỗi ngay lúc boot)
+    let faceWarmupTimer = null;
+    const scheduleFaceWarmup = (attempt = 1, maxAttempts = 10) => {
+      const delayMs = attempt === 1 ? 6000 : 5000;
+      faceWarmupTimer = setTimeout(async () => {
+        try {
+          const { ensureRamCacheWarm } = require('./services/khuonMat/ketNoiDichVuKhuonMat');
+          const result = await ensureRamCacheWarm();
+          if (result && result.ok === false && attempt < maxAttempts) {
+            scheduleFaceWarmup(attempt + 1, maxAttempts);
+          }
+        } catch (faissSyncErr) {
+          if (attempt < maxAttempts) {
+            scheduleFaceWarmup(attempt + 1, maxAttempts);
+          } else {
+            console.warn(
+              '[Face Service] Chưa thể đồng bộ vector lúc khởi động (sẽ tự đồng bộ khi có lượt chấm công):',
+              faissSyncErr.message
+            );
+          }
+        }
+      }, delayMs);
+    };
+    scheduleFaceWarmup();
 
     const http = require('http');
     const server = http.createServer(app);
@@ -73,12 +102,16 @@ const startServer = async () => {
       if (isShuttingDown) return;
       isShuttingDown = true;
       console.log('[Server] Đang đóng kết nối an toàn...');
+      if (faceWarmupTimer) clearTimeout(faceWarmupTimer);
       stopCronJobs();
       await closePunchQueue();
       await closeSocketServer();
       await closeRedis().catch(() => {});
       await sequelize.close().catch(() => {});
+      const forceExitTimer = setTimeout(() => process.exit(1), 10000);
+      if (typeof forceExitTimer.unref === 'function') forceExitTimer.unref();
       server.close(() => {
+        clearTimeout(forceExitTimer);
         process.exit(0);
       });
     };

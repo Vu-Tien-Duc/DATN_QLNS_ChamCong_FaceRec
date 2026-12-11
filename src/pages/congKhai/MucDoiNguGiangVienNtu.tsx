@@ -147,34 +147,47 @@ export const MucDoiNguGiangVienNtu: React.FC = () => {
     };
   }, []);
 
-  // Tự động trượt mượt sang phải mỗi 4 giây (tạm dừng khi rê chuột / chạm / kéo)
+  // Tự động trượt mượt sang phải mỗi 4 giây (tạm dừng khi tab ẩn, rê chuột, chạm hoặc kéo)
   useEffect(() => {
     if (loading || !shouldLoop) return;
     const timer = window.setInterval(() => {
-      if (isPausedRef.current || dragStartRef.current) return;
+      if (document.hidden || isPausedRef.current || dragStartRef.current) return;
       setAnimateTrack(true);
-      setTrackIndex((prev) => prev + 1);
+      setTrackIndex((prev) => {
+        if (prev >= total * 2) return total + (prev % total) + 1;
+        return prev + 1;
+      });
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [loading, shouldLoop]);
+  }, [loading, shouldLoop, total]);
 
-  // Vòng lặp vô tận không giật: ngay khi animation kết thúc ở dải đầu/cuối, nhảy không hiệu ứng về đúng thẻ tương ứng ở dải giữa
-  const handleTrackTransitionEnd = useCallback(() => {
-    if (!shouldLoop || total === 0) return;
-    if (trackIndex >= total * 2) {
-      setAnimateTrack(false);
-      setTrackIndex((prev) => prev - total);
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setAnimateTrack(true));
-      });
-    } else if (trackIndex < total) {
-      setAnimateTrack(false);
-      setTrackIndex((prev) => prev + total);
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setAnimateTrack(true));
-      });
-    }
-  }, [shouldLoop, total, trackIndex]);
+  // Vòng lặp vô tận không giật: chỉ xử lý đúng transition transform của chính track (bỏ qua event bubble từ thẻ con)
+  const handleTrackTransitionEnd = useCallback(
+    (e: React.TransitionEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget || e.propertyName !== 'transform') return;
+      if (!shouldLoop || total === 0) return;
+      if (trackIndex >= total * 2) {
+        setAnimateTrack(false);
+        setTrackIndex(total + (trackIndex % total));
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => setAnimateTrack(true));
+        });
+      } else if (trackIndex < total) {
+        setAnimateTrack(false);
+        setTrackIndex(total + (((trackIndex % total) + total) % total));
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => setAnimateTrack(true));
+        });
+      }
+    },
+    [shouldLoop, total, trackIndex]
+  );
+
+  // Bảo vệ chỉ số luôn nằm trong dải hợp lệ, tuyệt đối không bao giờ trượt mất thẻ khỏi màn hình
+  const safeTrackIndex =
+    loopedItems.length > 0
+      ? Math.max(0, Math.min(loopedItems.length - 1, trackIndex))
+      : 0;
 
   // Tính kích thước thẻ & bước trượt chuẩn xác giống Phenikaa (3 thẻ cân đối trên desktop, 1 thẻ gọn trên mobile)
   const isDesktop = viewportWidth >= 1024;
@@ -187,9 +200,9 @@ export const MucDoiNguGiangVienNtu: React.FC = () => {
       : Math.max(260, Math.floor(viewportWidth - 36));
   const step = cardWidth + gap;
 
-  // Căn giữa thẻ `trackIndex` vào đúng tâm viewport
+  // Căn giữa thẻ `safeTrackIndex` vào đúng tâm viewport
   const centerOffset = (viewportWidth - cardWidth) / 2;
-  const translateX = centerOffset - trackIndex * step + dragDeltaX;
+  const translateX = centerOffset - safeTrackIndex * step + dragDeltaX;
 
   const startDrag = (clientX: number) => {
     if (!shouldLoop) return;
@@ -225,7 +238,7 @@ export const MucDoiNguGiangVienNtu: React.FC = () => {
     }, 300);
   };
 
-  const activeRealIndex = total > 0 ? ((trackIndex % total) + total) % total : 0;
+  const activeRealIndex = total > 0 ? ((safeTrackIndex % total) + total) % total : 0;
 
   return (
     <section
@@ -292,7 +305,7 @@ export const MucDoiNguGiangVienNtu: React.FC = () => {
                 }}
               >
                 {loopedItems.map((lecturer, idx) => {
-                  const isCenter = idx === trackIndex;
+                  const isCenter = idx === safeTrackIndex;
                   const prefix = formatAcademicTitle(lecturer.hoc_ham, lecturer.hoc_vi);
                   const roleLabel = ROLE_LABELS[lecturer.vai_tro_chinh] || 'Giảng viên';
 

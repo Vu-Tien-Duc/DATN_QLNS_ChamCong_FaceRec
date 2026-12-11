@@ -1,7 +1,7 @@
 import React from 'react';
-import { Mascot } from 'page-mascot';
 import {
   Bot,
+  MessageSquare,
   X,
   Send,
   Trash2,
@@ -70,87 +70,76 @@ export const AiChatBox: React.FC = () => {
 
   return (
     <>
-      {/* 1. Floating Action Mascot Button (Góc dưới bên phải) */}
+      {/* 1. Nút Mở Box Chat Nổi (Góc dưới bên phải) */}
       {!isOpen && (
-        <div className="fixed bottom-[76px] right-3 lg:bottom-6 lg:right-6 z-40 flex flex-col items-end">
-          <div
+        <div className="fixed bottom-[76px] right-4 lg:bottom-6 lg:right-6 z-40 flex items-center">
+          <button
+            type="button"
             onClick={() => setIsOpen(true)}
-            className="group relative cursor-pointer flex flex-col items-center transition-transform hover:scale-105 active:scale-95"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setIsOpen(true);
-              }
-            }}
+            className="group relative flex h-12 w-12 sm:h-[52px] sm:w-[52px] items-center justify-center rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 ring-1 ring-black/5 transition-all hover:scale-105 active:scale-95 cursor-pointer"
             aria-label="Mở Trợ lý AI"
           >
-            {/* Mascot Character with shadow & pulse indicator */}
-            <div className="relative filter drop-shadow-2xl scale-[0.82] sm:scale-100 origin-bottom-right">
-              <Mascot
-                directions="/mascots/pug-directions.webp"
-                reactions="/mascots/pug-reactions.webp"
-                size={88}
-                label="Trợ lý AI"
-              />
-              <span className="absolute top-1 right-2 flex h-3.5 w-3.5 pointer-events-none">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white dark:border-slate-900"></span>
-              </span>
-            </div>
+            <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6" />
 
-            {/* Tooltip khi chưa mở (ẩn trên màn hình chạm mobile) */}
-            <div className="hidden sm:flex absolute right-full mr-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-xl opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Trợ lý AI • Nhấn để trò chuyện!</span>
-            </div>
-          </div>
+            {/* Chấm xanh trạng thái trực tuyến */}
+            <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3 pointer-events-none">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border-2 border-white dark:border-slate-900" />
+            </span>
+
+            {/* Tooltip khi hover trên desktop */}
+            <span className="hidden sm:flex absolute right-full mr-3 top-1/2 -translate-y-1/2 px-2.5 py-1 bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium rounded-lg shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none whitespace-nowrap">
+              Trợ lý AI
+            </span>
+          </button>
         </div>
       )}
 
-      {/* 2. Cửa Sổ Chat Floating Window (Tối ưu hiển thị gọn vừa màn hình Mobile App & Desktop) */}
+      {/* 2. Cửa Sổ Chat Floating Window */}
       {isOpen && (
         <div
-          className={`fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-6 sm:right-6 z-[60] max-h-[88dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
+          className={`fixed inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-6 sm:right-6 z-[60] max-h-[88dvh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 ${
             isExpanded
               ? 'h-[calc(100dvh-16px)] sm:w-[min(760px,92vw)] sm:h-[86vh] sm:max-h-[820px]'
-              : 'h-[min(640px,calc(100dvh-20px))] sm:w-[480px] sm:h-[640px] sm:max-h-[calc(100vh-40px)]'
+              : 'h-[min(620px,calc(100dvh-20px))] sm:w-[440px] sm:h-[600px] sm:max-h-[calc(100vh-40px)]'
           }`}
         >
-          {/* Header Gradient Hiện Đại kèm Icon Pet Mascot luôn hiển thị */}
-          <div className="px-3 py-2 sm:px-4 sm:py-2.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white flex items-center justify-between gap-2 shadow-sm shrink-0">
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 pr-1">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0 overflow-hidden shadow-inner">
-                <Mascot
-                  directions="/mascots/pug-directions.webp"
-                  reactions="/mascots/pug-reactions.webp"
-                  size={40}
-                  label="Trợ lý AI"
-                />
+          {/* Header Tối Giản */}
+          <div className="px-3.5 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <Bot className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <h3 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
-                    Trợ Lý AI
-                  </h3>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-100 border border-emerald-300/30 text-[10px] font-semibold shrink-0">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                    Auto AI
-                  </span>
-                </div>
-                <p className="text-[10px] sm:text-[11px] text-blue-100/85 truncate mt-0.5">
-                  Tự chọn ngữ cảnh &amp; model phù hợp
-                </p>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight truncate">
+                  Trợ lý AI
+                </h3>
               </div>
             </div>
 
-            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowRagPanel((prev) => !prev)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  showRagPanel
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+                title={
+                  canUploadSchoolWide
+                    ? 'Mở Kho tài liệu RAG để tải lên, xem hoặc xóa tài liệu tham chiếu'
+                    : 'Xem tài liệu quy chế trong Kho RAG của trường'
+                }
+              >
+                <Database className="w-3.5 h-3.5 shrink-0" />
+                <span>RAG ({ragDocuments.length})</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setIsExpanded((prev) => !prev)}
                 title={isExpanded ? 'Thu gọn khung chat' : 'Mở rộng khung chat'}
-                className="hidden sm:inline-flex p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+                className="hidden sm:inline-flex p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
               >
                 {isExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
@@ -158,7 +147,7 @@ export const AiChatBox: React.FC = () => {
                 type="button"
                 onClick={handleClearHistory}
                 title="Xóa lịch sử chat"
-                className="p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -166,37 +155,11 @@ export const AiChatBox: React.FC = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 title="Đóng cửa sổ"
-                className="p-1.5 text-white/80 hover:text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
-
-          {/* Thanh Trạng Thái Định Tuyến Tự Động & Nút Mở Kho Tài Liệu RAG */}
-          <div className="bg-slate-50/90 dark:bg-slate-850/70 px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate">
-              <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="truncate">Chế độ thông minh: tự chọn ngữ cảnh & model</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowRagPanel((prev) => !prev)}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                showRagPanel
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/70 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/50'
-              }`}
-              title={
-                canUploadSchoolWide
-                  ? 'Mở Kho tài liệu RAG để tải lên, xem hoặc xóa tài liệu tham chiếu tự động'
-                  : 'Xem tài liệu quy chế trong Kho RAG của trường'
-              }
-            >
-              <Database className="w-3 h-3 shrink-0" />
-              <span>Kho RAG ({ragDocuments.length})</span>
-            </button>
           </div>
 
           {/* Panel Kho Tài Liệu RAG */}
@@ -510,6 +473,7 @@ export const AiChatBox: React.FC = () => {
                 onPaste={handlePaste}
                 rows={1}
                 autoComplete="off"
+                data-gramm="false"
                 autoCorrect="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -538,12 +502,11 @@ export const AiChatBox: React.FC = () => {
               </button>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 px-1 font-mono">
-              <span>Gemini Vision & RAG • Groq • DeepSeek</span>
+            <div className="mt-1.5 flex items-center justify-end text-[11px] px-1">
               <button
                 type="button"
                 onClick={() => setShowPrompts((p) => !p)}
-                className="text-blue-600 dark:text-blue-400 hover:underline font-sans cursor-pointer"
+                className="text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400 transition-colors cursor-pointer"
               >
                 {showPrompts ? 'Thu gọn gợi ý' : 'Hiện gợi ý'}
               </button>

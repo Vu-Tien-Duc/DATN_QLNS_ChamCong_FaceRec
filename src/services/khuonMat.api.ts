@@ -1,6 +1,6 @@
 /**
  * Face Biometrics API Client (src/api/khuonMat.api.ts)
- * Kết nối các API sinh trắc học khuôn mặt chuẩn CSDL v2.5 & Nghị định 13/2023/NĐ-CP:
+ * Kết nối các API sinh trắc học khuôn mặt chuẩn Nghị định 13/2023/NĐ-CP:
  * - detectPose: Phát hiện tư thế đầu 3D (Euler Yaw, Pitch, Roll) realtime.
  * - enrollMultiAngle: Đăng ký 5 góc khuôn mặt (Chính diện, Trái, Phải, Ngước, Cúi).
  * - getRegistrationStatus: Tra cứu trạng thái Face ID của bản thân hoặc nhân sự.

@@ -89,33 +89,9 @@ const lockMonthlyPayroll = async ({ thang, nam, don_vi_id = null, phieu_luong_id
     notFoundMessage: 'Không tìm thấy phiếu lương để khóa.',
   });
 
-  if (targetPayroll && targetPayroll.trang_thai === 'da_chi_tra') {
-    throw new ServiceError(
-      'Phiếu lương này đang ở trạng thái đã chi trả (da_chi_tra), không thể khóa lại.',
-      403,
-      'PAYROLL_ALREADY_PAID'
-    );
-  }
-
   const payrollWhere = targetPayroll
     ? { id: targetPayroll.id, trang_thai: { [Op.ne]: 'da_chi_tra' } }
     : { thang: m, nam: y, trang_thai: { [Op.ne]: 'da_chi_tra' }, ...userFilter };
-
-  const existingCount = targetPayroll
-    ? 1
-    : await PhieuLuong.count({ where: { thang: m, nam: y, ...userFilter } });
-  if (existingCount === 0) {
-    throw new ServiceError(`Không tìm thấy bảng lương tháng ${m}/${y} để khóa.`, 404);
-  }
-
-  const lockableCount = await PhieuLuong.count({ where: payrollWhere });
-  if (lockableCount === 0) {
-    throw new ServiceError(
-      `Toàn bộ phiếu lương tháng ${m}/${y} trong phạm vi đã ở trạng thái đã chi trả (da_chi_tra).`,
-      403,
-      'PAYROLL_ALREADY_PAID'
-    );
-  }
 
   const lockTime = new Date();
   const { startDateStr, endDateStr } = getPeriodDateRange(y, m);
@@ -127,6 +103,21 @@ const lockMonthlyPayroll = async ({ thang, nam, don_vi_id = null, phieu_luong_id
     'PAYROLL_LOCK_IN_PROGRESS',
     async () => {
       const { lockedPayrollsCount, lockedAttendanceLogsCount } = await runInTransaction(async (transaction) => {
+        const existingCount = targetPayroll
+          ? await PhieuLuong.count({ where: { id: targetPayroll.id }, transaction })
+          : await PhieuLuong.count({ where: { thang: m, nam: y, ...userFilter }, transaction });
+        if (existingCount === 0) {
+          throw new ServiceError(`Không tìm thấy bảng lương tháng ${m}/${y} để khóa.`, 404);
+        }
+
+        const lockableCount = await PhieuLuong.count({ where: payrollWhere, transaction });
+        if (lockableCount === 0) {
+          throw new ServiceError(
+            `Toàn bộ phiếu lương tháng ${m}/${y} trong phạm vi đã ở trạng thái đã chi trả (da_chi_tra).`,
+            403,
+            'PAYROLL_ALREADY_PAID'
+          );
+        }
         const [pCount] = await PhieuLuong.update(
           {
             trang_thai: 'da_duyet',

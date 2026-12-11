@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "datn-qlns-chamcong-facerec-v25",
     "name": "Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự",
-    "description": "Bộ sưu tập API cho Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự (CSDL v2.5).\n\nHướng dẫn nhanh:\n1. Chạy `POST /api/xac-thuc/dang-nhap` với tài khoản demo (`ADMIN01` / `123456`).\n2. Script tự động lưu `accessToken` và `refreshToken` vào Collection Variables.\n3. Với các API Kiosk (`/api/cham-cong/khuon-mat`, `/api/khuon-mat/vao-ca`, ...), điền biến `terminalKey` hoặc dùng Bearer Token.",
+    "description": "Bộ sưu tập API cho Ứng dụng thị giác máy tính xây dựng hệ thống chấm công nhân sự.\n\nHướng dẫn nhanh:\n1. Chạy `POST /api/xac-thuc/dang-nhap` với tài khoản demo (`ADMIN01` / `123456`).\n2. Script tự động lưu `accessToken` và `refreshToken` vào Collection Variables.\n3. Với các API Kiosk (`/api/cham-cong/khuon-mat`, `/api/khuon-mat/vao-ca`, ...), điền biến `terminalKey` hoặc dùng Bearer Token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {

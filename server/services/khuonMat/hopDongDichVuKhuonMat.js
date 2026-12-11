@@ -1,4 +1,4 @@
-// Định nghĩa hợp đồng giao tiếp chuẩn hai chiều Node.js Backend <-> Python FastAPI Face Service (v2.5.0).
+// Định nghĩa hợp đồng giao tiếp chuẩn hai chiều Node.js Backend <-> Python FastAPI Face Service.
 
 const FACE_CONTRACT_VERSION = '2.5.0';
 const INTERNAL_API_KEY_HEADER = 'x-internal-api-key';

@@ -14,7 +14,8 @@ const {
 const { verifyToken, verifyRole, requirePermission, requireAnyPermission } = require('../middlewares/xacThuc.middleware');
 const { PERMISSIONS } = require('../config/permissions');
 
-const { upload } = require('../middlewares/taiTep.middleware');
+const { upload, verifyUploadedFileMagicBytes } = require('../middlewares/taiTep.middleware');
+const { uploadRateLimit } = require('../middlewares/gioiHanTruyCap.middleware');
 
 router.use(verifyToken);
 
@@ -61,7 +62,7 @@ const LEAVE_APPROVER_ROLES = [
 ];
 
 // Cán bộ, giảng viên, trưởng/phó đơn vị, TCCB, ban giám hiệu và admin nộp/xem/hủy đơn
-router.post('/', requirePermission(PERMISSIONS.DON_TU_TAO), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), optionalFileUpload, createLeaveRequest);
+router.post('/', requirePermission(PERMISSIONS.DON_TU_TAO), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), uploadRateLimit, optionalFileUpload, verifyUploadedFileMagicBytes, createLeaveRequest);
 router.get('/', requireAnyPermission(PERMISSIONS.DON_TU_XEM_BAN_THAN, PERMISSIONS.DON_TU_XEM_DON_VI), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), getLeaveRequests);
 router.get('/so-du', requireAnyPermission(PERMISSIONS.DON_TU_XEM_BAN_THAN, PERMISSIONS.DON_TU_XEM_DON_VI), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), getLeaveBalance);
 router.get('/giang-vien-day-thay', requireAnyPermission(PERMISSIONS.DON_TU_TAO, PERMISSIONS.DON_TU_XEM_BAN_THAN), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), getSubstituteLecturers);

@@ -1,6 +1,7 @@
 """
 Động cơ thị giác máy tính InsightFace: Phát hiện, căn chỉnh, trích xuất đặc trưng
 """
+import asyncio
 import io
 import sys
 from typing import Any, Dict, List, Optional
@@ -47,7 +48,9 @@ class FaceEngine:
         if len(raw) > MAX_IMAGE_BYTES:
             raise HTTPException(status_code=413, detail="Ảnh vượt quá giới hạn dung lượng cho phép.")
 
-        decoded = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        decoded = await asyncio.to_thread(
+            cv2.imdecode, np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR
+        )
         if decoded is None:
             raise HTTPException(status_code=400, detail="Tệp tải lên không phải ảnh hợp lệ.")
         if decoded.shape[0] * decoded.shape[1] > MAX_IMAGE_PIXELS:

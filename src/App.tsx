@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { AppRoutes } from '@/routes';
+import { AppRoutes } from '@/routes/TuyenDuongUngDung';
 import { useThemeStore } from '@/stores/useGiaoDienStore';
 import { useAuthStore } from '@/stores/useXacThucStore';
 

@@ -28,6 +28,31 @@ const invalidateAuthUserCache = (userId) => {
   authUserCache.delete(String(userId).toLowerCase());
 };
 
+// Tự động vô hiệu hóa cache xác thực ngay khi có thay đổi người dùng hoặc vai trò (khóa tài khoản, đổi mật khẩu, đổi quyền)
+const registerAuthCacheInvalidationHooks = () => {
+  if (NguoiDung && typeof NguoiDung.addHook === 'function') {
+    NguoiDung.addHook('afterUpdate', 'invalidateAuthCacheOnUserUpdate', (instance) => {
+      invalidateAuthUserCache(instance?.id);
+    });
+    NguoiDung.addHook('afterDestroy', 'invalidateAuthCacheOnUserDestroy', (instance) => {
+      invalidateAuthUserCache(instance?.id);
+    });
+    NguoiDung.addHook('afterBulkUpdate', 'invalidateAuthCacheOnBulkUserUpdate', (options) => {
+      const targetId = options?.where?.id;
+      invalidateAuthUserCache(typeof targetId === 'string' ? targetId : null);
+    });
+  }
+  if (VaiTroNguoiDung && typeof VaiTroNguoiDung.addHook === 'function') {
+    const clearByRoleInstance = (instance) => invalidateAuthUserCache(instance?.nguoi_dung_id);
+    VaiTroNguoiDung.addHook('afterCreate', 'invalidateAuthCacheOnRoleCreate', clearByRoleInstance);
+    VaiTroNguoiDung.addHook('afterUpdate', 'invalidateAuthCacheOnRoleUpdate', clearByRoleInstance);
+    VaiTroNguoiDung.addHook('afterDestroy', 'invalidateAuthCacheOnRoleDestroy', clearByRoleInstance);
+    VaiTroNguoiDung.addHook('afterBulkCreate', 'invalidateAuthCacheOnBulkRoleCreate', () => invalidateAuthUserCache(null));
+    VaiTroNguoiDung.addHook('afterBulkDestroy', 'invalidateAuthCacheOnBulkRoleDestroy', () => invalidateAuthUserCache(null));
+  }
+};
+registerAuthCacheInvalidationHooks();
+
 // Xác thực JWT Bearer token, kiểm tra thu hồi và nạp thông tin người dùng vào req.user
 const verifyToken = async (req, res, next) => {
   try {

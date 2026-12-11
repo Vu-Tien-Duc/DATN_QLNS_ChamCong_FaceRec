@@ -47,6 +47,7 @@ PhieuLuong.init(
     updatedAt: 'cap_nhat_luc',
     indexes: [
       { unique: true, name: 'UQ_phieu_luong_user_ky', fields: ['nguoi_dung_id', 'thang', 'nam'] },
+      { fields: ['nam', 'thang', 'trang_thai'] },
     ],
   }
 );

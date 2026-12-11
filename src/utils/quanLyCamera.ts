@@ -33,31 +33,34 @@ class CameraManager {
     if (this.isInterceptionSetup) return;
     this.isInterceptionSetup = true;
 
-    const manager = this;
+    const ALLOWED_CAMERA_ROUTES = ['/diem-danh-khuon-mat', '/cham-cong-ca-nhan'];
 
     const handleStreamAcquired = (stream: MediaStream): MediaStream => {
-      manager.registerStream(stream);
+      this.registerStream(stream);
 
-      // Nếu hiện tại người dùng đang ở trang khác ngoài /face-attendance và không có modal camera mở
-      if (typeof window !== 'undefined' && window.location.pathname !== '/diem-danh-khuon-mat') {
-        const hasCameraModal = !!document.querySelector('[data-camera-modal="true"]');
+      // Chỉ chặn stream rò rỉ nếu người dùng không ở các trang/modal được phép dùng camera
+      const pathname = window.location.pathname;
+      const isAllowedRoute = ALLOWED_CAMERA_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+      if (!isAllowedRoute) {
+        const hasCameraModal = Boolean(document.querySelector('[data-camera-modal="true"]'));
         if (!hasCameraModal) {
-          manager.stopStream(stream);
+          this.stopStream(stream);
         }
       }
       return stream;
     };
 
-    // 1. Can thiệp MediaDevices.prototype nếu trình duyệt hỗ trợ
+    // Ưu tiên patch duy nhất ở cấp Prototype để tránh kích hoạt 2 lần
     if (typeof MediaDevices !== 'undefined' && MediaDevices.prototype?.getUserMedia) {
       const origProtoGetUserMedia = MediaDevices.prototype.getUserMedia;
       MediaDevices.prototype.getUserMedia = async function (constraints) {
         const stream = await origProtoGetUserMedia.call(this, constraints);
         return handleStreamAcquired(stream);
       };
+      return;
     }
 
-    // 2. Can thiệp trực tiếp instance navigator.mediaDevices nếu có
+    // Fallback sang instance nếu trình duyệt không hỗ trợ MediaDevices.prototype
     if (navigator.mediaDevices?.getUserMedia) {
       const origGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       try {
@@ -65,8 +68,8 @@ class CameraManager {
           const stream = await origGetUserMedia(constraints);
           return handleStreamAcquired(stream);
         };
-      } catch (_) {
-        // Một số trình duyệt khoá thuộc tính instance, prototype patch ở trên đã bảo vệ
+      } catch {
+        // Một số trình duyệt khoá thuộc tính instance
       }
     }
   }
@@ -89,7 +92,7 @@ class CameraManager {
           }
         });
       });
-    } catch (_) {}
+    } catch {}
   }
 
   /**
@@ -111,9 +114,9 @@ class CameraManager {
           track.enabled = false;
           track.stop();
           this.activeTracks.delete(track);
-        } catch (_) {}
+        } catch {}
       });
-    } catch (_) {}
+    } catch {}
     this.activeStreams.delete(stream);
   }
 
@@ -133,14 +136,14 @@ class CameraManager {
               try {
                 t.enabled = false;
                 t.stop();
-              } catch (_) {}
+              } catch {}
             });
           }
           video.srcObject = null;
         }
         video.removeAttribute('src');
         video.load();
-      } catch (_) {}
+      } catch {}
     });
     this.registeredVideos.clear();
 
@@ -157,14 +160,14 @@ class CameraManager {
                 try {
                   track.enabled = false;
                   track.stop();
-                } catch (_) {}
+                } catch {}
               });
             }
             video.srcObject = null;
           }
           video.removeAttribute('src');
           video.load();
-        } catch (_) {}
+        } catch {}
       });
     }
 
@@ -173,7 +176,7 @@ class CameraManager {
       try {
         track.enabled = false;
         track.stop();
-      } catch (_) {}
+      } catch {}
     });
     this.activeTracks.clear();
 
@@ -185,10 +188,10 @@ class CameraManager {
             try {
               track.enabled = false;
               track.stop();
-            } catch (_) {}
+            } catch {}
           });
         }
-      } catch (_) {}
+      } catch {}
     });
     this.activeStreams.clear();
   }

@@ -325,7 +325,7 @@ export const FaceRegistrationPage: React.FC = () => {
           loadStatus();
           try {
             fetchMe();
-          } catch (_) {}
+          } catch {}
           if (canManageOthers) searchEmployees(employeeSearch);
         }}
       />

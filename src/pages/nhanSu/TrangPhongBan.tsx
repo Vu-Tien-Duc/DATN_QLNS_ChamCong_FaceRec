@@ -344,7 +344,7 @@ export const Departments: React.FC = () => {
         title="Quản Lý Cơ Cấu Tổ Chức & Phòng Ban"
         subtitle="Cây phân cấp cơ cấu đại học: Ban Giám Hiệu ➔ Khối Khoa (Bộ Môn) & Khối Phòng Ban Chức Năng."
         icon={<FolderTree className="w-5 h-5 text-brand-600" />}
-        badge="CSDL v2.5"
+        badge="Cơ cấu tổ chức"
         badgeVariant="brand"
         actions={
           <>

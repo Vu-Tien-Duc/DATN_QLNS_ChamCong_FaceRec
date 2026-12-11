@@ -1,10 +1,11 @@
-// Client gọi API tới Python FastAPI Face Service (InsightFace 512D, Liveness) theo hợp đồng v2.5.0 và tự đồng bộ FAISS RAM cache.
+// Client gọi API tới Python FastAPI Face Service (InsightFace 512D, Liveness) và tự đồng bộ FAISS RAM cache.
 const { Op } = require('sequelize');
 const {
   cacheFaceVectors: defaultCacheFaceVectors,
   invalidateFaceCache: defaultInvalidateFaceCache,
 } = require('../../config/redis');
 const { getConfigSync: defaultGetConfigSync } = require('../heThong/cauHinhHeThong.service');
+const { decryptBiometricJsonWithMeta } = require('../../utils/maHoaSinhTrac');
 const {
   FACE_CONTRACT_VERSION,
   INTERNAL_API_KEY_HEADER,
@@ -260,7 +261,13 @@ const createFaceServiceClient = (deps = {}) => {
   };
 
   // Tự đồng bộ vector từ SQL Server lên FAISS RAM khi Face Service vừa khởi động lại hoặc lệch số lượng
+  let inFlightWarmupPromise = null;
+
   const ensureRamCacheWarm = async (force = false) => {
+    if (!force && inFlightWarmupPromise) {
+      return inFlightWarmupPromise;
+    }
+    const runWarmup = async () => {
     try {
       const stats = await getFaissStats();
       const totalVectors = typeof stats.total_vectors === 'number' ? stats.total_vectors : 0;
@@ -296,7 +303,7 @@ const createFaceServiceClient = (deps = {}) => {
         if (dbTemplateCount === 0) {
           await syncFaissTemplates([]);
           await invalidateFaceCache().catch(() => {});
-          return { healed: true, count: 0, source: 'sqlserver_empty' };
+          return { ok: true, healed: true, count: 0, source: 'sqlserver_empty' };
         }
 
         const templates = await MauKhuonMat.findAll({
@@ -305,38 +312,111 @@ const createFaceServiceClient = (deps = {}) => {
         });
 
         const payload = [];
+        let failedTemplateCount = 0;
+        let migratedCount = 0;
+
         for (const t of templates) {
           const u = t.nguoi_dung || {};
           const resolvedUserId = String(u.id || t.nguoi_dung_id || '');
           const fullName = u.ho_ten || 'Cán bộ';
           const staffCode = u.ma_can_bo || resolvedUserId;
-          const avg = t.vector_trung_binh;
-          const allVecs = t.vector_dac_trung || [];
+
+          const hasDataValues = typeof t.getDataValue === 'function';
+          const avgMeta = hasDataValues
+            ? decryptBiometricJsonWithMeta(t.getDataValue('vector_trung_binh'), null)
+            : { value: t.vector_trung_binh, ok: true, needsReencryption: false };
+          const vecsMeta = hasDataValues
+            ? decryptBiometricJsonWithMeta(t.getDataValue('vector_dac_trung'), [])
+            : { value: t.vector_dac_trung || [], ok: true, needsReencryption: false };
+
+          const avg = avgMeta.value;
+          const allVecs = Array.isArray(vecsMeta.value) ? vecsMeta.value : [];
+          let addedForTemplate = 0;
 
           if (Array.isArray(avg) && avg.length === 512) {
             payload.push({ userId: resolvedUserId, employeeId: staffCode, fullName, embedding: avg });
+            addedForTemplate += 1;
           }
-          if (Array.isArray(allVecs)) {
-            allVecs.forEach((vec) => {
-              if (Array.isArray(vec) && vec.length === 512) {
-                payload.push({ userId: resolvedUserId, employeeId: staffCode, fullName, embedding: vec });
-              }
-            });
+          allVecs.forEach((vec) => {
+            if (Array.isArray(vec) && vec.length === 512) {
+              payload.push({ userId: resolvedUserId, employeeId: staffCode, fullName, embedding: vec });
+              addedForTemplate += 1;
+            }
+          });
+
+          if (addedForTemplate === 0) {
+            failedTemplateCount += 1;
+            continue;
           }
+
+          // Tự động nâng cấp mã hóa sang BIOMETRIC_ENCRYPTION_KEY hiện tại nếu bản ghi đang dùng khóa cũ hoặc JSON thuần
+          if ((avgMeta.needsReencryption || vecsMeta.needsReencryption) && typeof t.save === 'function') {
+            try {
+              t.set('vector_trung_binh', avg);
+              t.set('vector_dac_trung', allVecs);
+              t.changed('vector_trung_binh', true);
+              t.changed('vector_dac_trung', true);
+              await t.save();
+              migratedCount += 1;
+            } catch (migrateErr) {
+              logger.warn(
+                `[Face AI Self-Healing] Không thể nâng cấp khóa mã hóa cho mẫu ${t.id}:`,
+                migrateErr.message
+              );
+            }
+          }
+        }
+
+        if (payload.length === 0) {
+          logger.error(
+            `[Face AI Self-Healing] Có ${dbTemplateCount} mẫu khuôn mặt trong SQL Server nhưng không giải mã được vector hợp lệ nào (${failedTemplateCount} mẫu lỗi). Kiểm tra BIOMETRIC_ENCRYPTION_KEY / BIOMETRIC_ENCRYPTION_KEY_PREVIOUS.`
+          );
+          return {
+            ok: false,
+            healed: false,
+            count: 0,
+            dbTemplateCount,
+            failedTemplateCount,
+            errorCode: 'BIOMETRIC_TEMPLATES_UNREADABLE',
+            error: 'Không thể giải mã dữ liệu khuôn mặt trong CSDL (lệch khóa BIOMETRIC_ENCRYPTION_KEY).',
+          };
         }
 
         await syncFaissTemplates(payload);
         await cacheFaceVectors(payload, 1800).catch(() => {});
+        if (migratedCount > 0) {
+          logger.log(
+            `[Face AI Self-Healing] Đã tự động nâng cấp mã hóa AES-256-GCM sang khóa mới cho ${migratedCount} mẫu khuôn mặt.`
+          );
+        }
+        if (failedTemplateCount > 0) {
+          logger.warn(
+            `[Face AI Self-Healing] Bỏ qua ${failedTemplateCount}/${dbTemplateCount} mẫu khuôn mặt không giải mã được.`
+          );
+        }
         logger.log(
-          `[Face AI Self-Healing] Đã đồng bộ thành công ${payload.length} vector cho ${dbTemplateCount} nhân sự từ SQL Server lên RAM.`
+          `[Face AI Self-Healing] Đã đồng bộ thành công ${payload.length} vector cho ${dbTemplateCount - failedTemplateCount} nhân sự từ SQL Server lên RAM.`
         );
-        return { healed: true, count: payload.length, source: 'sqlserver' };
+        return {
+          ok: true,
+          healed: true,
+          count: payload.length,
+          migratedCount,
+          failedTemplateCount,
+          source: 'sqlserver',
+        };
       }
-      return { healed: false, count: totalVectors };
+      return { ok: true, healed: false, count: totalVectors };
     } catch (err) {
       logger.warn('[Face AI Self-Healing] Thông báo tự phục hồi RAM Index:', err.message);
-      return { healed: false, error: err.message };
+      return { ok: false, healed: false, error: err.message };
     }
+    };
+    const promise = runWarmup().finally(() => {
+      if (inFlightWarmupPromise === promise) inFlightWarmupPromise = null;
+    });
+    inFlightWarmupPromise = promise;
+    return promise;
   };
 
   return {

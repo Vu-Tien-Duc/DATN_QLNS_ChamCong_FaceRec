@@ -93,17 +93,19 @@ const createAiGateway = ({
       return Array.from(new Set([...providerOrder, ...configuredIds].filter((id) => configuredIds.includes(id))));
     }
 
+    const defaultCfg = activeEnv?.AI_DEFAULT_PROVIDER || 'gemini';
     const norm = normalizePromptForRouting(prompt);
     const isMathOrCodePrompt = MATH_OR_CODE_ROUTING_REGEX.test(norm);
 
     let priorityList;
-    if (isMathOrCodePrompt) {
+    if (defaultCfg && defaultCfg !== 'auto') {
+      priorityList = [defaultCfg, 'gemini', 'groq', 'deepseek', ...configuredIds];
+    } else if (isMathOrCodePrompt) {
       priorityList = ['deepseek', 'gemini', 'groq', ...configuredIds];
     } else if (mode === 'rag_doc' || mode === 'research' || mode === 'survey') {
       priorityList = ['gemini', 'groq', 'deepseek', ...configuredIds];
     } else {
-      const defaultCfg = activeEnv?.AI_DEFAULT_PROVIDER || 'gemini';
-      priorityList = [defaultCfg, 'gemini', 'groq', 'deepseek', ...configuredIds];
+      priorityList = ['gemini', 'groq', 'deepseek', ...configuredIds];
     }
 
     return Array.from(new Set(priorityList.filter((id) => configuredIds.includes(id))));

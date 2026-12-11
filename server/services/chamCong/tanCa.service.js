@@ -75,32 +75,11 @@ const performCheckOut = async ({
     where.ca_id = ca_id;
   }
 
-  let openLog = await NhatKyChamCong.findOne({
+  const openLog = await NhatKyChamCong.findOne({
     where,
     include: [{ model: CaLamViec, as: 'ca' }],
     order: [['thoi_gian_vao', 'DESC']],
   });
-
-  if (!openLog) {
-    const overnightCutoff = new Date(now.getTime() - 18 * 60 * 60 * 1000);
-    const { dateStr: yesterdayStr } = getVietnamDayRange(new Date(now.getTime() - 24 * 60 * 60 * 1000));
-    openLog = await NhatKyChamCong.findOne({
-      where: {
-        nguoi_dung_id,
-        ngay_cong: { [Op.in]: [dateStr, yesterdayStr] },
-        thoi_gian_vao: { [Op.gte]: overnightCutoff },
-        thoi_gian_ra: null,
-        trang_thai: { [Op.ne]: 'thieu_check_out' },
-        ...(cham_cong_id && isValidUuid(String(cham_cong_id))
-          ? { id: cham_cong_id }
-          : ca_id && isValidUuid(String(ca_id))
-          ? { ca_id }
-          : {}),
-      },
-      include: [{ model: CaLamViec, as: 'ca' }],
-      order: [['thoi_gian_vao', 'DESC']],
-    });
-  }
 
   if (!openLog) {
     throw new ServiceError(

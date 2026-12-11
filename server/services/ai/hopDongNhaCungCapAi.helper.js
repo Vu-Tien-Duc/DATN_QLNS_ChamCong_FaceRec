@@ -180,7 +180,7 @@ const callOpenAICompatible = async ({
 };
 
 // Gọi Groq Cloud API (Llama)
-const callGroq = async ({ apiKey, model = 'llama-3.3-70b-versatile', maxTokens = 8192, ...rest }) => {
+const callGroq = async ({ apiKey, model = 'openai/gpt-oss-120b', maxTokens = 8192, ...rest }) => {
   const key = apiKey || process.env.GROQ_API_KEY;
   if (!key) throw normalizeProviderError(new Error('Chưa cấu hình GROQ_API_KEY.'), 'groq');
   return callOpenAICompatible({
@@ -189,7 +189,7 @@ const callGroq = async ({ apiKey, model = 'llama-3.3-70b-versatile', maxTokens =
     providerLabel: 'Groq',
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
     key,
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
     model,
     maxTokens,
   });
@@ -419,7 +419,7 @@ const createDefaultProviderAdapters = () => [
     endpoint: 'https://api.groq.com/openai/v1/chat/completions',
     apiKeyEnv: 'GROQ_API_KEY',
     modelEnv: 'GROQ_MODEL',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-120b',
   }),
   createOpenAICompatibleProviderAdapter({
     id: 'deepseek',

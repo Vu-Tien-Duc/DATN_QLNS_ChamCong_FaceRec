@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   RefreshCw,
   CheckCircle2,
@@ -145,7 +146,40 @@ export const KhungPhatQrKiosk: React.FC<KhungPhatQrKioskProps> = ({
   setIsKioskFullscreen,
   onReloadDynamicQr,
   onCopyToken,
-}) => (
+}) => {
+  const [kioskNow, setKioskNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (!isKioskFullscreen) return;
+    setKioskNow(new Date());
+    const tick = setInterval(() => setKioskNow(new Date()), 1000);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsKioskFullscreen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearInterval(tick);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isKioskFullscreen, setIsKioskFullscreen]);
+
+  const kioskTimeStr = kioskNow.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const kioskDateStr = kioskNow.toLocaleDateString('vi-VN', {
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+
+  return (
   <div className="flex flex-col items-center text-center py-3 space-y-4">
     <div className="w-full max-w-xs space-y-1.5 text-left">
       <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
@@ -247,65 +281,127 @@ export const KhungPhatQrKiosk: React.FC<KhungPhatQrKioskProps> = ({
       </button>
     </div>
 
-    {isKioskFullscreen && dynamicQrData?.dataUrl && (
-      <div className="fixed inset-0 z-[110] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-white">
-        <button
-          type="button"
-          onClick={() => setIsKioskFullscreen(false)}
-          className="absolute top-5 right-5 h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Minimize2 className="w-4 h-4" />
-          <span>Thu nhỏ</span>
-        </button>
+    {isKioskFullscreen &&
+      dynamicQrData?.dataUrl &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950 text-white flex flex-col justify-between overflow-y-auto select-none">
+          {/* Subtle ambient radial glow */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(15,118,110,0.22),transparent_60%)]"
+          />
 
-        <div className="max-w-md w-full flex flex-col items-center text-center gap-5">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold">
-            <QrCode className="w-4 h-4" />
-            <span>
-              TRẠM ĐIỂM DANH QR •{' '}
-              {dynamicQrData.room === 'MAY_CHAM_CONG' ? 'SẢNH CHÍNH (CHUNG)' : dynamicQrData.room}
-            </span>
-          </div>
+          {/* Top Kiosk Header Bar */}
+          <header className="relative z-10 w-full px-5 sm:px-8 py-4 border-b border-white/10 bg-slate-900/70 backdrop-blur-md flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm shrink-0">
+                <img src="/logo.png" alt="Logo NTU" className="w-full h-full object-contain" />
+              </div>
+              <div className="text-left min-w-0">
+                <div className="text-base font-extrabold tracking-tight text-white leading-tight truncate">
+                  Goldeye
+                </div>
+                <div className="text-[11px] font-medium text-teal-300 truncate">
+                  NTU • Trạm Điểm Danh QR
+                </div>
+              </div>
+            </div>
 
-          <div className="p-6 rounded-3xl bg-white shadow-2xl">
-            <img
-              src={dynamicQrData.dataUrl}
-              alt="Mã QR điểm danh Kiosk"
-              className="w-[300px] h-[300px] object-contain"
-            />
-          </div>
-
-          <div className="w-full max-w-xs space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-slate-300 font-medium">Tự làm mới sau</span>
-              <span
-                className={`font-mono font-black text-lg ${
-                  qrCountdown <= 5 ? 'text-rose-400' : 'text-emerald-400'
-                }`}
-              >
-                {qrCountdown}s
+            <div className="hidden md:flex flex-col items-center text-center">
+              <span className="font-mono text-2xl font-extrabold tracking-wider text-white tabular-nums leading-none">
+                {kioskTimeStr}
               </span>
+              <span className="text-[11px] text-slate-400 capitalize mt-1">{kioskDateStr}</span>
             </div>
-            <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-1000 ${
-                  qrCountdown <= 5 ? 'bg-rose-500' : 'bg-emerald-500'
-                }`}
-                style={{
-                  width: `${Math.max(0, Math.min(100, (qrCountdown / (dynamicQrData.expiresIn || 20)) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
 
-          <p className="text-xs text-slate-400">
-            Giảng viên mở mục <b className="text-white">Điểm Danh AI & QR → Quét mã QR động</b> trên thiết bị cá nhân để quét mã này.
-          </p>
-        </div>
-      </div>
-    )}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onReloadDynamicQr}
+                disabled={loadingDynamicQr}
+                className="h-9 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                title="Tạo mã QR mới ngay"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingDynamicQr ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Làm mới</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsKioskFullscreen(false)}
+                className="h-9 px-3.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-bold text-rose-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Thoát chế độ phóng to (ESC)"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Thu nhỏ</span>
+                <kbd className="hidden sm:inline-block ml-0.5 px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-rose-200">
+                  ESC
+                </kbd>
+              </button>
+            </div>
+          </header>
+
+          {/* Center QR Stage */}
+          <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-6">
+            <div className="w-full max-w-md flex flex-col items-center text-center gap-5">
+              {/* Mobile clock */}
+              <div className="md:hidden flex items-center gap-2 text-slate-300 text-xs">
+                <span className="font-mono font-bold text-base text-white tabular-nums">{kioskTimeStr}</span>
+                <span>•</span>
+                <span className="capitalize">{kioskDateStr}</span>
+              </div>
+
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-500/15 border border-teal-400/30 text-teal-200 text-xs font-bold tracking-wide">
+                <QrCode className="w-4 h-4 text-teal-300 shrink-0" />
+                <span>
+                  {dynamicQrData.room === 'MAY_CHAM_CONG'
+                    ? 'TRẠM ĐIỂM DANH CHUNG • SẢNH CHÍNH'
+                    : `PHÒNG HỌC • ${dynamicQrData.room}`}
+                </span>
+              </div>
+
+              <div className="p-5 sm:p-6 rounded-3xl bg-white shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] ring-4 ring-white/10">
+                <img
+                  src={dynamicQrData.dataUrl}
+                  alt="Mã QR điểm danh Kiosk"
+                  className="w-[260px] h-[260px] sm:w-[320px] sm:h-[320px] object-contain"
+                />
+              </div>
+
+              <div className="w-full max-w-xs space-y-2">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-slate-300 font-medium">Mã tự làm mới sau</span>
+                  <span
+                    className={`font-mono font-extrabold text-lg tabular-nums ${
+                      qrCountdown <= 5 ? 'text-rose-400' : 'text-emerald-400'
+                    }`}
+                  >
+                    {qrCountdown}s
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-1000 ${
+                      qrCountdown <= 5 ? 'bg-rose-500' : 'bg-emerald-500'
+                    }`}
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (qrCountdown / (dynamicQrData.expiresIn || 20)) * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
+                Mở <b className="text-slate-100">Chấm Công Cá Nhân → Quét mã QR động</b> trên điện thoại để điểm danh ngay.
+              </p>
+            </div>
+          </main>
+        </div>,
+        document.body
+      )}
   </div>
-);
+  );
+};
 
 interface KhungQrDongKioskProps {
   embedded: boolean;

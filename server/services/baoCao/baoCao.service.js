@@ -6,6 +6,7 @@ const {
   PhongBan,
   DonNghiPhep,
   VaiTroNguoiDung,
+  MauKhuonMat,
 } = require('../../models');
 const { buildAttendanceDateFilter } = require('../../utils/thoiGianChamCong.utils');
 const ServiceError = require('../../utils/loiNghiepVu');
@@ -180,13 +181,39 @@ const generateMonthlyReport = async (month, year, departmentId = null, options =
       })
     : [];
 
+  const pagedUserIds = pagedUsers.map((u) => u.id);
+  const faceAvatarMap = new Map();
+  if (pagedUserIds.length > 0) {
+    const faceRows = await MauKhuonMat.findAll({
+      where: {
+        nguoi_dung_id: { [Op.in]: pagedUserIds },
+        anh_dai_dien: { [Op.ne]: null },
+      },
+      attributes: ['nguoi_dung_id', 'anh_dai_dien'],
+      order: [['mac_dinh', 'DESC'], ['ngay_dang_ky', 'DESC']],
+    });
+    faceRows.forEach((f) => {
+      const uid = String(f.nguoi_dung_id);
+      if (!faceAvatarMap.has(uid) && f.anh_dai_dien) {
+        let cleaned = String(f.anh_dai_dien).trim();
+        if (cleaned.startsWith('/uploads/faces/')) {
+          cleaned = `/api/tai-tep/tep/${cleaned.slice('/uploads/faces/'.length)}`;
+        } else if (cleaned.startsWith('/uploads/')) {
+          cleaned = `/api/tai-tep/tep/${cleaned.slice('/uploads/'.length)}`;
+        }
+        faceAvatarMap.set(uid, cleaned);
+      }
+    });
+  }
+
   const reportData = pagedUsers.map((user) => {
+    const userJson = typeof user.toJSON === 'function' ? user.toJSON() : user;
     const userIdStr = String(user.id);
     const userAttendances = allAttendances.filter((a) => String(a.nguoi_dung_id) === userIdStr);
     const uFullName = user.ho_ten || '';
     const uRole = user.vai_tro_chinh || '';
     const uDeptId = user.don_vi_chinh_id || null;
-    const uAvatar = user.anh_dai_dien || null;
+    const uAvatar = userJson.anh_dai_dien || faceAvatarMap.get(userIdStr) || null;
     const dName = uDeptId ? deptMap[String(uDeptId)] || 'Chưa phân bổ' : 'Chưa phân bổ';
     const sCode = user.ma_can_bo || `CB-${userIdStr.slice(-4).toUpperCase()}`;
 

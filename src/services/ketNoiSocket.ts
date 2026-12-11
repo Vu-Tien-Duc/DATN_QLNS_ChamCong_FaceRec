@@ -1,5 +1,5 @@
 /**
- * socket.ts - Quản lý kết nối Realtime Socket.IO Client (CSDL v2.5)
+ * socket.ts - Quản lý kết nối Realtime Socket.IO Client
  */
 import { io, Socket } from 'socket.io-client';
 import { useEffect, useRef, useState } from 'react';

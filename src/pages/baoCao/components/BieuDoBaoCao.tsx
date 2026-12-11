@@ -53,10 +53,10 @@ export const BieuDoBaoCao: React.FC<BieuDoBaoCaoProps> = ({
         <div className="h-64 w-full">
           {weeklyChartData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+              <BarChart data={weeklyChartData} barGap={8} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.18} />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} tickLine={false} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: 'rgba(15, 23, 42, 0.95)',
@@ -67,8 +67,8 @@ export const BieuDoBaoCao: React.FC<BieuDoBaoCaoProps> = ({
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
-                <Bar dataKey="Tỷ Lệ Chuyên Cần (%)" fill={REPORT_CHART_COLORS.onTime} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="Đi Muộn (%)" fill={REPORT_CHART_COLORS.late} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="Tỷ Lệ Chuyên Cần (%)" fill={REPORT_CHART_COLORS.onTime} maxBarSize={36} radius={[6, 6, 0, 0]} />
+                <Bar dataKey="Đi Muộn (%)" fill={REPORT_CHART_COLORS.late} maxBarSize={36} radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (

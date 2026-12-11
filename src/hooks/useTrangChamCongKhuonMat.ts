@@ -26,7 +26,7 @@ export function useTrangChamCongKhuonMat() {
   const [cameraLoading, setCameraLoading] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
-  // Phân quyền điểm danh rõ ràng theo vai trò (CSDL v2.5 RBAC)
+  // Phân quyền điểm danh rõ ràng theo vai trò (RBAC)
   const allowPersonalCheckIn = canPersonalCheckIn(authUser);
   const allowKioskQrDisplay = canOperateAttendanceKiosk(authUser);
 
@@ -94,7 +94,7 @@ export function useTrangChamCongKhuonMat() {
         try {
           t.enabled = false;
           t.stop();
-        } catch (_) {}
+        } catch {}
       });
       streamRef.current = null;
     }
@@ -109,14 +109,14 @@ export function useTrangChamCongKhuonMat() {
               try {
                 t.enabled = false;
                 t.stop();
-              } catch (_) {}
+              } catch {}
             });
           }
           videoRef.current.srcObject = null;
         }
         videoRef.current.removeAttribute('src');
         videoRef.current.load();
-      } catch (_) {}
+      } catch {}
     }
 
     cameraManager.stopAllStreams();
@@ -154,7 +154,7 @@ export function useTrangChamCongKhuonMat() {
           try {
             t.enabled = false;
             t.stop();
-          } catch (_) {}
+          } catch {}
         });
         streamRef.current = null;
       }
@@ -177,7 +177,7 @@ export function useTrangChamCongKhuonMat() {
           try {
             t.enabled = false;
             t.stop();
-          } catch (_) {}
+          } catch {}
         });
         cameraManager.stopAllStreams();
         return;
@@ -241,7 +241,7 @@ export function useTrangChamCongKhuonMat() {
       setScanStatus({
         type: 'scanning',
         message: 'Đang nhận diện...',
-        detail: 'Đang so khớp vector 512 chiều với hệ thống CSDL v2.5...',
+        detail: 'Đang so khớp vector 512 chiều với hệ thống dữ liệu sinh trắc học...',
       });
 
       try {

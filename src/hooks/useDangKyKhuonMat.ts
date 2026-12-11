@@ -129,6 +129,22 @@ export function useDangKyKhuonMat({
   const testStableCountRef = useRef<number>(0);
   const isExecutingTestRef = useRef<boolean>(false);
   const hasAutoTestedRef = useRef<boolean>(false);
+  const stepTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const switchToTestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const revokePreviewUrl = (url?: string | null) => {
+    if (url && url.startsWith('blob:')) {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (stepTransitionTimerRef.current) clearTimeout(stepTransitionTimerRef.current);
+      if (switchToTestTimerRef.current) clearTimeout(switchToTestTimerRef.current);
+      Object.values(capturedImagesRef.current).forEach((item) => revokePreviewUrl(item?.previewUrl));
+    };
+  }, []);
 
   const [telemetry, setTelemetry] = useState<HudTelemetryState>({
     yaw: 0,
@@ -329,6 +345,7 @@ export function useDangKyKhuonMat({
         audioFeedback.playShutterClick();
 
         const angleKey = ANGLES_CONFIG[currentStepIndex].key;
+        revokePreviewUrl(capturedImagesRef.current[angleKey]?.previewUrl);
         const previewUrl = URL.createObjectURL(blob);
 
         const nextImages = {
@@ -343,7 +360,10 @@ export function useDangKyKhuonMat({
 
         const allFinished = ANGLES_CONFIG.every((a) => Boolean(nextImages[a.key]?.previewUrl));
 
-        setTimeout(() => {
+        if (stepTransitionTimerRef.current) clearTimeout(stepTransitionTimerRef.current);
+        stepTransitionTimerRef.current = setTimeout(() => {
+          stepTransitionTimerRef.current = null;
+          if (!isOpenRef.current) return;
           setStepSuccessFlash(null);
           isStepTransitioningRef.current = false;
           isCapturingRef.current = false;
@@ -427,8 +447,16 @@ export function useDangKyKhuonMat({
   };
 
   const start60FpsRenderLoop = () => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
     const loop = () => {
-      if (!videoRef.current || !canvasRef.current || !overlayCanvasRef.current || !isCameraActiveRef.current) {
+      if (!isCameraActiveRef.current) {
+        animationFrameRef.current = null;
+        return;
+      }
+      if (!videoRef.current || !canvasRef.current || !overlayCanvasRef.current) {
         animationFrameRef.current = requestAnimationFrame(loop);
         return;
       }
@@ -562,12 +590,20 @@ export function useDangKyKhuonMat({
       clearTimeout(warmupTimerRef.current);
       warmupTimerRef.current = null;
     }
+    if (stepTransitionTimerRef.current) {
+      clearTimeout(stepTransitionTimerRef.current);
+      stepTransitionTimerRef.current = null;
+    }
+    if (switchToTestTimerRef.current) {
+      clearTimeout(switchToTestTimerRef.current);
+      switchToTestTimerRef.current = null;
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => {
         try {
           track.stop();
           track.enabled = false;
-        } catch (_) {}
+        } catch {}
       });
       cameraManager.unregisterStream(streamRef.current);
       streamRef.current = null;
@@ -652,6 +688,7 @@ export function useDangKyKhuonMat({
   };
 
   const handleRetakeAllAngles = () => {
+    Object.values(capturedImagesRef.current).forEach((item) => revokePreviewUrl(item?.previewUrl));
     const emptyImages: Record<string, null> = {
       straight: null,
       left: null,
@@ -672,6 +709,7 @@ export function useDangKyKhuonMat({
 
   const handleManualUpload = (key: string, file: File | null) => {
     if (!file) return;
+    revokePreviewUrl(capturedImagesRef.current[key]?.previewUrl);
     const previewUrl = URL.createObjectURL(file);
     const nextImages = {
       ...capturedImagesRef.current,
@@ -682,6 +720,7 @@ export function useDangKyKhuonMat({
   };
 
   const handleRemoveAngle = (key: string) => {
+    revokePreviewUrl(capturedImagesRef.current[key]?.previewUrl);
     const nextImages = { ...capturedImagesRef.current, [key]: null };
     capturedImagesRef.current = nextImages;
     setCapturedImages(nextImages);
@@ -729,14 +768,15 @@ export function useDangKyKhuonMat({
         audioFeedback.playSuccessChime();
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
 
-        try {
-          useAuthStore.getState().fetchMe();
-        } catch (_) {}
+        void useAuthStore.getState().fetchMe().catch(() => {});
 
         if (onSuccess) onSuccess();
 
         if (canTestRecognition) {
-          setTimeout(() => {
+          if (switchToTestTimerRef.current) clearTimeout(switchToTestTimerRef.current);
+          switchToTestTimerRef.current = setTimeout(() => {
+            switchToTestTimerRef.current = null;
+            if (!isOpenRef.current) return;
             setMainMode('test');
             setTestResult(null);
             testStableCountRef.current = 0;
@@ -781,7 +821,7 @@ export function useDangKyKhuonMat({
         toast.success(`Đã xóa sạch dữ liệu sinh trắc học của ${currentEmployee.ho_ten}`);
         try {
           useAuthStore.getState().fetchMe();
-        } catch (_) {}
+        } catch {}
         stopCamera();
         if (onSuccess) onSuccess();
         onClose();

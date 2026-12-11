@@ -16,7 +16,7 @@ const createCronOrchestrator = (deps = {}) => {
   const getAttendanceModel = deps.getAttendanceModel || (() => require('../../models').NhatKyChamCong);
   const getSystemConfig = deps.getSystemConfigService || (() => require('./cauHinhHeThong.service'));
   const getRagRetry = deps.getRetryPendingRagDeletions || (() => require('../ai/khoTriThucRag.service').retryPendingRagDeletions);
-  const startupDelayMs = deps.startupDelayMs !== undefined ? deps.startupDelayMs : 25000;
+  const startupDelayMs = deps.startupDelayMs !== undefined ? deps.startupDelayMs : 60000;
   const logger = deps.logger || console;
 
   const runExpiredScan = deps.scanAndMarkExpiredShiftsAbsent || (() => require('./tacVuHetCaVaDonDep.helper').scanAndMarkExpiredShiftsAbsent());
@@ -49,21 +49,39 @@ const createCronOrchestrator = (deps = {}) => {
           );
         }
 
-        // Quét bù cho ngày hôm qua nếu máy chủ bị tắt trước khung giờ chốt ngày 23:59
+        // Luôn chốt thiếu check-out cho mọi bản ghi ngày trước còn treo chưa check-out
+        const yesterdayDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const yesterdayStr = getDayRange(yesterdayDate).dateStr;
+        try {
+          await runMissingCheckout(yesterdayDate);
+        } catch (missingErr) {
+          logger.warn('[Cron Service] Lỗi đánh dấu thiếu check-out các ngày trước:', missingErr.message);
+        }
+
+        // Quét bù vắng mặt cho ngày hôm qua nếu máy chủ bị tắt trước khung giờ chốt ngày 23:59
         const cfgSvc = getSystemConfig();
         if (cfgSvc && typeof cfgSvc.getConfig === 'function') {
           try {
-            const yesterdayDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
-            const yesterdayStr = getDayRange(yesterdayDate).dateStr;
             const lastRun = await cfgSvc.getConfig('CRON_LAST_RUN', null);
-            const lastRunDateStr = lastRun?.thoi_gian_chay ? getDayRange(new Date(lastRun.thoi_gian_chay)).dateStr : null;
-            if (!lastRunDateStr || lastRunDateStr < yesterdayStr) {
-              logger.log(`[Cron Service] Phát hiện chưa chạy chốt ngày hôm qua (${yesterdayStr}) — tự động quét bù vắng mặt (giảng viên + hành chính)...`);
-              await runMissingCheckout(yesterdayDate);
-              await runDailyAbsent(yesterdayDate);
+            const lastClosedDateStr = lastRun?.ngay_da_chot || null;
+            if (!lastClosedDateStr || lastClosedDateStr < yesterdayStr) {
+              const catchUpDates = [];
+              if (lastClosedDateStr) {
+                const startMs = new Date(`${lastClosedDateStr}T12:00:00+07:00`).getTime() + 24 * 60 * 60 * 1000;
+                const endMs = new Date(`${yesterdayStr}T12:00:00+07:00`).getTime();
+                for (let ms = startMs; ms <= endMs && catchUpDates.length < 7; ms += 24 * 60 * 60 * 1000) {
+                  catchUpDates.push(new Date(ms));
+                }
+              }
+              if (catchUpDates.length === 0) catchUpDates.push(yesterdayDate);
+              logger.log(`[Cron Service] Tự động quét bù vắng mặt cho ${catchUpDates.length} ngày tới ${yesterdayStr}...`);
+              for (const d of catchUpDates) {
+                await runDailyAbsent(d);
+              }
               if (typeof cfgSvc.updateConfig === 'function') {
                 await cfgSvc
                   .updateConfig('CRON_LAST_RUN', {
+                    ngay_da_chot: yesterdayStr,
                     thoi_gian_chay: new Date().toISOString(),
                     trang_thai: 'thanh_cong',
                   })
@@ -93,7 +111,7 @@ const createCronOrchestrator = (deps = {}) => {
   // Tác vụ định kỳ mỗi 5 phút: đánh vắng ca đã hết giờ + dọn tài liệu RAG treo
   const executePeriodicScan = async () => {
     return lockFn(
-      CRON_LOCK_KEYS.PERIODIC_SCAN,
+      CRON_LOCK_KEYS.DAILY_ABSENT_CHECK,
       CRON_LOCK_TTL_SECONDS.PERIODIC_SCAN,
       async () => {
         await runExpiredScan();
@@ -122,6 +140,7 @@ const createCronOrchestrator = (deps = {}) => {
         if (cfgSvc && typeof cfgSvc.updateConfig === 'function') {
           await cfgSvc
             .updateConfig('CRON_LAST_RUN', {
+              ngay_da_chot: getDayRange().dateStr,
               thoi_gian_chay: new Date().toISOString(),
               trang_thai: 'thanh_cong',
             })
