@@ -1,6 +1,6 @@
-# Hướng Dẫn Triển Khai Hệ Thống Lên VPS Linux (AlmaLinux 8+ / Ubuntu) — 1 Lệnh Ăn Luôn
+# Hướng Dẫn Triển Khai Hệ Thống Lên VPS Ubuntu 22.04 LTS (1 Lệnh Ăn Luôn)
 
-Tài liệu này hướng dẫn triển khai trọn bộ **Hệ Thống Chấm Công Nhân Sự Nhận Diện Khuôn Mặt** theo **kiến trúc Hybrid** tối ưu cho gói **VPS Việt Nam 2 (2 vCPU / 2 GB RAM / 30 GB SSD)** chạy **AlmaLinux 8.4+** hoặc **Ubuntu 22.04/24.04**:
+Tài liệu này hướng dẫn triển khai trọn bộ **Hệ Thống Chấm Công Nhân Sự Nhận Diện Khuôn Mặt** theo **kiến trúc Hybrid** tối ưu cho gói **VPS Việt Nam 2 (2 vCPU / 2 GB RAM / 30 GB SSD / Ubuntu 22.04 LTS)**:
 - **Trên VPS (5 container nhẹ ~900 MB – 1.15 GB RAM):** `caddy` (Auto HTTPS SSL), `web` (Node.js Express + React SPA + Socket.IO), `face-service` (FastAPI + InsightFace `buffalo_s`), `minio` (lưu ảnh khuôn mặt), `redis` (hàng đợi BullMQ).
 - **SQL Server tách ra Cloud miễn phí:** **Azure SQL Database Free** (khuyến nghị) hoặc **Somee MSSQL** — giúp VPS 2 GB RAM chạy cực thoáng, không bao giờ gặp lỗi thiếu RAM 2 GB của SQL Server Linux.
 
@@ -38,30 +38,27 @@ Vào trang quản lý DNS của nhà cung cấp tên miền (Cloudflare, Mắt B
 
 ---
 
-## Bước 3: Chạy 1 Lệnh Deploy Trên VPS
+## Bước 3: Chạy 1 Lệnh Deploy Trên VPS Ubuntu 22.04
 
-Kết nối SSH vào VPS (AlmaLinux 8.4+ hoặc Ubuntu) của bạn và chạy:
+Kết nối SSH vào VPS Ubuntu 22.04 của bạn và chạy:
 
 ```bash
-# Nếu dùng AlmaLinux 8.4 chưa cài sẵn git:
-sudo dnf install -y git
-
 git clone https://github.com/Vu-Tien-Duc/DATN_QLNS_ChamCong_FaceRec.git
 cd DATN_QLNS_ChamCong_FaceRec
-sudo bash deploy.sh ten-mien-cua-ban.com
+sudo bash deploy.sh qlsngoldeye.io.vn
 ```
 
-Script `deploy.sh` sẽ tự động nhận diện hệ điều hành (**AlmaLinux/RHEL** hay **Ubuntu/Debian**) và thực hiện toàn bộ:
+Script `deploy.sh` sẽ tự động thực hiện toàn bộ:
 1. Kiểm tra cổng `80/443` và xác minh DNS domain đã trỏ đúng IP VPS chưa.
-2. Tự động tạo **Swap 3 GB** (dùng `dd`, tương thích cả XFS trên AlmaLinux 8 lẫn ext4 trên Ubuntu).
-3. Tự động cài **Docker CE + Compose v2** (`dnf` trên AlmaLinux / `apt` trên Ubuntu), mở cổng `80/443` trên `firewalld` hoặc `ufw`, và tự gắn nhãn **SELinux** (`container_file_t`) cho các thư mục mount Docker.
+2. Tự động tạo **Swap 3 GB** để build Docker mượt mà trên VPS 2 GB RAM.
+3. Tự động cài **Docker Engine + Compose v2** qua `apt` và mở cổng `80/443` trên tường lửa **UFW** (nếu đang bật).
 4. Tự động sinh các khóa bảo mật (`JWT_SECRET`, `BIOMETRIC_ENCRYPTION_KEY`, `FACE_SERVICE_API_KEY`...) chuẩn production và hỏi bạn nhập 4 thông số Cloud SQL Server (cùng tùy chọn `GEMINI_API_KEY`).
 5. Build và khởi chạy 5 container (`face-service`, `redis`, `minio`, `web`, `caddy`). *(Lần đầu mất khoảng 3–6 phút để tải model nhận diện `buffalo_s` ~159 MB về volume; từ lần sau khởi động chỉ mất vài giây).*
 6. Tự động nạp toàn bộ bảng 3NF từ `docs/schema_3nf_sqlserver.sql` lên Cloud SQL Server và **seed dữ liệu mẫu demo**.
 
 Sau khi hoàn tất, truy cập trình duyệt:
-- **Ứng dụng (HTTPS có khóa SSL để mở Camera):** `https://ten-mien-cua-ban.com`
-- **Kiểm tra trạng thái hệ thống:** `https://ten-mien-cua-ban.com/suc-khoe`
+- **Ứng dụng (HTTPS có khóa SSL để mở Camera):** `https://qlsngoldeye.io.vn`
+- **Kiểm tra trạng thái hệ thống:** `https://qlsngoldeye.io.vn/suc-khoe`
 
 ---
 
