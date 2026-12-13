@@ -5,7 +5,6 @@ import { userApi } from '@/services/nguoiDung.api';
 import { UserProfile, DepartmentItem } from '@/types/index';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { hasRole } from '@/utils/phanQuyen';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import {
   formatNameAndTitle,
   getActiveRoleSetFromUser,
@@ -65,10 +64,9 @@ export function useTrangNguoiDung() {
     [canLockAccount, currentUser]
   );
 
-  const initialUsersSnap = getPageCache<{ users: UserProfile[]; departments: DepartmentItem[] }>('nguoi-dung');
-  const [users, setUsers] = useState<UserProfile[]>(() => initialUsersSnap?.users ?? []);
-  const [departments, setDepartments] = useState<DepartmentItem[]>(() => initialUsersSnap?.departments ?? []);
-  const [loading, setLoading] = useState<boolean>(() => !initialUsersSnap);
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [filterTab, setFilterTab] = useState<UsersFilterTab>('all');
@@ -96,18 +94,13 @@ export function useTrangNguoiDung() {
   };
 
   const fetchAllData = useCallback(async () => {
-    const cached = getPageCache<{ users: UserProfile[]; departments: DepartmentItem[] }>('nguoi-dung');
-    if (!cached) {
-      setLoading(true);
-    }
+    setLoading(true);
     try {
       const [usersRes, deptsRes] = await Promise.allSettled([
         userApi.getUsers({ trang: 1, gioi_han: 100 }),
         userApi.getDepartments(),
       ]);
 
-      let fetchedUsers: UserProfile[] | null = null;
-      let fetchedDepts: DepartmentItem[] | null = null;
       if (usersRes.status === 'fulfilled' && usersRes.value?.data) {
         const raw = usersRes.value.data;
         let list: UserProfile[] = Array.isArray(raw)
@@ -127,7 +120,6 @@ export function useTrangNguoiDung() {
             if (Array.isArray(extra)) list = list.concat(extra);
           });
         }
-        fetchedUsers = list;
         setUsers(list);
       } else if (usersRes.status === 'rejected') {
         toast.error(
@@ -140,14 +132,7 @@ export function useTrangNguoiDung() {
         deptsRes.value?.data &&
         Array.isArray(deptsRes.value.data)
       ) {
-        fetchedDepts = deptsRes.value.data;
         setDepartments(deptsRes.value.data);
-      }
-      if (fetchedUsers || fetchedDepts) {
-        setPageCache('nguoi-dung', {
-          users: fetchedUsers ?? cached?.users ?? [],
-          departments: fetchedDepts ?? cached?.departments ?? [],
-        });
       }
     } catch (error: any) {
       toast.error(error?.response?.data?.message || 'Không thể tải dữ liệu cán bộ.');

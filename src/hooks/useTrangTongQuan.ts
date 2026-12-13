@@ -9,7 +9,6 @@ import { leaveRequestApi, LeaveRequestData } from '@/services/donNghiPhep.api';
 import { payrollApi } from '@/services/phieuLuong.api';
 import { scheduleApi } from '@/services/lichTrinh.api';
 import { useSocketEvent } from '@/services/ketNoiSocket';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import type { ScheduleItem } from '@/types/index';
 import {
   getDescendantDepartmentIds,
@@ -79,85 +78,38 @@ export function useTrangTongQuan() {
   const canApproveAny = canApproveLevel1(user) || hasRole(user, ['admin', 'bgh', 'tccb']);
   const canViewPayrollSummary = hasRole(user, ['admin', 'bgh', 'ke_toan', 'truong_khoa', 'pho_khoa']);
 
-  const currentDateStr = useMemo(() => formatVietnameseDateLabel(new Date()), []);
-  const todayDateIso = useMemo(() => toIsoDate(new Date()), []);
-  const dashboardCacheKey = `tong-quan:${isManagerView ? 'management' : 'personal'}:${todayDateIso}`;
-  const initialDashboardSnap = getPageCache<{
-    allUsersList: NhanSuTongQuan[];
-    totalActiveAccounts: number;
-    departments: DepartmentItem[];
-    totalDepartments: number;
-    pendingLeaveCount: number;
-    allPendingLeaves: LeaveRequestData[];
-    payrollNetSalary: number;
-    payrollStatus: string;
-    campusInfo: { name: string; radiusMeters: number } | null;
-    rawTodaySchedules: ScheduleItem[];
-    khoiHomNay: KhoiHomNayResponse | null;
-    todayAttendanceRecords: AttendanceHistoryItem[];
-    sevenDaysRecords: AttendanceHistoryItem[];
-  }>(dashboardCacheKey);
-
-  const [isLoading, setIsLoading] = useState<boolean>(() => !initialDashboardSnap);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [scannerMode, setScannerMode] = useState<'check-in' | 'check-out' | null>(null);
   const [isApprovingId, setIsApprovingId] = useState<string | null>(null);
 
-  const [allUsersList, setAllUsersList] = useState<NhanSuTongQuan[]>(() => initialDashboardSnap?.allUsersList ?? []);
-  const [totalActiveAccounts, setTotalActiveAccounts] = useState<number>(() => initialDashboardSnap?.totalActiveAccounts ?? 0);
-  const [departments, setDepartments] = useState<DepartmentItem[]>(() => initialDashboardSnap?.departments ?? []);
+  const [allUsersList, setAllUsersList] = useState<NhanSuTongQuan[]>([]);
+  const [totalActiveAccounts, setTotalActiveAccounts] = useState<number>(0);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
-  const [totalDepartments, setTotalDepartments] = useState<number>(() => initialDashboardSnap?.totalDepartments ?? 0);
-  const [pendingLeaveCount, setPendingLeaveCount] = useState<number>(() => initialDashboardSnap?.pendingLeaveCount ?? 0);
-  const [allPendingLeaves, setAllPendingLeaves] = useState<LeaveRequestData[]>(() => initialDashboardSnap?.allPendingLeaves ?? []);
-  const [payrollNetSalary, setPayrollNetSalary] = useState<number>(() => initialDashboardSnap?.payrollNetSalary ?? 0);
-  const [payrollStatus, setPayrollStatus] = useState<string>(() => initialDashboardSnap?.payrollStatus ?? 'Dự thảo');
-  const [campusInfo, setCampusInfo] = useState<{ name: string; radiusMeters: number } | null>(() => initialDashboardSnap?.campusInfo ?? null);
+  const [totalDepartments, setTotalDepartments] = useState<number>(0);
+  const [pendingLeaveCount, setPendingLeaveCount] = useState<number>(0);
+  const [allPendingLeaves, setAllPendingLeaves] = useState<LeaveRequestData[]>([]);
+  const [payrollNetSalary, setPayrollNetSalary] = useState<number>(0);
+  const [payrollStatus, setPayrollStatus] = useState<string>('Dự thảo');
+  const [campusInfo, setCampusInfo] = useState<{ name: string; radiusMeters: number } | null>(null);
 
-  const [rawTodaySchedules, setRawTodaySchedules] = useState<ScheduleItem[]>(() => initialDashboardSnap?.rawTodaySchedules ?? []);
-  const [khoiHomNay, setKhoiHomNay] = useState<KhoiHomNayResponse | null>(() => initialDashboardSnap?.khoiHomNay ?? null);
+  const [rawTodaySchedules, setRawTodaySchedules] = useState<ScheduleItem[]>([]);
+  const [khoiHomNay, setKhoiHomNay] = useState<KhoiHomNayResponse | null>(null);
 
-  const [todayAttendanceRecords, setTodayAttendanceRecords] = useState<AttendanceHistoryItem[]>(() => initialDashboardSnap?.todayAttendanceRecords ?? []);
-  const [sevenDaysRecords, setSevenDaysRecords] = useState<AttendanceHistoryItem[]>(() => initialDashboardSnap?.sevenDaysRecords ?? []);
+  const [todayAttendanceRecords, setTodayAttendanceRecords] = useState<AttendanceHistoryItem[]>([]);
+  const [sevenDaysRecords, setSevenDaysRecords] = useState<AttendanceHistoryItem[]>([]);
   const [donutScope, setDonutScope] = useState<PhamViThoiGian>('today');
   const [tableDateScope, setTableDateScope] = useState<PhamViThoiGian>('today');
   const [tableFilter, setTableFilter] = useState<BoLocPhuongThuc>('ALL');
   const [searchPunchKeyword, setSearchPunchKeyword] = useState<string>('');
 
+  const currentDateStr = useMemo(() => formatVietnameseDateLabel(new Date()), []);
+  const todayDateIso = useMemo(() => toIsoDate(new Date()), []);
   const userIdStr = String(user?.id || '');
   const dashboardRefreshTimerRef = useRef<number | null>(null);
   const fetchSeqRef = useRef<number>(0);
   const hasLoadedStaticRef = useRef<boolean>(false);
-  const latestSnapRef = useRef({
-    allUsersList,
-    totalActiveAccounts,
-    departments,
-    totalDepartments,
-    pendingLeaveCount,
-    allPendingLeaves,
-    payrollNetSalary,
-    payrollStatus,
-    campusInfo,
-    rawTodaySchedules,
-    khoiHomNay,
-    todayAttendanceRecords,
-    sevenDaysRecords,
-  });
-  latestSnapRef.current = {
-    allUsersList,
-    totalActiveAccounts,
-    departments,
-    totalDepartments,
-    pendingLeaveCount,
-    allPendingLeaves,
-    payrollNetSalary,
-    payrollStatus,
-    campusInfo,
-    rawTodaySchedules,
-    khoiHomNay,
-    todayAttendanceRecords,
-    sevenDaysRecords,
-  };
 
   const fetchDashboardData = useCallback(async (opts?: { silent?: boolean }) => {
     if (!userIdStr) return;
@@ -334,36 +286,9 @@ export function useTrangTongQuan() {
       setLoadError(msg);
       if (!isSilent) toast.error(msg, { id: 'dashboard-load-error' });
     } finally {
-      if (seq === fetchSeqRef.current) setIsLoading(false);
+      if (seq === fetchSeqRef.current && !isSilent) setIsLoading(false);
     }
   }, [todayDateIso, userIdStr, isManagerView, isPersonalView, canApproveAny, canViewPayrollSummary]);
-
-  // Đồng bộ snapshot mới nhất vào bộ đệm SWR mỗi khi dữ liệu trang cập nhật (khi đã tải xong lần đầu)
-  useEffect(() => {
-    if (isLoading || loadError || !userIdStr) return;
-    if (departments.length === 0 && sevenDaysRecords.length === 0 && rawTodaySchedules.length === 0 && !khoiHomNay) {
-      return;
-    }
-    setPageCache(dashboardCacheKey, latestSnapRef.current);
-  }, [
-    dashboardCacheKey,
-    isLoading,
-    loadError,
-    userIdStr,
-    allUsersList,
-    totalActiveAccounts,
-    departments,
-    totalDepartments,
-    pendingLeaveCount,
-    allPendingLeaves,
-    payrollNetSalary,
-    payrollStatus,
-    campusInfo,
-    rawTodaySchedules,
-    khoiHomNay,
-    todayAttendanceRecords,
-    sevenDaysRecords,
-  ]);
 
   const scheduleSilentRefresh = useCallback(() => {
     if (dashboardRefreshTimerRef.current) {
@@ -376,33 +301,14 @@ export function useTrangTongQuan() {
   }, [fetchDashboardData]);
 
   useEffect(() => {
-    const cached = getPageCache<typeof latestSnapRef.current>(dashboardCacheKey);
-    if (cached) {
-      setAllUsersList(cached.allUsersList);
-      setTotalActiveAccounts(cached.totalActiveAccounts);
-      setDepartments(cached.departments);
-      setTotalDepartments(cached.totalDepartments);
-      setPendingLeaveCount(cached.pendingLeaveCount);
-      setAllPendingLeaves(cached.allPendingLeaves);
-      setPayrollNetSalary(cached.payrollNetSalary);
-      setPayrollStatus(cached.payrollStatus);
-      setCampusInfo(cached.campusInfo);
-      setRawTodaySchedules(cached.rawTodaySchedules);
-      setKhoiHomNay(cached.khoiHomNay);
-      setTodayAttendanceRecords(cached.todayAttendanceRecords);
-      setSevenDaysRecords(cached.sevenDaysRecords);
-      setIsLoading(false);
-      void fetchDashboardData({ silent: true });
-    } else {
-      void fetchDashboardData({ silent: false });
-    }
+    void fetchDashboardData({ silent: false });
     return () => {
       if (dashboardRefreshTimerRef.current) {
         window.clearTimeout(dashboardRefreshTimerRef.current);
         dashboardRefreshTimerRef.current = null;
       }
     };
-  }, [dashboardCacheKey, fetchDashboardData]);
+  }, [fetchDashboardData]);
 
   useSocketEvent<NewPunchSocketPayload>('attendance:new-punch', (punchData) => {
     const isMyPunch = String(punchData?.nguoi_dung_id || '').toLowerCase() === userIdStr.toLowerCase();

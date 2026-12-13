@@ -6,35 +6,23 @@ import { departmentApi } from '@/services/phongBan.api';
 import { userApi } from '@/services/nguoiDung.api';
 import type { DepartmentItem, UserProfile } from '@/types/index';
 import { useSocketEvent } from '@/services/ketNoiSocket';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import { toLocalDatetimeInput } from '@/pages/chamCong/components/quanLyChamCong/quanLyChamCong.helpers';
 import { exportAllAttendanceExcel } from '@/pages/chamCong/components/quanLyChamCong/xuatQuanLyChamCongExcel';
 
 export function useTrangQuanLyChamCong() {
   const { user } = useAuthStore();
 
-  // Danh sách dữ liệu & Phân trang (SWR: hiện ngay lần xem trước)
-  const initialManageKey = 'quan-ly-cham-cong:1:20::::::false';
-  const initialManageSnap = getPageCache<{
-    records: AttendanceHistoryItem[];
-    totalCount: number;
-    totalPages: number;
-  }>(initialManageKey);
-  const initialMetaSnap = getPageCache<{
-    departments: DepartmentItem[];
-    userList: UserProfile[];
-  }>('quan-ly-cham-cong:meta');
-
-  const [records, setRecords] = useState<AttendanceHistoryItem[]>(() => initialManageSnap?.records ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(() => !initialManageSnap);
-  const [totalCount, setTotalCount] = useState<number>(() => initialManageSnap?.totalCount ?? 0);
+  // Danh sách dữ liệu & Phân trang
+  const [records, setRecords] = useState<AttendanceHistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(20);
-  const [totalPages, setTotalPages] = useState<number>(() => initialManageSnap?.totalPages ?? 1);
+  const [totalPages, setTotalPages] = useState<number>(1);
 
   // Danh mục Khoa/Phòng ban và Danh sách Cán bộ
-  const [departments, setDepartments] = useState<DepartmentItem[]>(() => initialMetaSnap?.departments ?? []);
-  const [userList, setUserList] = useState<UserProfile[]>(() => initialMetaSnap?.userList ?? []);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [userList, setUserList] = useState<UserProfile[]>([]);
 
   // Bộ lọc
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
@@ -122,13 +110,10 @@ export function useTrangQuanLyChamCong() {
         ]);
 
         const rawDepts = deptRes.data || [];
-        const nextDepts = Array.isArray(rawDepts) ? rawDepts : [];
-        setDepartments(nextDepts);
+        setDepartments(Array.isArray(rawDepts) ? rawDepts : []);
 
         const rawUsers = (usersRes.data as any)?.users || usersRes.data || [];
-        const nextUsers = Array.isArray(rawUsers) ? rawUsers : [];
-        setUserList(nextUsers);
-        setPageCache('quan-ly-cham-cong:meta', { departments: nextDepts, userList: nextUsers });
+        setUserList(Array.isArray(rawUsers) ? rawUsers : []);
       } catch (err) {
         console.error('Lỗi khi tải metadata:', err);
       }
@@ -137,20 +122,7 @@ export function useTrangQuanLyChamCong() {
   }, []);
 
   const fetchAttendanceList = useCallback(async () => {
-    const listCacheKey = `quan-ly-cham-cong:${currentPage}:${limit}:${resolvedFrom}:${resolvedTo}:${selectedDeptId}:${selectedStatus}:${selectedMethod}:${onlyFraud}`;
-    const cachedList = getPageCache<{
-      records: AttendanceHistoryItem[];
-      totalCount: number;
-      totalPages: number;
-    }>(listCacheKey);
-    if (cachedList) {
-      setRecords(cachedList.records);
-      setTotalCount(cachedList.totalCount);
-      setTotalPages(cachedList.totalPages);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
+    setIsLoading(true);
     try {
       const params: any = {
         trang: currentPage,
@@ -167,21 +139,17 @@ export function useTrangQuanLyChamCong() {
       const rawRecords = res.records || [];
       setRecords(rawRecords);
 
-      const nextTotalCount = res.pagination ? res.pagination.total : rawRecords.length;
-      const nextTotalPages = res.pagination ? res.pagination.totalPages || 1 : Math.ceil(rawRecords.length / limit) || 1;
-      setTotalCount(nextTotalCount);
-      setTotalPages(nextTotalPages);
-      setPageCache(listCacheKey, {
-        records: rawRecords,
-        totalCount: nextTotalCount,
-        totalPages: nextTotalPages,
-      });
+      if (res.pagination) {
+        setTotalCount(res.pagination.total);
+        setTotalPages(res.pagination.totalPages || 1);
+      } else {
+        setTotalCount(rawRecords.length);
+        setTotalPages(Math.ceil(rawRecords.length / limit) || 1);
+      }
     } catch (err: any) {
       console.error('Lỗi khi tải danh sách điểm danh:', err);
-      if (!cachedList) {
-        toast.error(err.response?.data?.message || 'Không thể tải lịch sử điểm danh toàn trường.');
-        setRecords([]);
-      }
+      toast.error(err.response?.data?.message || 'Không thể tải lịch sử điểm danh toàn trường.');
+      setRecords([]);
     } finally {
       setIsLoading(false);
     }

@@ -13,7 +13,6 @@ import { holidayApi, HolidayItem } from '@/services/ngayNghiLe.api';
 import { extractArray } from '@/services/ketNoiApi';
 import type { DepartmentItem, ShiftItem } from '@/types/index';
 import { isAdmin as checkIsAdmin, hasRole } from '@/utils/phanQuyen';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import { useSocketEvent } from '@/services/ketNoiSocket';
 import { toLocalIsoDate } from '@/pages/donNghiPhep/components/donNghiPhep.helpers';
 import { exportLeaveRequestsExcel } from '@/pages/donNghiPhep/components/xuatDonNghiPhepExcel';
@@ -41,16 +40,15 @@ export function useTrangDonNghiPhep() {
     );
   }, [canCreateLeave, user]);
 
-  // Trạng thái dữ liệu chính & phụ trợ (SWR: hiện ngay lần xem trước)
-  const initialLeaveSnap = getPageCache<LeaveRequestData[]>('don-nghi-phep:list');
-  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestData[]>(() => initialLeaveSnap ?? []);
+  // Trạng thái dữ liệu chính & phụ trợ
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestData[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [leaveBalance, setLeaveBalance] = useState<LeaveBalanceData | null>(null);
   const [schedules, setSchedules] = useState<any[]>([]);
   const [shifts, setShifts] = useState<ShiftItem[]>([]);
   const [teachers, setTeachers] = useState<Array<{ id: string; ho_ten: string; ma_can_bo?: string }>>([]);
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(() => !initialLeaveSnap);
+  const [loading, setLoading] = useState<boolean>(true);
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const requestsLoadingRef = useRef(false);
   const metadataLoadingRef = useRef(false);
@@ -100,24 +98,18 @@ export function useTrangDonNghiPhep() {
   const loadRequests = useCallback(async () => {
     if (requestsLoadingRef.current) return;
     requestsLoadingRef.current = true;
-    const cached = getPageCache<LeaveRequestData[]>('don-nghi-phep:list');
-    if (!cached) {
-      setLoading(true);
-    }
+    setLoading(true);
     try {
       const res = await leaveRequestApi.getLeaveRequests();
       const list = extractArray<LeaveRequestData>(res);
       setLeaveRequests(list);
-      setPageCache('don-nghi-phep:list', list);
       setRequestsError(null);
     } catch (err: any) {
       console.error('Error loading leave requests:', err);
-      if (!cached) {
-        setRequestsError(
-          'Không thể tải danh sách đơn xin nghỉ phép. Dữ liệu đã tải trước đó được giữ nguyên; hãy thử làm mới.'
-        );
-        toast.error('Không thể tải danh sách đơn xin nghỉ phép', { id: 'leave-requests-load-error' });
-      }
+      setRequestsError(
+        'Không thể tải danh sách đơn xin nghỉ phép. Dữ liệu đã tải trước đó được giữ nguyên; hãy thử làm mới.'
+      );
+      toast.error('Không thể tải danh sách đơn xin nghỉ phép', { id: 'leave-requests-load-error' });
     } finally {
       setLoading(false);
       requestsLoadingRef.current = false;

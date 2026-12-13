@@ -8,34 +8,22 @@ import {
   IntegrityCheckResponse,
 } from '@/services/nhatKyKiemToan.api';
 import { exportAuditLogsExcel } from '@/pages/heThong/components/nhatKyKiemToan.helpers';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 
 export function useTrangNhatKyKiemToan() {
   useAuthStore();
 
-  // Data States (SWR: hiện ngay lần xem trước)
-  const initialAuditKey = 'nhat-ky-kiem-toan:1:20:::::';
-  const initialAuditSnap = getPageCache<{
-    logs: AuditLogItem[];
-    totalRecords: number;
-    summaryCounts: { successCount: number; failedCount: number } | null;
-    pagination: AuditLogPagination;
-  }>(initialAuditKey);
-
-  const [logs, setLogs] = useState<AuditLogItem[]>(() => initialAuditSnap?.logs ?? []);
-  const [totalRecords, setTotalRecords] = useState<number>(() => initialAuditSnap?.totalRecords ?? 0);
-  const [isLoading, setIsLoading] = useState<boolean>(() => !initialAuditSnap);
-  const [pagination, setPagination] = useState<AuditLogPagination>(
-    () =>
-      initialAuditSnap?.pagination ?? {
-        page: 1,
-        limit: 20,
-        totalPages: 1,
-        totalDocs: 0,
-        hasNextPage: false,
-        hasPrevPage: false,
-      }
-  );
+  // Data States
+  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [totalRecords, setTotalRecords] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [pagination, setPagination] = useState<AuditLogPagination>({
+    page: 1,
+    limit: 20,
+    totalPages: 1,
+    totalDocs: 0,
+    hasNextPage: false,
+    hasPrevPage: false,
+  });
 
   // Filter States
   const [keyword, setKeyword] = useState<string>('');
@@ -64,30 +52,12 @@ export function useTrangNhatKyKiemToan() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const [summaryCounts, setSummaryCounts] = useState<{ successCount: number; failedCount: number } | null>(
-    () => initialAuditSnap?.summaryCounts ?? null
-  );
+  const [summaryCounts, setSummaryCounts] = useState<{ successCount: number; failedCount: number } | null>(null);
   const fetchSeqRef = useRef(0);
 
   const fetchAuditLogs = useCallback(async () => {
     const reqSeq = ++fetchSeqRef.current;
-    const auditCacheKey = `nhat-ky-kiem-toan:${currentPage}:${pageSize}:${keyword.trim()}:${selectedStatus}:${selectedTargetType}:${startDate}:${endDate}`;
-    const cachedAudit = getPageCache<{
-      logs: AuditLogItem[];
-      totalRecords: number;
-      summaryCounts: { successCount: number; failedCount: number } | null;
-      pagination: AuditLogPagination;
-    }>(auditCacheKey);
-
-    if (cachedAudit) {
-      setLogs(cachedAudit.logs);
-      setTotalRecords(cachedAudit.totalRecords);
-      setSummaryCounts(cachedAudit.summaryCounts);
-      setPagination(cachedAudit.pagination);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
+    setIsLoading(true);
     try {
       const params: any = {
         trang: currentPage,
@@ -102,27 +72,18 @@ export function useTrangNhatKyKiemToan() {
 
       const res = await auditLogApi.getAuditLogs(params);
       if (reqSeq !== fetchSeqRef.current) return;
-      const nextLogs = res.logs || [];
-      const nextTotal = res.totalRecords || 0;
-      const nextSummary = res.summary
-        ? { successCount: res.summary.successCount, failedCount: res.summary.failedCount }
-        : null;
-      setLogs(nextLogs);
-      setTotalRecords(nextTotal);
-      setSummaryCounts(nextSummary);
+      setLogs(res.logs || []);
+      setTotalRecords(res.totalRecords || 0);
+      setSummaryCounts(
+        res.summary
+          ? { successCount: res.summary.successCount, failedCount: res.summary.failedCount }
+          : null
+      );
       setPagination(res.pagination);
-      setPageCache(auditCacheKey, {
-        logs: nextLogs,
-        totalRecords: nextTotal,
-        summaryCounts: nextSummary,
-        pagination: res.pagination,
-      });
     } catch (err: any) {
       if (reqSeq !== fetchSeqRef.current) return;
       console.error('Lỗi khi tải nhật ký kiểm toán:', err);
-      if (!cachedAudit) {
-        toast.error(err.response?.data?.message || 'Không thể tải nhật ký kiểm toán.');
-      }
+      toast.error(err.response?.data?.message || 'Không thể tải nhật ký kiểm toán.');
     } finally {
       if (reqSeq === fetchSeqRef.current) {
         setIsLoading(false);

@@ -6,7 +6,6 @@ import { extractArray } from '@/services/ketNoiApi';
 import { useAuthStore } from '@/stores/useXacThucStore';
 import { hasRole, isSuperAdmin, canManageSubjects } from '@/utils/phanQuyen';
 import { parseSearchQuery } from '@/utils/timKiem';
-import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import { ScheduleItem, ShiftItem, SubjectItem, UserProfile, DepartmentItem } from '@/types/index';
 import {
   ViewMode,
@@ -78,39 +77,23 @@ export function useTrangLichTrinh() {
   const [tablePage, setTablePage] = useState<number>(1);
   const [tablePageSize, setTablePageSize] = useState<number>(10);
 
-  const initialScheduleSnap = getPageCache<ScheduleItem[]>('lich-trinh:items');
-  const initialScheduleMetaSnap = getPageCache<{
-    shifts: ShiftItem[];
-    subjects: SubjectItem[];
-    lecturers: UserProfile[];
-    departments: DepartmentItem[];
-    holidays: HolidayItem[];
-  }>('lich-trinh:meta');
-
-  const [schedules, setSchedules] = useState<ScheduleItem[]>(() => initialScheduleSnap ?? []);
-  const [shifts, setShifts] = useState<ShiftItem[]>(() => initialScheduleMetaSnap?.shifts ?? []);
-  const [subjects, setSubjects] = useState<SubjectItem[]>(() => initialScheduleMetaSnap?.subjects ?? []);
-  const [lecturers, setLecturers] = useState<UserProfile[]>(() => initialScheduleMetaSnap?.lecturers ?? []);
-  const [departments, setDepartments] = useState<DepartmentItem[]>(() => initialScheduleMetaSnap?.departments ?? []);
-  const [holidays, setHolidays] = useState<HolidayItem[]>(() => initialScheduleMetaSnap?.holidays ?? []);
-  const [loading, setLoading] = useState<boolean>(() => !initialScheduleSnap);
+  const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [shifts, setShifts] = useState<ShiftItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [lecturers, setLecturers] = useState<UserProfile[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const loadSchedules = useCallback(async () => {
-    const cached = getPageCache<ScheduleItem[]>('lich-trinh:items');
-    if (!cached) {
-      setLoading(true);
-    }
+    setLoading(true);
     try {
       const res = await scheduleApi.getSchedules({ gioi_han: 1000 });
-      const nextSchedules = extractArray<ScheduleItem>(res);
-      setSchedules(nextSchedules);
-      setPageCache('lich-trinh:items', nextSchedules);
+      setSchedules(extractArray<ScheduleItem>(res));
     } catch (err: any) {
       console.error('Error fetching schedules:', err);
-      if (!cached) {
-        toast.error('Không thể tải danh sách thời khóa biểu');
-        setSchedules([]);
-      }
+      toast.error('Không thể tải danh sách thời khóa biểu');
+      setSchedules([]);
     } finally {
       setLoading(false);
     }
@@ -134,7 +117,6 @@ export function useTrangLichTrinh() {
       if (meta.lecturers.length > 0) setLecturers(meta.lecturers);
       if (meta.departments.length > 0) setDepartments(meta.departments);
       if (meta.holidays.length > 0) setHolidays(meta.holidays);
-      setPageCache('lich-trinh:meta', meta);
     } catch (err) {
       console.error('Error fetching meta:', err);
     }

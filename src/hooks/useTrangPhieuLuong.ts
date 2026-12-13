@@ -9,7 +9,6 @@ import {
   PayrollSummaryData,
 } from '../services/phieuLuong.api';
 import { hasRole, isAdmin } from '../utils/phanQuyen';
-import { getPageCache, setPageCache } from '../utils/boNhoDemTrang';
 import { isSystemAdminUser } from '../pages/tienLuong/components/phieuLuong.helpers';
 import { useThaoTacPhieuLuong } from './useThaoTacPhieuLuong';
 
@@ -44,9 +43,9 @@ export function useTrangPhieuLuong() {
   const [selectedMonth, setSelectedMonth] = useState<number>(today.getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(today.getFullYear());
 
-  const initialTab: 'all-payrolls' | 'my-payroll' =
-    hasNoPersonalPayslip || canManagePayroll ? 'all-payrolls' : 'my-payroll';
-  const [activeTab, setActiveTab] = useState<'all-payrolls' | 'my-payroll'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'all-payrolls' | 'my-payroll'>(
+    hasNoPersonalPayslip || canManagePayroll ? 'all-payrolls' : 'my-payroll'
+  );
 
   useEffect(() => {
     if (hasNoPersonalPayslip && activeTab === 'my-payroll') {
@@ -58,18 +57,11 @@ export function useTrangPhieuLuong() {
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
-  const initialPayrollKey = `phieu-luong:${initialTab}:${today.getMonth() + 1}:${today.getFullYear()}:ALL:ALL`;
-  const initialPayrollSnap = getPageCache<{
-    payrolls?: PayrollRecord[];
-    summary?: PayrollSummaryData | null;
-    myPayroll?: PayrollRecord | null;
-  }>(initialPayrollKey);
-
-  const [payrolls, setPayrolls] = useState<PayrollRecord[]>(() => initialPayrollSnap?.payrolls ?? []);
-  const [myPayroll, setMyPayroll] = useState<PayrollRecord | null>(() => initialPayrollSnap?.myPayroll ?? null);
-  const [summary, setSummary] = useState<PayrollSummaryData | null>(() => initialPayrollSnap?.summary ?? null);
+  const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
+  const [myPayroll, setMyPayroll] = useState<PayrollRecord | null>(null);
+  const [summary, setSummary] = useState<PayrollSummaryData | null>(null);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(() => !initialPayrollSnap);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -88,22 +80,7 @@ export function useTrangPhieuLuong() {
   }, []);
 
   const fetchData = useCallback(async () => {
-    const payrollCacheKey = `phieu-luong:${activeTab}:${selectedMonth}:${selectedYear}:${selectedDepartment}:${selectedStatus}`;
-    const cachedPayroll = getPageCache<{
-      payrolls?: PayrollRecord[];
-      summary?: PayrollSummaryData | null;
-      myPayroll?: PayrollRecord | null;
-    }>(payrollCacheKey);
-
-    if (cachedPayroll) {
-      if (cachedPayroll.payrolls !== undefined) setPayrolls(cachedPayroll.payrolls);
-      if (cachedPayroll.summary !== undefined) setSummary(cachedPayroll.summary);
-      if (cachedPayroll.myPayroll !== undefined) setMyPayroll(cachedPayroll.myPayroll);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
-
+    setIsLoading(true);
     try {
       if (canManagePayroll && activeTab === 'all-payrolls') {
         const [records, sum] = await Promise.all([
@@ -121,19 +98,15 @@ export function useTrangPhieuLuong() {
         ]);
         setPayrolls(records);
         setSummary(sum);
-        setPageCache(payrollCacheKey, { payrolls: records, summary: sum });
       }
 
       if (activeTab === 'my-payroll') {
         const mine = await payrollApi.getMyPayroll(selectedMonth, selectedYear);
         setMyPayroll(mine);
-        setPageCache(payrollCacheKey, { myPayroll: mine });
       }
     } catch (err: any) {
       console.error('Lỗi khi tải bảng lương:', err);
-      if (!cachedPayroll) {
-        toast.error(err.response?.data?.message || 'Không thể tải bảng lương.');
-      }
+      toast.error(err.response?.data?.message || 'Không thể tải bảng lương.');
     } finally {
       setIsLoading(false);
     }
