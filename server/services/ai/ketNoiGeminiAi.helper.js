@@ -116,7 +116,7 @@ const getGeminiChatModelChain = (explicitModel = null, apiKey = null) => {
         safeEnvModel,
         workingModel,
         'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
+        'gemini-3.5-flash-lite',
         'gemini-2.0-flash',
         'gemini-flash-latest',
       ].filter(Boolean)

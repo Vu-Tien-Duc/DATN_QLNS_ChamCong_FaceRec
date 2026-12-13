@@ -1,46 +1,50 @@
-# Hướng Dẫn Triển Khai Hệ Thống Lên VPS Ubuntu 22.04 LTS (1 Lệnh Ăn Luôn)
+# Hướng Dẫn Triển Khai Hệ Thống Lên VPS Ubuntu 22.04 LTS
 
-Tài liệu này hướng dẫn triển khai trọn bộ **Hệ Thống Chấm Công Nhân Sự Nhận Diện Khuôn Mặt** theo **kiến trúc Hybrid** tối ưu cho gói **VPS Việt Nam 2 (2 vCPU / 2 GB RAM / 30 GB SSD / Ubuntu 22.04 LTS)**:
-- **Trên VPS (5 container nhẹ ~900 MB – 1.15 GB RAM):** `caddy` (Auto HTTPS SSL), `web` (Node.js Express + React SPA + Socket.IO), `face-service` (FastAPI + InsightFace `buffalo_s`), `minio` (lưu ảnh khuôn mặt), `redis` (hàng đợi BullMQ).
-- **SQL Server tách ra Cloud miễn phí:** **Azure SQL Database Free** (khuyến nghị) hoặc **Somee MSSQL** — giúp VPS 2 GB RAM chạy cực thoáng, không bao giờ gặp lỗi thiếu RAM 2 GB của SQL Server Linux.
+Tài liệu này tổng hợp đầy đủ quy trình thực tế triển khai **Hệ Thống Chấm Công Nhân Sự Nhận Diện Khuôn Mặt** theo **kiến trúc Hybrid** tối ưu cho gói **VPS Việt Nam 2 (2 vCPU / 2 GB RAM / 30 GB SSD / Ubuntu 22.04 LTS)**:
+- **Trên VPS (5 container nhẹ ~900 MB – 1.15 GB RAM):**
+  - `caddy` (`caddy:2-alpine`): Reverse Proxy + tự động cấp & gia hạn SSL HTTPS (Let's Encrypt) để trình duyệt cho phép mở **Camera**.
+  - `web` (`node:22-alpine`): Backend Express + Frontend React (`dist`) + WebSocket Socket.IO.
+  - `face-service` (`python:3.12-slim`): FastAPI + InsightFace (`buffalo_s` CPU, không cần GPU).
+  - `minio` (`pgsty/minio:latest`): Lưu trữ ảnh khuôn mặt & tài liệu.
+  - `redis` (`redis:7-alpine`): Hàng đợi chấm công BullMQ, token blacklist và bộ đệm danh mục (`noeviction`, 64 MB).
+- **SQL Server tách ra Cloud miễn phí:** **Somee.com Free MS SQL 2022 Express** (khuyến nghị cho đồ án — không cần thẻ Visa) hoặc **Azure SQL Database Free**.
 
 ---
 
-## Bước 1: Tạo Cloud SQL Server Miễn Phí (5 phút)
+## Bước 1: Tạo Cloud SQL Server Miễn Phí Trên Somee.com (2 phút)
 
-### Cách A (Khuyến nghị): Azure SQL Database Free Offer
-1. Đăng nhập [Azure Portal](https://portal.azure.com) (tài khoản sinh viên GitHub Student Pack / Azure for Students hoặc tài khoản cá nhân).
-2. Tìm **SQL databases** → bấm **Create**.
-3. Ở mục **Want to try Azure SQL Database for free?**, chọn **Apply offer** (miễn phí 100.000 vCore giây/tháng + 32 GB lưu trữ).
-4. Tạo **SQL Server** mới (chọn Region gần Việt Nam như **Southeast Asia (Singapore)**):
-   - Đặt tên Server (ví dụ: `datn-chamcong-sql` → host sẽ là `datn-chamcong-sql.database.windows.net`).
-   - Authentication method: chọn **Use SQL authentication** → đặt `Server admin login` (ví dụ: `sqladmin`) và mật khẩu mạnh.
-5. Đặt **Database name**: `DATN_QLNS_ChamCong_FaceRec`.
-6. Ở tab **Networking**:
-   - Connectivity method: **Public endpoint**.
-   - **Quan trọng:** Sau khi tạo xong, vào tài nguyên SQL Server → **Security → Networking** → thêm **Firewall rule** cho phép **IP công khai của VPS** (Start IP = End IP = IP VPS của bạn).
-7. Ghi lại 4 thông số: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (với Azure SQL luôn đặt `DB_ENCRYPT=true`, `DB_TRUST_SERVER_CERTIFICATE=false`).
+1. Truy cập [somee.com](https://somee.com) → bấm **Start shopping** → chọn gói **Free hosting package (`$0.00/mo`)** → **Checkout (`$0.00`)** và tạo tài khoản (không cần thẻ ngân hàng).
+2. Đăng nhập **Control Panel** → menu bên trái chọn **MS SQL → Databases → `+ Create database`**:
+   - **MS SQL plan:** `Free hosting package`
+   - **Database name:** `DATN_QLNS_ChamCong`
+   - **MS SQL Login:** `- Generate new login -`
+   - **MS SQL Server version:** `MS SQL 2022 Express`
+   - Bấm **`CREATE DATABASE`** và chờ 1–2 phút.
+3. Lưu lại 4 thông số hiển thị sau khi tạo:
+   - `DB_HOST`: `DATN_QLNS_ChamCong.mssql.somee.com`
+   - `DB_NAME`: `DATN_QLNS_ChamCong`
+   - `DB_USER`: Login vừa tự sinh (VD: `vuduc_SQLLogin_1`)
+   - `DB_PASSWORD`: Mật khẩu vừa tự sinh
 
-### Cách B (Không cần thẻ thanh toán): Somee.com Free MSSQL
-1. Đăng ký tài khoản miễn phí tại [somee.com](https://somee.com) → tạo 1 MS SQL Database miễn phí.
-2. Lấy thông tin `Server/Host`, `Database Name`, `Login`, `Password` từ mục Connection String của Somee.
-3. Khi nhập vào `deploy.sh`, nếu gặp lỗi chứng chỉ SSL với Somee thì chọn `DB_ENCRYPT=true` và `DB_TRUST_SERVER_CERTIFICATE=true` (hoặc `DB_ENCRYPT=false`).
+*(Tùy chọn: nếu dùng **Azure SQL Database Free**, cần mở Firewall cho IP công khai của VPS và đặt `DB_ENCRYPT=true`, `DB_TRUST_SERVER_CERTIFICATE=false`).*
 
 ---
 
 ## Bước 2: Trỏ Tên Miền (DNS) Về IP VPS
 
-Vào trang quản lý DNS của nhà cung cấp tên miền (Cloudflare, Mắt Bão, Tenten, Namecheap...):
-1. Tạo bản ghi **A**:
-   - **Name/Host:** `@` (cho domain gốc `tenmien.com`) hoặc subdomain (ví dụ `chamcong` cho `chamcong.tenmien.com`).
-   - **Value/IPv4:** IP công khai của VPS.
-2. **Nếu dùng Cloudflare:** Bấm tắt biểu tượng **đám mây cam** (chuyển sang **DNS only / mây xám**) ít nhất ở lần chạy đầu để **Caddy** tự xin chứng chỉ SSL Let's Encrypt thành công.
+Vào trang quản lý DNS của nhà cung cấp tên miền (Nhân Hòa / P.A Việt Nam / Cloudflare...):
+1. Thêm bản ghi **`A`**:
+   - **Host / Name:** `@` (cho tên miền chính, VD: `qlsngoldeye.io.vn`)
+   - **Loại (Type):** `A`
+   - **Giá trị (Value):** IPv4 công khai của VPS
+   - **TTL:** `300` (hoặc mặc định)
+2. Bấm **Lưu cấu hình**. *(Nếu dùng Cloudflare, tạm tắt mây cam sang **DNS only** để Caddy cấp SSL Let's Encrypt).*
 
 ---
 
 ## Bước 3: Chạy 1 Lệnh Deploy Trên VPS Ubuntu 22.04
 
-Kết nối SSH vào VPS Ubuntu 22.04 của bạn và chạy:
+SSH vào VPS từ PowerShell trên Windows (`ssh root@<IP_VPS>`) và chạy:
 
 ```bash
 git clone https://github.com/Vu-Tien-Duc/DATN_QLNS_ChamCong_FaceRec.git
@@ -48,50 +52,137 @@ cd DATN_QLNS_ChamCong_FaceRec
 sudo bash deploy.sh qlsngoldeye.io.vn
 ```
 
-Script `deploy.sh` sẽ tự động thực hiện toàn bộ:
-1. Kiểm tra cổng `80/443` và xác minh DNS domain đã trỏ đúng IP VPS chưa.
-2. Tự động tạo **Swap 3 GB** để build Docker mượt mà trên VPS 2 GB RAM.
-3. Tự động cài **Docker Engine + Compose v2** qua `apt` và mở cổng `80/443` trên tường lửa **UFW** (nếu đang bật).
-4. Tự động sinh các khóa bảo mật (`JWT_SECRET`, `BIOMETRIC_ENCRYPTION_KEY`, `FACE_SERVICE_API_KEY`...) chuẩn production và hỏi bạn nhập 4 thông số Cloud SQL Server (cùng tùy chọn `GEMINI_API_KEY`).
-5. Build và khởi chạy 5 container (`face-service`, `redis`, `minio`, `web`, `caddy`). *(Lần đầu mất khoảng 3–6 phút để tải model nhận diện `buffalo_s` ~159 MB về volume; từ lần sau khởi động chỉ mất vài giây).*
-6. Tự động nạp toàn bộ bảng 3NF từ `docs/schema_3nf_sqlserver.sql` lên Cloud SQL Server và **seed dữ liệu mẫu demo**.
+Khi script hỏi thông tin kết nối **Somee.com**, nhập đúng như sau:
+- `DB_HOST`: `DATN_QLNS_ChamCong.mssql.somee.com`
+- `DB_PORT`: bấm **Enter** (`1433`)
+- `DB_NAME`: `DATN_QLNS_ChamCong`
+- `DB_USER`: Login Somee của bạn
+- `DB_PASSWORD`: Mật khẩu Somee của bạn *(ẩn khi gõ)*
+- `DB_ENCRYPT`: **`false`**
+- `DB_TRUST_SERVER_CERTIFICATE`: **`true`**
+- `GEMINI_API_KEY`: dán API key nếu dùng Trợ lý AI, hoặc bấm **Enter** bỏ qua
 
-Sau khi hoàn tất, truy cập trình duyệt:
-- **Ứng dụng (HTTPS có khóa SSL để mở Camera):** `https://qlsngoldeye.io.vn`
-- **Kiểm tra trạng thái hệ thống:** `https://qlsngoldeye.io.vn/suc-khoe`
+Script [`deploy.sh`](../deploy.sh) sẽ tự động:
+1. Kiểm tra cổng `80/443` và xác minh DNS bản ghi `A` đã trỏ đúng IP VPS chưa.
+2. Tạo **Swap 3 GB** (chống tràn RAM khi build Docker trên VPS 2 GB RAM).
+3. Cài **Docker Engine + Compose v2** và mở cổng `80/443` trên tường lửa **UFW**.
+4. Tự động sinh file `.env` chuẩn production với đầy đủ khóa bảo mật >= 32 ký tự.
+5. Build & khởi chạy 5 container (`face-service`, `redis`, `minio`, `web`, `caddy`). *(Lần đầu mất khoảng 3–6 phút để build và tải model `buffalo_s` ~159 MB về volume).*
+6. Tự động nạp 26 khối lệnh SQL 3NF từ `docs/schema_3nf_sqlserver.sql` lên Somee và seed dữ liệu mẫu.
+
+Kiểm tra sau khi hoàn tất:
+- **Trang web HTTPS:** `https://qlsngoldeye.io.vn`
+- **Kiểm tra sức khỏe hệ thống:** `https://qlsngoldeye.io.vn/suc-khoe`
 
 ---
 
-## Các Lệnh Quản Trị Thường Dùng
+## Bước 4 (Tùy Chọn): Chuyển Dữ Liệu Thật Từ Máy Windows Lên VPS & Dùng Chung 1 CSDL
 
+Nếu bạn muốn web VPS chạy bằng **dữ liệu thật đang có trên máy Windows** (và khi sửa ở máy local hay VPS đều cập nhật tức thì trên cùng 1 CSDL Somee):
+
+### 4.1. Chuyển toàn bộ 23 bảng SQL Server + xuất tệp ảnh MinIO (chạy trên máy Windows)
 ```bash
-# 1. Cập nhật code mới từ GitHub (KHÔNG mất dữ liệu DB, KHÔNG hỏi lại .env)
-git pull && sudo bash deploy.sh
+node server/utils/chuyenDuLieuLenCloud.js --export-minio
+```
+*(Bấm Enter dùng mặc định cho thông số Somee, chỉ cần dán `Cloud DB_PASSWORD`).*
 
-# 2. Xem log realtime của backend và dịch vụ nhận diện khuôn mặt
+### 4.2. Đẩy ảnh MinIO lên VPS và nạp vào bucket
+Trên máy Windows:
+```bash
+scp -r minio-export root@<IP_VPS>:~/DATN_QLNS_ChamCong_FaceRec/
+```
+Trên VPS:
+```bash
+cd ~/DATN_QLNS_ChamCong_FaceRec
+source .env
+docker compose -f docker-compose.vps.yml cp minio-export/. minio:/tmp/minio-import/
+docker compose -f docker-compose.vps.yml exec -T minio sh -c \
+  "mc alias set local http://localhost:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" && mc mb --ignore-existing local/${MINIO_BUCKET_NAME:-datn-qlns-storage} && mc mirror /tmp/minio-import local/${MINIO_BUCKET_NAME:-datn-qlns-storage} && rm -rf /tmp/minio-import"
+rm -rf minio-export
+```
+*(Sau khi kiểm tra ảnh hiển thị tốt trên web, xóa thư mục tạm `minio-export/` trên máy Windows).*
+
+### 4.3. Đồng bộ khóa mã hóa khuôn mặt (`BIOMETRIC_ENCRYPTION_KEY`) lên VPS
+Copy trọn vẹn chuỗi 64 ký tự `BIOMETRIC_ENCRYPTION_KEY` trong `.env` máy Windows, rồi chạy trên VPS:
+```bash
+read -rp "Dan BIOMETRIC_ENCRYPTION_KEY (64 ky tu): " BIO_KEY
+# (Dán 64 ký tự khóa rồi bấm Enter, sau đó chạy 2 dòng dưới)
+sed -i "s|^BIOMETRIC_ENCRYPTION_KEY=.*|BIOMETRIC_ENCRYPTION_KEY=${BIO_KEY}|" .env
+docker compose -f docker-compose.vps.yml up -d --force-recreate web
+```
+
+### 4.4. Trỏ máy Windows dùng chung CSDL Somee với VPS
+Trong file `.env` trên máy Windows, cập nhật phần `DB_*`:
+```env
+DB_HOST=DATN_QLNS_ChamCong.mssql.somee.com
+DB_PORT=1433
+DB_NAME=DATN_QLNS_ChamCong
+DB_USER=vuduc_SQLLogin_1
+DB_PASSWORD=<MAT_KHAU_SOMEE>
+# DB_INSTANCE=VUDUC
+DB_ENCRYPT=false
+DB_TRUST_SERVER_CERTIFICATE=true
+```
+
+---
+
+## Tối Ưu Hiệu Năng Khi Tách SQL Server Ra Cloud
+
+Hệ thống đã tích hợp sẵn 3 lớp tối ưu độ trễ cho mô hình Hybrid (VPS + Remote SQL Server):
+- **Giữ ấm Connection Pool (`server/config/db.js`)**: Mặc định `DB_POOL_MIN=4`, `DB_POOL_MAX=20`, `DB_POOL_IDLE=120000` (2 phút), `DB_POOL_EVICT=30000` (30 giây) để tránh bắt tay lại TCP/TLS/TDS liên tục. Nếu gói Cloud SQL Free/Serverless giới hạn kết nối thấp, có thể đặt thêm `DB_POOL_MIN=1` (hoặc `0`) trong `.env`.
+- **Auth In-Flight Deduplication (`server/middlewares/xacThuc.middleware.js`)**: Cache thông tin xác thực 60 giây kèm tự động xóa qua Sequelize hooks khi đổi quyền/khóa tài khoản; gộp các request đồng thời cùng `userId` thành 1 câu truy vấn DB duy nhất.
+- **Redis Catalog Cache (`server/utils/boNhoDemDanhMuc.js`)**: Đệm đúng 5 khóa danh mục cố định (`ca_lam_viec`, `ngay_nghi_le`, cây/danh sách/cạnh `phong_ban`, tổng dung lượng < 500 KB, an toàn với `noeviction`), duyệt cây phòng ban bằng BFS trên RAM và tự động xóa cache tức thì (kể cả cross-service khi sửa nhân sự/môn học).
+- **Frontend Catalog Cache & Gộp API (`src/utils/boNhoDemApi.ts`, `src/hooks/useTrangTongQuan.ts`)**: Cache ngắn 60 giây cho 5 endpoint danh mục trên RAM trình duyệt (tách biệt hoàn toàn luồng Refresh Token 401, tự xóa khi mutation/logout) và gộp truy vấn chấm công hôm nay từ truy vấn 7 ngày trên Trang Tổng quan.
+
+---
+
+## Quy Trình Cập Nhật Code & Quản Trị Hàng Ngày
+
+### Cập nhật code mới từ GitHub lên VPS
+Sau khi sửa code và `git push` từ máy Windows, SSH vào VPS và chạy:
+```bash
+# Cách chuẩn (an toàn nhất — tự giữ nguyên .env và CSDL thật, không seed đè):
+cd ~/DATN_QLNS_ChamCong_FaceRec && git pull && sudo bash deploy.sh
+
+# Cách siêu nhanh (~20-30s, khi chỉ sửa code React/Node.js):
+cd ~/DATN_QLNS_ChamCong_FaceRec && git pull && docker compose -f docker-compose.vps.yml up -d --build web
+```
+
+### Các lệnh quản trị hữu ích trên VPS
+```bash
+# Xem trạng thái 5 container
+docker compose -f docker-compose.vps.yml ps
+
+# Xem log realtime của backend và dịch vụ nhận diện khuôn mặt
 docker compose -f docker-compose.vps.yml logs -f web face-service
 
-# 3. Xem mức sử dụng RAM/CPU thực tế của 5 container
+# Xem mức RAM/CPU thực tế
 docker stats --no-stream
 
-# 4. Reset sạch CSDL và nạp lại dữ liệu mẫu demo (dùng trước buổi bảo vệ đồ án)
-sudo bash deploy.sh --reset-db
+# Dọn các Docker image cũ giải phóng ổ đĩa 30 GB
+docker image prune -f
 
-# 5. Bật Swagger UI (/tai-lieu-api) trên bản demo khi giảng viên muốn xem API
+# Bật Swagger UI (/tai-lieu-api) khi giảng viên muốn xem tài liệu API
 sed -i 's/^ENABLE_SWAGGER_PROD=.*/ENABLE_SWAGGER_PROD=true/' .env
-docker compose -f docker-compose.vps.yml up -d web
+docker compose -f docker-compose.vps.yml up -d --force-recreate web
+
+# Reset sạch CSDL và nạp lại dữ liệu mẫu demo (cẩn thận: xóa dữ liệu hiện tại)
+sudo bash deploy.sh --reset-db
 ```
 
 ---
 
 ## Xử Lý Nhanh Các Lỗi Thường Gặp
 
-- **Lỗi kết nối SQL Server (`ETIMEOUT` / `ELOGIN`):** Kiểm tra lại Firewall trên Azure SQL đã thêm đúng IP công khai của VPS chưa (`curl -4 ifconfig.me`).
-- **Trình duyệt báo chưa có HTTPS hoặc không mở được Camera:** Kiểm tra lại bản ghi DNS `A` đã trỏ đúng IP VPS và tắt mây cam Cloudflare chưa, sau đó xem log Caddy:
+- **Lỗi `HTTP ERROR 502` sau khi sửa `.env`:** Container `web` đang bị dừng do lỗi cấu hình (thường là `BIOMETRIC_ENCRYPTION_KEY` thiếu ký tự < 32 ký tự). Kiểm tra ngay bằng:
+  ```bash
+  docker compose -f docker-compose.vps.yml logs --tail=30 web
+  ```
+- **Trình duyệt không mở được Camera / chưa có khóa HTTPS:** Kiểm tra bản ghi DNS `A` đã trỏ đúng IP VPS chưa và xem log Caddy:
   ```bash
   docker compose -f docker-compose.vps.yml logs --tail=50 caddy
   ```
-- **Cổng 80/443 bị chiếm bởi Nginx/Apache có sẵn trên VPS:** Tắt dịch vụ cũ trước khi chạy lại `deploy.sh`:
+- **Cổng 80/443 bị chiếm bởi Nginx/Apache:**
   ```bash
   sudo systemctl stop nginx apache2 && sudo systemctl disable nginx apache2
   ```

@@ -59,6 +59,11 @@ Hệ thống được xây dựng theo kiến trúc **3 tầng tách biệt (Ful
 - **Bảo vệ dữ liệu cá nhân (NĐ 13/2023/NĐ-CP):** Cấm tự đăng ký/tự xóa Face ID; yêu cầu đồng thuận sinh trắc học; lưu vết đầy đủ.
 - **Nhật ký kiểm toán bất biến:** Chuỗi băm **SHA-256 Hash Chain** liên kết từng bản ghi audit để phát hiện chỉnh sửa trái phép trong CSDL.
 
+### 3.5. Tối Ưu Hiệu Năng & Độ Trễ Cloud DB
+- **Tầng kết nối & xác thực:** Sequelize Pool giữ kết nối nóng (`min=4`, `idle=120s`, `evict=30s`, tùy biến qua `DB_POOL_*` ENV); middleware xác thực cache 60s tích hợp in-flight deduplication và version guard chống race condition khi khóa tài khoản/đổi quyền.
+- **Tầng bộ đệm danh mục Redis (`boNhoDemDanhMuc.js`):** Cache 5 khóa danh mục cố định (`ca_lam_viec`, `ngay_nghi_le`, cây/danh sách/cạnh `phong_ban`, TTL 180–300s) kèm duyệt BFS cây đơn vị trên RAM thay cho vòng lặp SQL tuần tự; tự động vô hiệu hóa tức thì (Zero Stale Write) kể cả cross-service khi thêm/sửa/xóa nhân sự hoặc môn học; giữ nguyên Redis `noeviction` bảo vệ BullMQ và token blacklist.
+- **Tầng Frontend (`boNhoDemApi.ts` & `useTrangTongQuan.ts`):** Wrapper cache bộ nhớ 60s cho 5 danh mục ít đổi (tách biệt hoàn toàn luồng Refresh Token 401, clone dữ liệu chống mutation, tự xóa khi mutation/logout) và gộp an toàn dữ liệu chấm công hôm nay từ truy vấn 7 ngày trên Trang Tổng quan.
+
 ---
 
 ## 4. Kết Quả Kiểm Chứng Kỹ Thuật

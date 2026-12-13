@@ -3,6 +3,11 @@ const { Op } = require('sequelize');
 const { NgayNghiLe, NhatKyKiemToan } = require('../../models');
 const ServiceError = require('../../utils/loiNghiepVu');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
+const {
+  CATALOG_CACHE_KEYS,
+  getOrSetCatalogCache,
+  invalidateCatalogKeys,
+} = require('../../utils/boNhoDemDanhMuc');
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -26,23 +31,36 @@ const recordHolidayAudit = (currentUser, action, holidayId, detail) => {
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 };
 
-// Lấy danh sách ngày nghỉ lễ (hỗ trợ lọc theo năm, bao gồm kỳ nghỉ vắt qua 2 năm)
+// Lấy danh sách ngày nghỉ lễ (cache 1 key HOLIDAYS_ALL 300s, lọc theo năm trên RAM kể cả kỳ nghỉ vắt qua 2 năm)
 const getHolidays = async (query = {}) => {
   const year = query.nam;
   const trimmedYear = year !== undefined && year !== null ? String(year).trim() : '';
-  const where = {};
+  let filterYearNum = null;
   if (trimmedYear !== '' && trimmedYear.toLowerCase() !== 'all') {
     const yearNum = Number(trimmedYear);
     if (!Number.isInteger(yearNum) || yearNum < 1900 || yearNum > 2100) {
       throw new ServiceError('Tham số năm (nam) không hợp lệ.', 400, 'INVALID_YEAR');
     }
-    where.ngay_bat_dau = { [Op.lte]: `${yearNum}-12-31` };
-    where.ngay_ket_thuc = { [Op.gte]: `${yearNum}-01-01` };
+    filterYearNum = yearNum;
   }
 
-  return NgayNghiLe.findAll({
-    where,
-    order: [['ngay_bat_dau', 'ASC']],
+  const allHolidays = await getOrSetCatalogCache(CATALOG_CACHE_KEYS.HOLIDAYS_ALL, 300, async () => {
+    const rows = await NgayNghiLe.findAll({
+      order: [['ngay_bat_dau', 'ASC']],
+    });
+    return rows.map((row) => (typeof row.toJSON === 'function' ? row.toJSON() : row));
+  });
+
+  if (filterYearNum === null) {
+    return allHolidays;
+  }
+
+  const yearStart = `${filterYearNum}-01-01`;
+  const yearEnd = `${filterYearNum}-12-31`;
+  return allHolidays.filter((item) => {
+    const start = String(item.ngay_bat_dau || '').slice(0, 10);
+    const end = String(item.ngay_ket_thuc || '').slice(0, 10);
+    return start <= yearEnd && end >= yearStart;
   });
 };
 
@@ -107,6 +125,7 @@ const createHoliday = async (data = {}, currentUser = null) => {
     huong_luong: isPaid,
     mo_ta: description,
   });
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.HOLIDAYS_ALL);
   recordHolidayAudit(currentUser, 'CREATE_HOLIDAY', created.id, {
     ten_ngay_le: created.ten_ngay_le,
     ngay_bat_dau: created.ngay_bat_dau,
@@ -155,6 +174,7 @@ const updateHoliday = async (id, data = {}, currentUser = null) => {
   if (mo_ta !== undefined) holiday.mo_ta = mo_ta && String(mo_ta).trim() ? String(mo_ta).trim() : null;
 
   await holiday.save();
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.HOLIDAYS_ALL);
   recordHolidayAudit(currentUser, 'UPDATE_HOLIDAY', holiday.id, { updatedFields: Object.keys(data) });
   return holiday;
 };
@@ -163,6 +183,7 @@ const updateHoliday = async (id, data = {}, currentUser = null) => {
 const deleteHoliday = async (id, currentUser = null) => {
   const holiday = await getHolidayById(id);
   await holiday.destroy();
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.HOLIDAYS_ALL);
   recordHolidayAudit(currentUser, 'DELETE_HOLIDAY', id, { ten_ngay_le: holiday.ten_ngay_le });
   return holiday;
 };

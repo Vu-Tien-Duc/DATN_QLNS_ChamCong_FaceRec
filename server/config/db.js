@@ -32,6 +32,16 @@ if (dbInstance) {
   dialectOptions.instanceName = dbInstance;
 }
 
+const parsePositiveInt = (rawValue, fallback, minAllowed = 0) => {
+  const parsed = parseInt(String(rawValue ?? ''), 10);
+  return Number.isFinite(parsed) && parsed >= minAllowed ? parsed : fallback;
+};
+
+const poolMax = parsePositiveInt(process.env.DB_POOL_MAX, 20, 1);
+const poolMin = isTestEnv ? 0 : Math.min(parsePositiveInt(process.env.DB_POOL_MIN, 4, 0), poolMax);
+const poolIdle = parsePositiveInt(process.env.DB_POOL_IDLE, 120000, 1000);
+const poolEvict = parsePositiveInt(process.env.DB_POOL_EVICT, 30000, 1000);
+
 const sequelize = new Sequelize(dbName, dbUser, dbPassword, {
   host: dbHost,
   port: dbInstance ? undefined : dbPort,
@@ -39,10 +49,11 @@ const sequelize = new Sequelize(dbName, dbUser, dbPassword, {
   dialectOptions,
   logging: process.env.NODE_ENV === 'development' ? false : false,
   pool: {
-    max: 20,
-    min: 2,
+    max: poolMax,
+    min: poolMin,
     acquire: 30000,
-    idle: 10000,
+    idle: poolIdle,
+    evict: poolEvict,
   },
   define: {
     timestamps: true,

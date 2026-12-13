@@ -3,6 +3,11 @@ const { Op } = require('sequelize');
 const { CaLamViec, LichTrinh, NhatKyChamCong, DonNghiPhep, NgoaiLeLichTrinh, NhatKyKiemToan } = require('../../models');
 const ServiceError = require('../../utils/loiNghiepVu');
 const { isValidUuid } = require('../../utils/hoTroSequelize');
+const {
+  CATALOG_CACHE_KEYS,
+  getOrSetCatalogCache,
+  invalidateCatalogKeys,
+} = require('../../utils/boNhoDemDanhMuc');
 
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -29,8 +34,12 @@ const validateTime = (value, fieldName) => {
   }
 };
 
-// Lấy danh sách toàn bộ ca làm việc sắp xếp theo giờ bắt đầu
-const getAllShiftConfigs = () => CaLamViec.findAll({ order: [['gio_bat_dau', 'ASC']] });
+// Lấy danh sách toàn bộ ca làm việc sắp xếp theo giờ bắt đầu (dùng cache danh mục Redis 300s)
+const getAllShiftConfigs = () =>
+  getOrSetCatalogCache(CATALOG_CACHE_KEYS.SHIFTS_ALL, 300, async () => {
+    const rows = await CaLamViec.findAll({ order: [['gio_bat_dau', 'ASC']] });
+    return rows.map((row) => (typeof row.toJSON === 'function' ? row.toJSON() : row));
+  });
 
 // Lấy chi tiết một ca làm việc theo ID
 const getShiftConfigById = async (id) => {
@@ -78,6 +87,7 @@ const createShiftConfig = async (payload = {}, currentUser = null) => {
     nguong_di_muon_phut: Math.round(lateThreshold),
     kich_hoat,
   });
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.SHIFTS_ALL);
   recordShiftAudit(currentUser, 'CREATE_SHIFT', created.id, {
     ten_ca: created.ten_ca,
     gio_bat_dau: created.gio_bat_dau,
@@ -126,6 +136,7 @@ const updateShiftConfig = async (id, data = {}, currentUser = null) => {
   if (kich_hoat !== undefined) shift.kich_hoat = Boolean(kich_hoat);
 
   await shift.save();
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.SHIFTS_ALL);
   recordShiftAudit(currentUser, 'UPDATE_SHIFT', shift.id, { updatedFields: Object.keys(data) });
   return shift;
 };
@@ -148,6 +159,7 @@ const deleteShiftConfig = async (id, currentUser = null) => {
     );
   }
   await shift.destroy();
+  await invalidateCatalogKeys(CATALOG_CACHE_KEYS.SHIFTS_ALL);
   recordShiftAudit(currentUser, 'DELETE_SHIFT', id, { ten_ca: shift.ten_ca });
   return shift;
 };

@@ -15,6 +15,11 @@
     "dev:startup": "concurrently -k -n \"MINIO,SERVER,CLIENT,FACE,BROWSER\" -c \"blue.bold,cyan.bold,magenta.bold,yellow.bold,green.bold\" \"docker compose -f docker-compose.minio.yml up minio\" \"nodemon --quiet server/server.js\" \"vite\" \"py -3.12 -m uvicorn app:app --app-dir face-service --reload-dir face-service --host 127.0.0.1 --port 8001 --reload --log-level warning\" \"node startup/open-browser.js\"",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "lint": "oxlint src server",
+    "test": "vitest run",
+    "test:server": "vitest run --project server",
+    "test:client": "vitest run --project client",
+    "test:face": ".venv\\Scripts\\python.exe -m unittest discover -s face-service/tests -p \"test_*.py\" -v",
+    "verify:all": "npm run typecheck && npm run lint && npm run test && npm run build",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "seed": "node server/utils/khoiTaoDuLieuMau.js"

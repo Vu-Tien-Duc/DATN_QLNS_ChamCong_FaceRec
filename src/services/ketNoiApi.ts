@@ -1,4 +1,9 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import {
+  clearFrontendApiCache,
+  executeCachedCatalogGet,
+  invalidateFrontendApiCacheByUrl,
+} from '../utils/boNhoDemApi';
 
 // Định nghĩa kiểu phản hồi chuẩn từ Backend
 export interface ApiResponse<T = any> {
@@ -23,6 +28,20 @@ export const apiClient = axios.create({
   },
 });
 
+// Wrapper sạch cho GET danh mục ít biến động: tách biệt hoàn toàn với interceptor Refresh Token 401
+const rawApiClientGet = apiClient.get.bind(apiClient);
+apiClient.get = (<T = any, R = AxiosResponse<T>, D = any>(
+  url: string,
+  config?: AxiosRequestConfig<D>
+): Promise<R> =>
+  executeCachedCatalogGet<T>(rawApiClientGet as any, url, config) as Promise<R>) as typeof apiClient.get;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:session-cleared', () => {
+    clearFrontendApiCache();
+  });
+}
+
 export const clearApiClientAuthHeader = () => {
   delete apiClient.defaults.headers.common['Authorization'];
 };
@@ -46,6 +65,7 @@ export const clearStoredAuthAndRedirect = (reason?: string) => {
     st.removeItem('ntu_last_activity');
   }
   clearApiClientAuthHeader();
+  clearFrontendApiCache();
 
   if (typeof window !== 'undefined') {
     if (reason) {
@@ -144,7 +164,13 @@ export function formatFriendlyErrorMessage(msg?: string): string {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const reqMethod = String(response.config?.method || '').toLowerCase();
+    if (reqMethod === 'post' || reqMethod === 'put' || reqMethod === 'patch' || reqMethod === 'delete') {
+      invalidateFrontendApiCacheByUrl(response.config?.url);
+    }
+    return response;
+  },
   async (error: AxiosError<ApiResponse>) => {
     // Tự động làm sạch và chuẩn hóa thông báo lỗi từ máy chủ
     if (error.response?.data?.message) {

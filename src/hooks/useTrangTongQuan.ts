@@ -126,11 +126,14 @@ export function useTrangTongQuan() {
 
       const allowPersonalAttendance = canPersonalCheckIn(useAuthStore.getState().user);
       const emptyHistoryResult = { records: [] as AttendanceHistoryItem[], pagination: { total: 0, page: 1, limit: 100, totalPages: 1 } };
-      const fetchTodayAttendance = isPersonalView
-        ? allowPersonalAttendance
-          ? attendanceApi.getMyAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 })
-          : Promise.resolve(emptyHistoryResult)
-        : attendanceApi.getAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 });
+      const sevenDaysLimit = isPersonalView ? 100 : 200;
+
+      const fetchTodayAttendanceDirect = () =>
+        isPersonalView
+          ? allowPersonalAttendance
+            ? attendanceApi.getMyAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 100 })
+            : Promise.resolve(emptyHistoryResult)
+          : attendanceApi.getAttendanceHistory({ tu_ngay: todayDateIso, den_ngay: todayDateIso, gioi_han: 200 });
 
 
 
@@ -139,9 +142,9 @@ export function useTrangTongQuan() {
 
       const fetchSevenDaysAttendance = isPersonalView
         ? allowPersonalAttendance
-          ? attendanceApi.getMyAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 })
+          ? attendanceApi.getMyAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: sevenDaysLimit })
           : Promise.resolve(emptyHistoryResult)
-        : attendanceApi.getAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: 100 });
+        : attendanceApi.getAttendanceHistory({ tu_ngay: startIso, den_ngay: todayDateIso, gioi_han: sevenDaysLimit });
 
 
 
@@ -152,7 +155,6 @@ export function useTrangTongQuan() {
         usersSettled,
         deptsSettled,
         campusSettled,
-        todaySettled,
         leaveSettled,
         payrollSettled,
         schedSettled,
@@ -162,7 +164,6 @@ export function useTrangTongQuan() {
         isManagerView && !skipStaticOnSilent ? apiClient.get('/nguoi-dung?gioi_han=100') : Promise.resolve(null),
         !skipStaticOnSilent ? apiClient.get('/phong-ban?cay=false') : Promise.resolve(null),
         !skipStaticOnSilent ? attendanceApi.getCampusConfig() : Promise.resolve(null),
-        fetchTodayAttendance,
         leaveRequestApi.getLeaveRequests({ trang_thai: 'pending' }),
         canViewPayrollSummary
           ? payrollApi.getPayrollSummary(now.getMonth() + 1, now.getFullYear())
@@ -197,11 +198,6 @@ export function useTrangTongQuan() {
         });
       }
 
-      if (todaySettled.status === 'fulfilled') {
-        const rawToday = todaySettled.value.records || [];
-        setTodayAttendanceRecords(isPersonalView ? filterRecordsOfUser(rawToday, userIdStr) : rawToday);
-      }
-
       if (leaveSettled.status === 'fulfilled') {
         const leaveRes = leaveSettled.value as LeaveRequestsPayload | LeaveRequestData[];
         const requests = Array.isArray(leaveRes)
@@ -231,22 +227,53 @@ export function useTrangTongQuan() {
         setRawTodaySchedules(extractArray<ScheduleItem>(schedSettled.value.data || []));
       }
 
+      // Gộp an toàn dữ liệu hôm nay từ truy vấn 7 ngày (backend luôn ORDER BY ngay_cong DESC)
+      let todayLoadedOk = false;
       if (sevenDaysSettled.status === 'fulfilled') {
         const rawSevenDays = sevenDaysSettled.value.records || [];
-        setSevenDaysRecords(isPersonalView ? filterRecordsOfUser(rawSevenDays, userIdStr) : rawSevenDays);
+        const scopedSevenDays = isPersonalView ? filterRecordsOfUser(rawSevenDays, userIdStr) : rawSevenDays;
+        setSevenDaysRecords(scopedSevenDays);
+
+        const totalRecords = Number(sevenDaysSettled.value.pagination?.total ?? rawSevenDays.length);
+        const lastRecordDate =
+          rawSevenDays.length > 0 ? String(rawSevenDays[rawSevenDays.length - 1]?.ngay_cong || '').slice(0, 10) : '';
+        const coversFullToday =
+          isPersonalView ||
+          totalRecords <= rawSevenDays.length ||
+          rawSevenDays.length < sevenDaysLimit ||
+          (lastRecordDate !== '' && lastRecordDate < todayDateIso);
+
+        if (coversFullToday) {
+          const derivedToday = scopedSevenDays.filter(
+            (r) => String(r.ngay_cong || '').slice(0, 10) === todayDateIso
+          );
+          setTodayAttendanceRecords(derivedToday);
+          todayLoadedOk = true;
+        } else {
+          try {
+            const fallbackToday = await fetchTodayAttendanceDirect();
+            if (seq !== fetchSeqRef.current) return;
+            const rawToday = fallbackToday.records || [];
+            setTodayAttendanceRecords(isPersonalView ? filterRecordsOfUser(rawToday, userIdStr) : rawToday);
+            todayLoadedOk = true;
+          } catch {
+            const partialToday = scopedSevenDays.filter(
+              (r) => String(r.ngay_cong || '').slice(0, 10) === todayDateIso
+            );
+            setTodayAttendanceRecords(partialToday);
+            todayLoadedOk = true;
+          }
+        }
       }
 
       if (khoiSettled.status === 'fulfilled') {
         setKhoiHomNay(khoiSettled.value || null);
       }
 
-      const coreChecks: PromiseSettledResult<unknown>[] = [deptsSettled, todaySettled, sevenDaysSettled, schedSettled];
+      const coreChecks: PromiseSettledResult<unknown>[] = [deptsSettled, sevenDaysSettled, schedSettled];
       if (isManagerView) coreChecks.push(usersSettled);
       const rejectedCoreCount = coreChecks.filter((item) => item.status === 'rejected').length;
-      if (
-        rejectedCoreCount === coreChecks.length ||
-        (todaySettled.status === 'rejected' && sevenDaysSettled.status === 'rejected')
-      ) {
+      if (rejectedCoreCount === coreChecks.length || (!todayLoadedOk && sevenDaysSettled.status === 'rejected')) {
         const msg = 'Không thể tải dữ liệu từ máy chủ. Vui lòng kiểm tra kết nối Backend/CSDL và thử lại.';
         setLoadError(msg);
         if (!isSilent) toast.error(msg, { id: 'dashboard-load-error' });

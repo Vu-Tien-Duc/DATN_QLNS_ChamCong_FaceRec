@@ -6,6 +6,10 @@ const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize');
 const { getDeanDepartmentIds } = require('../../utils/phamViTruongKhoa');
 const { hasAnyActiveRole } = require('../../utils/vaiTro.utils');
+const {
+  expandDepartmentIdsFromCache,
+  invalidateDepartmentCatalogCache,
+} = require('../../utils/boNhoDemDanhMuc');
 
 const recordSubjectAudit = (currentUser, action, subjectId, detail) => {
   if (!currentUser?.id) return;
@@ -35,23 +39,8 @@ const assertSubjectDepartmentScope = async (currentUser, departmentId) => {
   }
 };
 
-// Mở rộng cây đơn vị nhiều cấp (Khoa -> Bộ môn -> Tổ)
-const getRecursiveDepartmentIds = async (rootDeptId) => {
-  const allIds = [String(rootDeptId)];
-  let frontier = [String(rootDeptId)];
-  while (frontier.length > 0) {
-    const children = await PhongBan.findAll({
-      where: { don_vi_cha_id: { [Op.in]: frontier } },
-      attributes: ['id'],
-      raw: true,
-    });
-    const nextIds = (children || []).map((c) => String(c.id)).filter((id) => !allIds.includes(id));
-    if (nextIds.length === 0) break;
-    allIds.push(...nextIds);
-    frontier = nextIds;
-  }
-  return allIds;
-};
+// Mở rộng cây đơn vị nhiều cấp (Khoa -> Bộ môn -> Tổ) từ cache cạnh phòng ban trên RAM
+const getRecursiveDepartmentIds = (rootDeptId) => expandDepartmentIdsFromCache([rootDeptId]);
 
 const INCLUDE_DEPARTMENT = [
   {
@@ -182,6 +171,7 @@ const createSubject = async (payload = {}, currentUser = null) => {
     mo_ta: typeof mo_ta === 'string' ? mo_ta.trim() : '',
     kich_hoat: kich_hoat !== undefined ? Boolean(kich_hoat) : true,
   });
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   recordSubjectAudit(currentUser, 'CREATE_SUBJECT', subject.id, {
     ma_mon: subject.ma_mon,
     ten_mon: subject.ten_mon,
@@ -241,6 +231,7 @@ const updateSubject = async (id, data = {}, currentUser = null) => {
   if (kich_hoat !== undefined) subject.kich_hoat = Boolean(kich_hoat);
 
   await subject.save();
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   recordSubjectAudit(currentUser, 'UPDATE_SUBJECT', subject.id, { updatedFields: Object.keys(data) });
   return getSubjectById(subject.id);
 };
@@ -265,6 +256,7 @@ const deleteSubject = async (id, currentUser = null) => {
     await subject.destroy({ transaction });
     return subject;
   });
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   recordSubjectAudit(currentUser, 'DELETE_SUBJECT', id, { ma_mon: deleted.ma_mon, ten_mon: deleted.ten_mon });
   return deleted;
 };

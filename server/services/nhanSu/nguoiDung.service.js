@@ -19,6 +19,7 @@ const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, normalizeRole, hasAnyActiveRole, 
 const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize');
 const { disconnectUserSockets } = require('../../config/socket');
 const ServiceError = require('../../utils/loiNghiepVu');
+const { invalidateDepartmentCatalogCache } = require('../../utils/boNhoDemDanhMuc');
 const {
   getTodayVietnamDate,
   expandDepartmentIds,
@@ -210,6 +211,7 @@ const createNewUser = async (data, currentUser, dia_chi_ip = null) => {
     },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   return fetchUserById(createdId, currentUser);
 };
 
@@ -279,6 +281,7 @@ const updateExistingUser = async (id, data, currentUser, dia_chi_ip = null) => {
     chi_tiet: { updatedFields: Object.keys(payload) },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   return fetchUserById(user.id, currentUser);
 };
 
@@ -329,6 +332,7 @@ const softDeleteUser = async (id, currentUser, dia_chi_ip = null) => {
     chi_tiet: { message: `Vô hiệu hóa tài khoản: ${user.email}` },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: false });
   return { message: 'Đã vô hiệu hóa tài khoản thành công.' };
 };
 

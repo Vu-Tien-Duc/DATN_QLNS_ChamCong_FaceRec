@@ -5,6 +5,11 @@ const { runInTransaction } = require('../../utils/giaoDichDb');
 const { isValidUuid, normalizePagination } = require('../../utils/hoTroSequelize');
 const ServiceError = require('../../utils/loiNghiepVu');
 const {
+  CATALOG_CACHE_KEYS,
+  getOrSetCatalogCache,
+  invalidateDepartmentCatalogCache,
+} = require('../../utils/boNhoDemDanhMuc');
+const {
   INCLUDE_RELATIONS,
   DEPT_LEADER_META,
   syncDepartmentManager,
@@ -40,32 +45,47 @@ const getAllDepartments = async ({ loai_don_vi, don_vi_cha_id, cay = 'false', pa
     }
   }
 
-  const countMaps = await fetchDepartmentStatsMaps();
   const isTreeMode = cay === 'true' || cay === true;
+  const isUnfilteredUnpaginated =
+    !loai_don_vi &&
+    (don_vi_cha_id === undefined || don_vi_cha_id === '') &&
+    page === undefined &&
+    limit === undefined;
 
   if (isTreeMode) {
-    const departments = await PhongBan.findAll({
-      where,
-      include: INCLUDE_RELATIONS,
-      order: [['ten_phong_ban', 'ASC']],
-    });
-    const formattedDepts = departments.map((d) => formatDepartmentDoc(d, countMaps));
-    if (loai_don_vi === 'bo_mon' && rootParentForTree === null) {
-      return { isTree: true, data: formattedDepts.map((d) => ({ ...d, danh_sach_con: [] })) };
-    }
-    return { isTree: true, data: buildDepartmentTree(formattedDepts, rootParentForTree) };
+    const loadTree = async () => {
+      const [departments, countMaps] = await Promise.all([
+        PhongBan.findAll({
+          where,
+          include: INCLUDE_RELATIONS,
+          order: [['ten_phong_ban', 'ASC']],
+        }),
+        fetchDepartmentStatsMaps(),
+      ]);
+      const formattedDepts = departments.map((d) => formatDepartmentDoc(d, countMaps));
+      if (loai_don_vi === 'bo_mon' && rootParentForTree === null) {
+        return { isTree: true, data: formattedDepts.map((d) => ({ ...d, danh_sach_con: [] })) };
+      }
+      return { isTree: true, data: buildDepartmentTree(formattedDepts, rootParentForTree) };
+    };
+    return isUnfilteredUnpaginated
+      ? getOrSetCatalogCache(CATALOG_CACHE_KEYS.DEPARTMENTS_TREE, 180, loadTree)
+      : loadTree();
   }
 
   if (page !== undefined || limit !== undefined) {
     const { page: pageNum, limit: limitNum, offset } = normalizePagination(page || 1, limit || 20, 200);
-    const { count: total, rows: departments } = await PhongBan.findAndCountAll({
-      where,
-      include: INCLUDE_RELATIONS,
-      order: [['ten_phong_ban', 'ASC']],
-      offset,
-      limit: limitNum,
-      distinct: true,
-    });
+    const [{ count: total, rows: departments }, countMaps] = await Promise.all([
+      PhongBan.findAndCountAll({
+        where,
+        include: INCLUDE_RELATIONS,
+        order: [['ten_phong_ban', 'ASC']],
+        offset,
+        limit: limitNum,
+        distinct: true,
+      }),
+      fetchDepartmentStatsMaps(),
+    ]);
     return {
       isPaginated: true,
       total,
@@ -76,12 +96,21 @@ const getAllDepartments = async ({ loai_don_vi, don_vi_cha_id, cay = 'false', pa
     };
   }
 
-  const departments = await PhongBan.findAll({
-    where,
-    include: INCLUDE_RELATIONS,
-    order: [['ten_phong_ban', 'ASC']],
-  });
-  return { isFlat: true, data: departments.map((d) => formatDepartmentDoc(d, countMaps)) };
+  const loadFlat = async () => {
+    const [departments, countMaps] = await Promise.all([
+      PhongBan.findAll({
+        where,
+        include: INCLUDE_RELATIONS,
+        order: [['ten_phong_ban', 'ASC']],
+      }),
+      fetchDepartmentStatsMaps(),
+    ]);
+    return { isFlat: true, data: departments.map((d) => formatDepartmentDoc(d, countMaps)) };
+  };
+
+  return isUnfilteredUnpaginated
+    ? getOrSetCatalogCache(CATALOG_CACHE_KEYS.DEPARTMENTS_FLAT, 180, loadFlat)
+    : loadFlat();
 };
 
 // Lấy chi tiết một đơn vị theo ID
@@ -240,6 +269,7 @@ const createDepartment = async (payload) => {
     },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: true });
   return getDepartmentById(newDept.id);
 };
 
@@ -370,6 +400,7 @@ const updateDepartment = async ({ id, body = {}, nguoi_thuc_hien_id, dia_chi_ip 
     },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: true });
   return getDepartmentById(id);
 };
 
@@ -438,6 +469,7 @@ const deleteDepartment = async ({ id, nguoi_thuc_hien_id, dia_chi_ip }) => {
     },
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 
+  await invalidateDepartmentCatalogCache({ includeEdges: true });
   return { message: 'Xóa Khoa / Phòng ban thành công.', department: deletedDept };
 };
 

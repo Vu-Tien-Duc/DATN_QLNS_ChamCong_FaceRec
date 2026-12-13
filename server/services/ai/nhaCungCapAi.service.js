@@ -214,7 +214,7 @@ const createAiGateway = ({
       const providerExplicitModel = currentProviderId === preferred ? validatedExplicitModel : null;
 
       try {
-        return await adapter.invoke(
+        const result = await adapter.invoke(
           {
             prompt,
             systemInstruction,
@@ -238,6 +238,10 @@ const createAiGateway = ({
             hasEmittedChunk: () => hasEmittedChunk,
           }
         );
+        if (result && errors.length > 0 && !Array.isArray(result.fallbackErrors)) {
+          result.fallbackErrors = errors;
+        }
+        return result;
       } catch (rawErr) {
         const err = normalizeProviderError(rawErr, currentProviderId);
         if (signal?.aborted || err.providerErrorCode === 'ABORTED' || hasEmittedChunk) {

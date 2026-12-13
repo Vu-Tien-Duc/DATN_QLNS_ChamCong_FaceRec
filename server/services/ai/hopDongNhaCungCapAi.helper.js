@@ -19,13 +19,24 @@ const { getSmartMockReply } = require('./cheDoVaPhanHoiAi.helper');
 const normalizeProviderError = (err, providerId = 'unknown') => {
   const error = err instanceof Error ? err : new Error(String(err || 'Lỗi không xác định từ nhà cung cấp AI.'));
   const status = Number(error.status || error.statusCode || 0) || null;
+  const causeDetail = error.cause?.code || error.cause?.message || '';
+  if (causeDetail && String(error.message || '').toLowerCase() === 'fetch failed') {
+    error.message = `fetch failed (${causeDetail})`;
+  }
   const message = String(error.message || '');
   const lowerMsg = message.toLowerCase();
 
   let code = error.code || 'PROVIDER_ERROR';
   if (error.name === 'AbortError' || lowerMsg.includes('aborted')) {
     code = 'ABORTED';
-  } else if (error.name === 'TimeoutError' || lowerMsg.includes('timeout') || lowerMsg.includes('timed out') || status === 408 || status === 504) {
+  } else if (
+    error.name === 'TimeoutError' ||
+    lowerMsg.includes('timeout') ||
+    lowerMsg.includes('timed out') ||
+    lowerMsg.includes('quá thời gian') ||
+    status === 408 ||
+    status === 504
+  ) {
     code = 'TIMEOUT';
   } else if (status === 401 || status === 403) {
     code = 'AUTH_ERROR';
@@ -39,6 +50,22 @@ const normalizeProviderError = (err, providerId = 'unknown') => {
   error.status = status;
   error.providerErrorCode = code;
   return error;
+};
+
+const isTransientOpenAiNetworkError = (err, signal = null) => {
+  if (signal?.aborted) return false;
+  if (!err) return false;
+  const msg = String(err.message || '').toLowerCase();
+  const causeCode = String(err.cause?.code || err.code || '').toUpperCase();
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('quá thời gian kết nối') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('eai_again') ||
+    causeCode.startsWith('UND_ERR_') ||
+    ['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'EPIPE', 'ENOTFOUND'].includes(causeCode)
+  );
 };
 
 // Hàm gọi chuẩn OpenAI Chat Completions (dùng chung cho Groq, DeepSeek và các provider tương thích OpenAI)
@@ -93,12 +120,34 @@ const callOpenAICompatible = async ({
     }),
   };
 
-  const response = stream
-    ? await fetchForStreamImpl(endpoint, requestOptions, { signal, connectTimeoutMs: STREAM_CONNECT_TIMEOUT_MS })
-    : await fetchImpl(endpoint, {
-        ...requestOptions,
-        signal: buildCombinedSignal([AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal]),
-      });
+  const MAX_TRANSIENT_RETRIES = 1;
+  let response = null;
+  for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt += 1) {
+    try {
+      response = stream
+        ? await fetchForStreamImpl(endpoint, requestOptions, { signal, connectTimeoutMs: STREAM_CONNECT_TIMEOUT_MS })
+        : await fetchImpl(endpoint, {
+            ...requestOptions,
+            signal: buildCombinedSignal([AbortSignal.timeout(DEFAULT_TIMEOUT_MS), signal]),
+          });
+      if (
+        !response.ok &&
+        [502, 503, 504].includes(response.status) &&
+        attempt < MAX_TRANSIENT_RETRIES &&
+        !signal?.aborted
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
+      break;
+    } catch (fetchErr) {
+      if (attempt < MAX_TRANSIENT_RETRIES && isTransientOpenAiNetworkError(fetchErr, signal)) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        continue;
+      }
+      throw normalizeProviderError(fetchErr, provider);
+    }
+  }
 
   if (!response.ok) {
     const data = await safeParseJsonResponse(response, providerLabel);

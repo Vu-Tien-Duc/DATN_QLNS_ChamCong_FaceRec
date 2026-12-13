@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const { NguoiDung, NhatKyKiemToan } = require('../../models');
 const { runInTransaction } = require('../../utils/giaoDichDb');
 const ServiceError = require('../../utils/loiNghiepVu');
+const { invalidateDepartmentCatalogCache } = require('../../utils/boNhoDemDanhMuc');
 const {
   USER_INCLUDES,
   formatUserDetail,
@@ -153,6 +154,8 @@ const createExcelUserImporter = (deps = {}) => {
         },
       })
       .catch((err) => console.error('[AuditLog Error]:', err.message));
+
+    await invalidateDepartmentCatalogCache({ includeEdges: false });
 
     return {
       totalCreated: createdIds.length,

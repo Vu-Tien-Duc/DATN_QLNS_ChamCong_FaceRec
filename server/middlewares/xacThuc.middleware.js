@@ -17,15 +17,76 @@ const getJwtSecret = () => {
   throw new Error('JWT_SECRET chưa được cấu hình trên môi trường production.');
 };
 
-const AUTH_USER_CACHE_TTL_MS = 15000;
+const AUTH_USER_CACHE_TTL_MS = 60000;
 const authUserCache = new Map();
+const authUserInFlight = new Map();
+const authCacheUserVersions = new Map();
+let authCacheGlobalVersion = 0;
+
+const getUserCacheVersion = (cacheKey) => authCacheUserVersions.get(cacheKey) || 0;
 
 const invalidateAuthUserCache = (userId) => {
   if (!userId) {
+    authCacheGlobalVersion += 1;
     authUserCache.clear();
     return;
   }
-  authUserCache.delete(String(userId).toLowerCase());
+  const cacheKey = String(userId).toLowerCase();
+  authCacheUserVersions.set(cacheKey, getUserCacheVersion(cacheKey) + 1);
+  if (authCacheUserVersions.size > 1000) {
+    authCacheUserVersions.clear();
+    authCacheGlobalVersion += 1;
+  }
+  authUserCache.delete(cacheKey);
+};
+
+// Nạp thông tin người dùng có bộ đệm ngắn hạn, gộp request đồng thời (in-flight dedup) và chống race condition khi bị invalidate
+const loadAuthUserWithCache = async (userId, loaderFn, options = {}) => {
+  const useCache = Boolean(options.forceEnable) || process.env.NODE_ENV !== 'test';
+  const ttlMs = Number.isFinite(options.ttlMs) && options.ttlMs > 0 ? options.ttlMs : AUTH_USER_CACHE_TTL_MS;
+  const cacheKey = String(userId).toLowerCase();
+
+  if (!useCache) {
+    return loaderFn();
+  }
+
+  const cachedEntry = authUserCache.get(cacheKey);
+  if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+    return cachedEntry.user;
+  }
+
+  const existingInFlight = authUserInFlight.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const startGlobalVersion = authCacheGlobalVersion;
+  const startUserVersion = getUserCacheVersion(cacheKey);
+
+  const loadPromise = (async () => {
+    try {
+      const loadedUser = await loaderFn();
+      const versionUnchanged =
+        authCacheGlobalVersion === startGlobalVersion &&
+        getUserCacheVersion(cacheKey) === startUserVersion;
+
+      if (loadedUser && versionUnchanged) {
+        if (authUserCache.size > 500) authUserCache.clear();
+        authUserCache.set(cacheKey, {
+          user: loadedUser,
+          expiresAt: Date.now() + ttlMs,
+        });
+      }
+      return loadedUser;
+    } finally {
+      if (authUserInFlight.get(cacheKey) === loadPromise) {
+        authUserInFlight.delete(cacheKey);
+      }
+    }
+  })();
+
+  authUserInFlight.set(cacheKey, loadPromise);
+  return loadPromise;
 };
 
 // Tự động vô hiệu hóa cache xác thực ngay khi có thay đổi người dùng hoặc vai trò (khóa tài khoản, đổi mật khẩu, đổi quyền)
@@ -96,13 +157,8 @@ const verifyToken = async (req, res, next) => {
       return sendError(res, 'Token đã bị vô hiệu hóa do đăng xuất. Vui lòng đăng nhập lại.', null, 401);
     }
 
-    const cacheKey = String(tokenUserId).toLowerCase();
-    const useCache = process.env.NODE_ENV !== 'test';
-    const cachedEntry = useCache ? authUserCache.get(cacheKey) : null;
-    let user = cachedEntry && cachedEntry.expiresAt > Date.now() ? cachedEntry.user : null;
-
-    if (!user) {
-      user = await NguoiDung.findByPk(tokenUserId, {
+    const user = await loadAuthUserWithCache(tokenUserId, () =>
+      NguoiDung.findByPk(tokenUserId, {
         attributes: [
           'id',
           'vai_tro_chinh',
@@ -123,16 +179,8 @@ const verifyToken = async (req, res, next) => {
             attributes: ['id', 'ma_vai_tro', 'pham_vi', 'don_vi_id', 'duoc_uy_quyen', 'tu_ngay', 'den_ngay'],
           },
         ],
-      });
-
-      if (useCache && user) {
-        if (authUserCache.size > 500) authUserCache.clear();
-        authUserCache.set(cacheKey, {
-          user,
-          expiresAt: Date.now() + AUTH_USER_CACHE_TTL_MS,
-        });
-      }
-    }
+      })
+    );
 
     if (!user) {
       return sendError(res, 'Người dùng không tồn tại trên hệ thống.', null, 401);
@@ -396,4 +444,5 @@ module.exports = {
   getActiveRoles,
   getUserPermissions,
   invalidateAuthUserCache,
+  loadAuthUserWithCache,
 };

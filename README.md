@@ -33,6 +33,7 @@ server/
   models/           Sequelize models
   routes/           Định tuyến API
   services/         Nghiệp vụ, nhóm theo miền
+  utils/            Tiện ích dùng chung (cache danh mục Redis, phân phạm vi đơn vị, giao dịch DB...)
   tests/            Kiểm thử tích hợp backend
 face-service/       FastAPI service cho nhận diện khuôn mặt
 docs/               Tài liệu kỹ thuật và nghiệp vụ
@@ -119,6 +120,7 @@ Test tích hợp yêu cầu SQL Server test database riêng được cấu hình
 
 ## Cấu hình và dữ liệu nhạy cảm
 
-- Mẫu biến môi trường nằm trong `.env.example`; cấu hình thực tế lưu trong `.env` và không đưa lên Git.
+- Mẫu biến môi trường nằm trong `.env.example` (bao gồm các biến tùy chọn `DB_POOL_MIN/MAX/IDLE/EVICT` cho Remote SQL Server); cấu hình thực tế lưu trong `.env` và không đưa lên Git.
+- Redis (kèm In-Memory Fallback) phục vụ hàng đợi BullMQ, token blacklist và bộ đệm danh mục ít biến động (`ca_lam_viec`, `ngay_nghi_le`, `phong_ban`) với cơ chế tự động xóa cache khi ghi dữ liệu.
 - File tải lên và dữ liệu minh chứng được lưu trong vùng storage được cấu hình, không phải mã nguồn.
 - Trước khi triển khai, cần thiết lập secret riêng, giới hạn CORS và cấu hình storage/database theo môi trường.

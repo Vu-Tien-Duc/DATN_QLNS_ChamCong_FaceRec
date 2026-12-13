@@ -1,7 +1,8 @@
 // Xác định phạm vi đơn vị và danh sách nhân sự thuộc quyền quản lý của lãnh đạo khoa / đơn vị.
 const { Op } = require('sequelize');
-const { NguoiDung, PhongBan, VaiTroNguoiDung } = require('../models');
+const { NguoiDung, VaiTroNguoiDung } = require('../models');
 const { UNIT_LEADER_ROLES, GLOBAL_ADMIN_ROLES, normalizeRole, hasAnyActiveRole } = require('./vaiTro.utils');
+const { expandDepartmentIdsFromCache } = require('./boNhoDemDanhMuc');
 
 const getTodayVietnamKey = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -73,28 +74,7 @@ const getDeanDepartmentIds = async (actor) => {
 
   if (rootDeptIds.size === 0) return [];
 
-  const allDeptIds = Array.from(rootDeptIds);
-  let currentParentIds = Array.from(rootDeptIds);
-
-  while (currentParentIds.length > 0) {
-    const childDepts = await PhongBan.findAll({
-      where: { don_vi_cha_id: { [Op.in]: currentParentIds } },
-      attributes: ['id'],
-      raw: true,
-    });
-
-    if (!childDepts || childDepts.length === 0) break;
-
-    const newChildren = childDepts
-      .map((d) => String(d.id))
-      .filter((id) => !allDeptIds.includes(id));
-    if (newChildren.length === 0) break;
-
-    allDeptIds.push(...newChildren);
-    currentParentIds = newChildren;
-  }
-
-  return allDeptIds;
+  return expandDepartmentIdsFromCache(Array.from(rootDeptIds));
 };
 
 // Lấy danh sách ID người dùng thuộc quyền quản lý của trưởng đơn vị
