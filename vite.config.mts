@@ -27,10 +27,14 @@ export default defineConfig({
               entriesAware: true,
             },
             {
+              name: 'vendor-charts',
+              test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|lodash|es-toolkit)[\\/]/,
+              priority: 15,
+            },
+            {
               name: 'vendor-libs',
               test: /node_modules[\\/]/,
               minSize: 20_000,
-              maxSize: 240_000,
               priority: 1,
               entriesAware: true,
             },
