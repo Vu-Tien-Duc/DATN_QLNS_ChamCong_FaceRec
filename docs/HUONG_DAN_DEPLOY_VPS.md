@@ -132,7 +132,7 @@ Hệ thống đã tích hợp sẵn 3 lớp tối ưu độ trễ cho mô hình 
 - **Giữ ấm Connection Pool (`server/config/db.js`)**: Mặc định `DB_POOL_MIN=4`, `DB_POOL_MAX=20`, `DB_POOL_IDLE=120000` (2 phút), `DB_POOL_EVICT=30000` (30 giây) để tránh bắt tay lại TCP/TLS/TDS liên tục. Nếu gói Cloud SQL Free/Serverless giới hạn kết nối thấp, có thể đặt thêm `DB_POOL_MIN=1` (hoặc `0`) trong `.env`.
 - **Auth In-Flight Deduplication (`server/middlewares/xacThuc.middleware.js`)**: Cache thông tin xác thực 60 giây kèm tự động xóa qua Sequelize hooks khi đổi quyền/khóa tài khoản; gộp các request đồng thời cùng `userId` thành 1 câu truy vấn DB duy nhất.
 - **Redis Catalog Cache (`server/utils/boNhoDemDanhMuc.js`)**: Đệm đúng 5 khóa danh mục cố định (`ca_lam_viec`, `ngay_nghi_le`, cây/danh sách/cạnh `phong_ban`, tổng dung lượng < 500 KB, an toàn với `noeviction`), duyệt cây phòng ban bằng BFS trên RAM và tự động xóa cache tức thì (kể cả cross-service khi sửa nhân sự/môn học).
-- **Frontend Catalog Cache & Gộp API (`src/utils/boNhoDemApi.ts`, `src/hooks/useTrangTongQuan.ts`)**: Cache ngắn 60 giây cho 5 endpoint danh mục trên RAM trình duyệt (tách biệt hoàn toàn luồng Refresh Token 401, tự xóa khi mutation/logout) và gộp truy vấn chấm công hôm nay từ truy vấn 7 ngày trên Trang Tổng quan.
+- **Frontend Catalog Cache, SWR & Gộp API (`src/utils/boNhoDemApi.ts`, `src/utils/boNhoDemTrang.ts`, `src/hooks/useTrangTongQuan.ts`)**: Cache ngắn 60 giây cho 5 endpoint danh mục trên RAM trình duyệt (tách biệt hoàn toàn luồng Refresh Token 401), cơ chế Stale-While-Revalidate (SWR) hiển thị tức thì dữ liệu vừa xem kèm đồng bộ ngầm ở nền cho 9 trang dữ liệu động chính (tự xóa khi mutation/logout), và gộp truy vấn chấm công hôm nay từ truy vấn 7 ngày trên Trang Tổng quan.
 
 ---
 

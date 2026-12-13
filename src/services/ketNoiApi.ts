@@ -4,6 +4,7 @@ import {
   executeCachedCatalogGet,
   invalidateFrontendApiCacheByUrl,
 } from '../utils/boNhoDemApi';
+import { clearAllPageCaches, invalidatePageCacheByApiUrl } from '../utils/boNhoDemTrang';
 
 // Định nghĩa kiểu phản hồi chuẩn từ Backend
 export interface ApiResponse<T = any> {
@@ -39,6 +40,7 @@ apiClient.get = (<T = any, R = AxiosResponse<T>, D = any>(
 if (typeof window !== 'undefined') {
   window.addEventListener('auth:session-cleared', () => {
     clearFrontendApiCache();
+    clearAllPageCaches();
   });
 }
 
@@ -66,6 +68,7 @@ export const clearStoredAuthAndRedirect = (reason?: string) => {
   }
   clearApiClientAuthHeader();
   clearFrontendApiCache();
+  clearAllPageCaches();
 
   if (typeof window !== 'undefined') {
     if (reason) {
@@ -168,6 +171,7 @@ apiClient.interceptors.response.use(
     const reqMethod = String(response.config?.method || '').toLowerCase();
     if (reqMethod === 'post' || reqMethod === 'put' || reqMethod === 'patch' || reqMethod === 'delete') {
       invalidateFrontendApiCacheByUrl(response.config?.url);
+      invalidatePageCacheByApiUrl(response.config?.url);
     }
     return response;
   },

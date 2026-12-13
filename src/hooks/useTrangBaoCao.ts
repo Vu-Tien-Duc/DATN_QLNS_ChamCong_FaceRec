@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/useXacThucStore';
 import { departmentApi } from '@/services/phongBan.api';
 import type { DepartmentItem } from '@/types/index';
 import { hasRole, normalizeRoleKey } from '@/utils/phanQuyen';
+import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import {
   reportApi,
   AttendanceReportSummary,
@@ -29,14 +30,15 @@ export function useTrangBaoCao() {
   // Active Tab
   const [activeTab, setActiveTab] = useState<'staff-summary' | 'dept-comparison'>('staff-summary');
 
-  // Loading States
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  // Loading & Data States (SWR: hiện ngay dữ liệu cũ nếu đã từng xem bộ lọc này)
+  const initialReportKey = `bao-cao:${now.getMonth() + 1}:${now.getFullYear()}:ALL`;
+  const initialExportSnap = getPageCache<ExportReportDataResponse>(initialReportKey);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialExportSnap);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
-  // Data States
   const [summaryData] = useState<AttendanceReportSummary | null>(null);
   const [monthlyData] = useState<MonthlyReportResponse | null>(null);
-  const [exportData, setExportData] = useState<ExportReportDataResponse | null>(null);
+  const [exportData, setExportData] = useState<ExportReportDataResponse | null>(() => initialExportSnap);
 
   // Search keyword in table
   const [tableSearchKeyword, setTableSearchKeyword] = useState<string>('');
@@ -135,7 +137,15 @@ export function useTrangBaoCao() {
   }, [canViewAllDepts, user, departments]);
 
   const fetchReports = useCallback(async () => {
-    setIsLoading(true);
+    const deptKey = selectedDeptId && selectedDeptId !== 'ALL' ? selectedDeptId : 'ALL';
+    const reportCacheKey = `bao-cao:${selectedMonth}:${selectedYear}:${deptKey}`;
+    const cachedReport = getPageCache<ExportReportDataResponse>(reportCacheKey);
+    if (cachedReport) {
+      setExportData(cachedReport);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
     try {
       const deptParam = selectedDeptId && selectedDeptId !== 'ALL' ? selectedDeptId : undefined;
       const exportResult = await reportApi.getExportReportData({
@@ -144,9 +154,12 @@ export function useTrangBaoCao() {
         don_vi_id: deptParam,
       });
       setExportData(exportResult);
+      setPageCache(reportCacheKey, exportResult);
     } catch (err: any) {
       console.error('Lỗi khi tải dữ liệu báo cáo:', err);
-      toast.error(err.response?.data?.message || 'Không thể tải dữ liệu báo cáo thống kê.');
+      if (!cachedReport) {
+        toast.error(err.response?.data?.message || 'Không thể tải dữ liệu báo cáo thống kê.');
+      }
     } finally {
       setIsLoading(false);
     }

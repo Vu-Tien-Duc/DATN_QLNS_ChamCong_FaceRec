@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/useXacThucStore';
 import { canPersonalCheckIn } from '@/utils/phanQuyen';
 import { attendanceApi, AttendanceHistoryItem } from '@/services/chamCong.api';
 import { leaveRequestApi } from '@/services/donNghiPhep.api';
+import { getPageCache, setPageCache } from '@/utils/boNhoDemTrang';
 import { STATUS_CONFIG } from '@/pages/chamCong/components/chamCongCaNhan/chamCongCaNhan.helpers';
 
 export function useTrangChamCongCaNhan() {
@@ -22,9 +23,14 @@ export function useTrangChamCongCaNhan() {
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
 
-  // Data states
-  const [records, setRecords] = useState<AttendanceHistoryItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  // Data states (SWR: hiện ngay lần xem trước)
+  const initialMeKey = `cham-cong-ca-nhan:${today.getFullYear()}-${today.getMonth() + 1}`;
+  const initialMeSnap = getPageCache<{
+    records: AttendanceHistoryItem[];
+    explanationStatusByLogId: Record<string, string>;
+  }>(initialMeKey);
+  const [records, setRecords] = useState<AttendanceHistoryItem[]>(() => initialMeSnap?.records ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialMeSnap);
   const [liveClock, setLiveClock] = useState<string>(new Date().toLocaleTimeString('vi-VN'));
 
   // Modals state
@@ -48,7 +54,9 @@ export function useTrangChamCongCaNhan() {
   });
   const [giaiTrinhLyDo, setGiaiTrinhLyDo] = useState('');
   const [isSubmittingGiaiTrinh, setIsSubmittingGiaiTrinh] = useState(false);
-  const [explanationStatusByLogId, setExplanationStatusByLogId] = useState<Record<string, string>>({});
+  const [explanationStatusByLogId, setExplanationStatusByLogId] = useState<Record<string, string>>(
+    () => initialMeSnap?.explanationStatusByLogId ?? {}
+  );
 
   // Đồng hồ thời gian thực
   useEffect(() => {
@@ -126,7 +134,18 @@ export function useTrangChamCongCaNhan() {
       setIsLoading(false);
       return;
     }
-    setIsLoading(true);
+    const meCacheKey = `cham-cong-ca-nhan:${selectedYear}-${selectedMonth}`;
+    const cachedMe = getPageCache<{
+      records: AttendanceHistoryItem[];
+      explanationStatusByLogId: Record<string, string>;
+    }>(meCacheKey);
+    if (cachedMe) {
+      setRecords(cachedMe.records);
+      setExplanationStatusByLogId(cachedMe.explanationStatusByLogId);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
     try {
       const currentUserId = user?.id;
       const [res, explanationRes] = await Promise.all([
@@ -167,9 +186,12 @@ export function useTrangChamCongCaNhan() {
         }
       });
       setExplanationStatusByLogId(nextExplanationMap);
+      setPageCache(meCacheKey, { records: myRecords, explanationStatusByLogId: nextExplanationMap });
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Không thể tải lịch sử chấm công.';
-      toast.error(msg);
+      if (!cachedMe) {
+        const msg = err.response?.data?.message || 'Không thể tải lịch sử chấm công.';
+        toast.error(msg);
+      }
     } finally {
       setIsLoading(false);
     }
