@@ -7,6 +7,7 @@ const CACHEABLE_CATALOG_PREFIXES = [
   '/ca-lam-viec',
   '/ngay-nghi-le',
   '/cham-cong/co-so',
+  '/cham-cong/cau-hinh-khuon-vien',
   '/mon-hoc',
 ] as const;
 
@@ -15,7 +16,9 @@ const RELATED_INVALIDATION_RULES: Array<{ matchPrefix: string; invalidatePrefixe
   { matchPrefix: '/phong-ban', invalidatePrefixes: ['/phong-ban'] },
   { matchPrefix: '/ca-lam-viec', invalidatePrefixes: ['/ca-lam-viec'] },
   { matchPrefix: '/ngay-nghi-le', invalidatePrefixes: ['/ngay-nghi-le'] },
-  { matchPrefix: '/cham-cong/co-so', invalidatePrefixes: ['/cham-cong/co-so'] },
+  { matchPrefix: '/cham-cong/co-so', invalidatePrefixes: ['/cham-cong/co-so', '/cham-cong/cau-hinh-khuon-vien'] },
+  { matchPrefix: '/cham-cong/cau-hinh-khuon-vien', invalidatePrefixes: ['/cham-cong/co-so', '/cham-cong/cau-hinh-khuon-vien'] },
+  { matchPrefix: '/he-thong/cau-hinh', invalidatePrefixes: ['/cham-cong/co-so', '/cham-cong/cau-hinh-khuon-vien'] },
   { matchPrefix: '/mon-hoc', invalidatePrefixes: ['/mon-hoc', '/phong-ban'] },
   { matchPrefix: '/nguoi-dung', invalidatePrefixes: ['/phong-ban'] },
 ];

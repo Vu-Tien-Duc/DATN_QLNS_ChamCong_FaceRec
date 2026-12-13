@@ -22,6 +22,7 @@ export function useTrangMonHoc() {
   const [totalPages, setTotalPages] = useState<number>(1);
 
   const [searchKeyword, setSearchKeyword] = useState<string>('');
+  const [debouncedSearchKeyword, setDebouncedSearchKeyword] = useState<string>('');
   const [selectedDeptId, setSelectedDeptId] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [selectedCredits, setSelectedCredits] = useState<string>('');
@@ -60,6 +61,18 @@ export function useTrangMonHoc() {
 
   const fetchSeqRef = useRef(0);
 
+  useEffect(() => {
+    const trimmed = searchKeyword.trim();
+    if (!trimmed) {
+      setDebouncedSearchKeyword('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchKeyword(trimmed);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchKeyword]);
+
   const fetchSubjects = useCallback(async () => {
     const reqSeq = ++fetchSeqRef.current;
     setIsLoading(true);
@@ -69,7 +82,7 @@ export function useTrangMonHoc() {
       if (selectedStatus === 'pause') isActiveParam = false;
 
       const res = await subjectApi.getSubjects({
-        tim_kiem: searchKeyword.trim() || undefined,
+        tim_kiem: debouncedSearchKeyword || undefined,
         phong_ban_id: selectedDeptId || undefined,
         kich_hoat: isActiveParam,
         so_tin_chi: selectedCredits || undefined,
@@ -100,7 +113,7 @@ export function useTrangMonHoc() {
         setIsLoading(false);
       }
     }
-  }, [searchKeyword, selectedDeptId, selectedStatus, selectedCredits, currentPage, limit]);
+  }, [debouncedSearchKeyword, selectedDeptId, selectedStatus, selectedCredits, currentPage, limit]);
 
   useEffect(() => {
     fetchSubjects();

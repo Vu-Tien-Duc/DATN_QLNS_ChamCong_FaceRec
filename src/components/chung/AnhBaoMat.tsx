@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { apiClient } from '../../services/ketNoiApi';
+import {
+  getCachedProtectedImageUrl,
+  invalidateProtectedImageByEndpoint,
+  loadProtectedImageUrl,
+} from '../../utils/boNhoDemAnh';
 
 interface AnhBaoMatProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> {
   src?: string | null;
@@ -9,7 +14,7 @@ interface AnhBaoMatProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>,
 
 /**
  * Hiển thị ảnh được bảo vệ bởi JWT (`/api/tai-tep/tep/...`) bằng cách tải qua `apiClient`
- * (kèm Authorization Bearer token) thay vì đặt trực tiếp vào `<img src>`.
+ * kết hợp cache RAM `ObjectURL` trong phiên đăng nhập (giữ nguyên `private, no-store` theo NĐ 13/2023).
  */
 export const AnhBaoMat: React.FC<AnhBaoMatProps> = ({
   src,
@@ -19,37 +24,46 @@ export const AnhBaoMat: React.FC<AnhBaoMatProps> = ({
   onError,
   ...rest
 }) => {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [failed, setFailed] = useState<boolean>(false);
-
   const rawSrc = (src || '').trim();
   const protectedMatch = rawSrc.match(/\/api\/tai-tep\/tep\/[^?#]+(?:\?[^#]*)?/i);
   const isProtected = Boolean(protectedMatch);
+  const endpoint = protectedMatch ? protectedMatch[0].replace(/^\/api/i, '') : '';
+  const cachedImmediately = isProtected && endpoint ? getCachedProtectedImageUrl(endpoint) : null;
+
+  const [blobUrl, setBlobUrl] = useState<string | null>(cachedImmediately);
+  const [loading, setLoading] = useState<boolean>(Boolean(isProtected && endpoint && !cachedImmediately));
+  const [failed, setFailed] = useState<boolean>(false);
 
   useEffect(() => {
     setFailed(false);
-    setBlobUrl(null);
-    if (!rawSrc || !isProtected || !protectedMatch) return;
+    if (!rawSrc || !isProtected || !endpoint) {
+      setBlobUrl(null);
+      setLoading(false);
+      return;
+    }
+
+    const hit = getCachedProtectedImageUrl(endpoint);
+    if (hit) {
+      setBlobUrl(hit);
+      setLoading(false);
+      return;
+    }
 
     let active = true;
-    let createdUrl: string | null = null;
-    const endpoint = protectedMatch[0].replace(/^\/api/i, '');
-
+    setBlobUrl(null);
     setLoading(true);
-    apiClient
-      .get(endpoint, { responseType: 'blob' })
-      .then((res) => {
+
+    loadProtectedImageUrl(endpoint, async (path) => {
+      const res = await apiClient.get(path, { responseType: 'blob' });
+      return res.data as Blob;
+    })
+      .then((url) => {
         if (!active) return;
-        const blob = res.data as Blob;
-        if (!blob || blob.size === 0) {
-          throw new Error('Empty image blob');
-        }
-        createdUrl = URL.createObjectURL(blob);
-        setBlobUrl(createdUrl);
+        setBlobUrl(url);
       })
       .catch(() => {
         if (!active) return;
+        invalidateProtectedImageByEndpoint(endpoint);
         setFailed(true);
         onError?.({} as React.SyntheticEvent<HTMLImageElement>);
       })
@@ -59,11 +73,8 @@ export const AnhBaoMat: React.FC<AnhBaoMatProps> = ({
 
     return () => {
       active = false;
-      if (createdUrl) {
-        URL.revokeObjectURL(createdUrl);
-      }
     };
-  }, [rawSrc, isProtected]);
+  }, [rawSrc, isProtected, endpoint]);
 
   if (!rawSrc || failed) {
     return <>{fallback}</>;

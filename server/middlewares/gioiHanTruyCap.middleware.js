@@ -2,6 +2,48 @@
 const rateLimit = require('express-rate-limit');
 const { MemoryStore } = rateLimit;
 const net = require('net');
+const jwt = require('jsonwebtoken');
+
+const getRateLimitJwtSecret = () => {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
+    return 'secret-jwt-fallback-key';
+  }
+  return null;
+};
+
+// Giải mã và xác thực chữ ký JWT tại RAM (0 query DB) để tách rate limit theo từng người dùng thay vì đếm chung IP Wi-Fi NAT
+const extractVerifiedUserIdFromHeader = (req) => {
+  if (req._rateLimitUserResolved) {
+    return req._rateLimitUserId || null;
+  }
+  req._rateLimitUserResolved = true;
+  if (req.user?.id) {
+    req._rateLimitUserId = String(req.user.id).toLowerCase();
+    return req._rateLimitUserId;
+  }
+  const authHeader = req.headers?.authorization;
+  if (typeof authHeader !== 'string') return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+  if (!match?.[1]) return null;
+  const secret = getRateLimitJwtSecret();
+  if (!secret) return null;
+  try {
+    const decoded = jwt.verify(match[1], secret);
+    if (decoded?.id) {
+      req._rateLimitUserId = String(decoded.id).toLowerCase();
+      return req._rateLimitUserId;
+    }
+  } catch {
+    // Token không hợp lệ hoặc hết hạn -> fallback tính rate limit chặt theo IP
+  }
+  return null;
+};
+
+const parseLimitEnv = (rawValue, fallback, minAllowed = 10) => {
+  const parsed = parseInt(String(rawValue ?? ''), 10);
+  return Number.isFinite(parsed) && parsed >= minAllowed ? parsed : fallback;
+};
 
 // Lấy địa chỉ IP gốc của client
 const extractClientIp = (req) => req.ip || req.socket?.remoteAddress || 'unknown';
@@ -256,10 +298,21 @@ const passwordResetLimiter = rateLimit({
   },
 });
 
-// Giới hạn chung toàn API: tối đa 300 request / 15 phút trên mỗi IP (dev/local: 3000)
+// Giới hạn chung toàn API: tách riêng theo userId (400 req / 15 phút / user) cho tài khoản đã đăng nhập
+// và siết chặt theo IP (150 req / 15 phút / IP) cho khách chưa đăng nhập — tránh khóa nhầm cả mạng Wi-Fi NAT trường học.
 const apiGeneralLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: (req) => (isLocalOrDev(req) ? 3000 : 300),
+  keyGenerator: (req) => {
+    const verifiedUserId = extractVerifiedUserIdFromHeader(req);
+    return verifiedUserId ? `api_user_${verifiedUserId}` : `api_ip_${getRateLimitIp(req)}`;
+  },
+  max: (req) => {
+    if (isLocalOrDev(req)) return 3000;
+    const verifiedUserId = extractVerifiedUserIdFromHeader(req);
+    return verifiedUserId
+      ? parseLimitEnv(process.env.API_GENERAL_USER_LIMIT, 400, 50)
+      : parseLimitEnv(process.env.API_GENERAL_IP_LIMIT, 150, 30);
+  },
   skip: (req) =>
     req.path === '/khuon-mat/phat-hien-tu-the' ||
     req.path === '/health' ||
@@ -271,8 +324,36 @@ const apiGeneralLimiter = rateLimit({
   handler: (req, res) => {
     return res.status(429).json({
       success: false,
-      message: 'Lưu lượng yêu cầu từ mạng của bạn vượt mức cho phép. Vui lòng thử lại sau ít phút.',
+      message: 'Lưu lượng yêu cầu vượt mức cho phép. Vui lòng thử lại sau ít phút.',
       errorCode: 'API_RATE_LIMIT_EXCEEDED',
+      data: null,
+    });
+  },
+});
+
+// Giới hạn riêng cho đọc tệp/ảnh bảo vệ (/api/tai-tep/tep/..., /uploads/...) để không tiêu hao quota API nghiệp vụ
+const mediaReadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => {
+    const verifiedUserId = extractVerifiedUserIdFromHeader(req);
+    return verifiedUserId ? `media_user_${verifiedUserId}` : `media_ip_${getRateLimitIp(req)}`;
+  },
+  max: (req) => {
+    if (isLocalOrDev(req)) return 5000;
+    const verifiedUserId = extractVerifiedUserIdFromHeader(req);
+    return verifiedUserId
+      ? parseLimitEnv(process.env.MEDIA_READ_USER_LIMIT, 600, 100)
+      : parseLimitEnv(process.env.MEDIA_READ_IP_LIMIT, 200, 50);
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  passOnStoreError: true,
+  store: getRateLimitStore('media_read'),
+  handler: (req, res) => {
+    return res.status(429).json({
+      success: false,
+      message: 'Lưu lượng tải ảnh/tệp vượt mức cho phép. Vui lòng thử lại sau ít phút.',
+      errorCode: 'MEDIA_RATE_LIMIT_EXCEEDED',
       data: null,
     });
   },
@@ -289,4 +370,5 @@ module.exports = {
   uploadRateLimit,
   passwordResetLimiter,
   apiGeneralLimiter,
+  mediaReadLimiter,
 };

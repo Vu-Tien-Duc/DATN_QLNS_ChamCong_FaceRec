@@ -4,6 +4,7 @@ import {
   executeCachedCatalogGet,
   invalidateFrontendApiCacheByUrl,
 } from '../utils/boNhoDemApi';
+import { clearProtectedImageCache } from '../utils/boNhoDemAnh';
 
 // Định nghĩa kiểu phản hồi chuẩn từ Backend
 export interface ApiResponse<T = any> {
@@ -39,6 +40,7 @@ apiClient.get = (<T = any, R = AxiosResponse<T>, D = any>(
 if (typeof window !== 'undefined') {
   window.addEventListener('auth:session-cleared', () => {
     clearFrontendApiCache();
+    clearProtectedImageCache();
   });
 }
 
@@ -66,6 +68,7 @@ export const clearStoredAuthAndRedirect = (reason?: string) => {
   }
   clearApiClientAuthHeader();
   clearFrontendApiCache();
+  clearProtectedImageCache();
 
   if (typeof window !== 'undefined') {
     if (reason) {
@@ -168,6 +171,10 @@ apiClient.interceptors.response.use(
     const reqMethod = String(response.config?.method || '').toLowerCase();
     if (reqMethod === 'post' || reqMethod === 'put' || reqMethod === 'patch' || reqMethod === 'delete') {
       invalidateFrontendApiCacheByUrl(response.config?.url);
+      const reqUrl = String(response.config?.url || '');
+      if (reqUrl.includes('/anh-dai-dien')) {
+        clearProtectedImageCache();
+      }
     }
     return response;
   },

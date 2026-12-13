@@ -45,8 +45,12 @@ const createApp = (options = {}) => {
 
   const apiRouter = options.apiRouter || require('./routes');
   const errorMiddleware = options.errorMiddleware || require('./middlewares/xuLyLoi.middleware');
-  const apiRateLimiter =
-    options.apiRateLimiter || require('./middlewares/gioiHanTruyCap.middleware').apiGeneralLimiter;
+  const rateLimitMiddleware = require('./middlewares/gioiHanTruyCap.middleware');
+  const apiRateLimiter = options.apiRateLimiter || rateLimitMiddleware.apiGeneralLimiter;
+  const mediaRateLimiter =
+    options.mediaRateLimiter !== undefined
+      ? options.mediaRateLimiter
+      : options.apiRateLimiter || rateLimitMiddleware.mediaReadLimiter;
   const downloadHandler =
     options.downloadHandler || require('./controllers/taiTep.controller').downloadFile;
   const healthCheckHandler = options.healthCheckHandler || apiRouter.healthCheckHandler;
@@ -111,9 +115,9 @@ const createApp = (options = {}) => {
     app.use(auditMiddleware);
   }
 
-  // Phục vụ tệp tải lên qua controller để kiểm tra quyền
+  // Phục vụ tệp tải lên qua controller để kiểm tra quyền (dùng mediaRateLimiter riêng, không trừ quota API nghiệp vụ)
   if (downloadHandler) {
-    const downloadMiddlewares = apiRateLimiter ? [apiRateLimiter, downloadHandler] : [downloadHandler];
+    const downloadMiddlewares = mediaRateLimiter ? [mediaRateLimiter, downloadHandler] : [downloadHandler];
     app.get('/uploads/:filename', ...downloadMiddlewares);
     app.get('/uploads/faces/:filename', ...downloadMiddlewares);
     app.get('/api/uploads/:filename', ...downloadMiddlewares);

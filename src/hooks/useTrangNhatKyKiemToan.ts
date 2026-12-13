@@ -27,6 +27,7 @@ export function useTrangNhatKyKiemToan() {
 
   // Filter States
   const [keyword, setKeyword] = useState<string>('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>(''); // '', 'success', 'failed'
   const [selectedTargetType, setSelectedTargetType] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
@@ -55,6 +56,18 @@ export function useTrangNhatKyKiemToan() {
   const [summaryCounts, setSummaryCounts] = useState<{ successCount: number; failedCount: number } | null>(null);
   const fetchSeqRef = useRef(0);
 
+  useEffect(() => {
+    const trimmed = keyword.trim();
+    if (!trimmed) {
+      setDebouncedKeyword('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedKeyword(trimmed);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
+
   const fetchAuditLogs = useCallback(async () => {
     const reqSeq = ++fetchSeqRef.current;
     setIsLoading(true);
@@ -64,7 +77,7 @@ export function useTrangNhatKyKiemToan() {
         gioi_han: pageSize,
       };
 
-      if (keyword.trim()) params.tim_kiem = keyword.trim();
+      if (debouncedKeyword) params.tim_kiem = debouncedKeyword;
       if (selectedStatus) params.ket_qua = selectedStatus;
       if (selectedTargetType) params.loai_doi_tuong = selectedTargetType;
       if (startDate) params.tu_ngay = startDate;
@@ -89,7 +102,7 @@ export function useTrangNhatKyKiemToan() {
         setIsLoading(false);
       }
     }
-  }, [currentPage, pageSize, keyword, selectedStatus, selectedTargetType, startDate, endDate]);
+  }, [currentPage, pageSize, debouncedKeyword, selectedStatus, selectedTargetType, startDate, endDate]);
 
   useEffect(() => {
     fetchAuditLogs();
