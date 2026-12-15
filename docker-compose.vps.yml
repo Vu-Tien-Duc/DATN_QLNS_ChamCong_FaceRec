@@ -67,6 +67,7 @@ services:
       TZ: Asia/Ho_Chi_Minh
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set a unique MINIO_ROOT_USER in .env}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set a unique MINIO_ROOT_PASSWORD in .env}
+      MINIO_BROWSER_REDIRECT_URL: "https://minio.${DOMAIN}"
     volumes:
       - minio_data:/data
     networks:
