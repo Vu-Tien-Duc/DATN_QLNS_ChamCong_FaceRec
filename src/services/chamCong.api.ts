@@ -23,6 +23,8 @@ export interface FaceDetectPoseResponse {
   } | null;
   quality?: Record<string, unknown> | null;
   message?: string;
+  co_gian_lan?: boolean;
+  ly_do_gian_lan?: string | null;
 }
 
 export interface AttendancePunchRecordSummary {
@@ -210,6 +212,8 @@ export interface CampusConfigResponse {
 export interface AbsentCronResult {
   processedCount?: number;
   message?: string;
+  co_gian_lan?: boolean;
+  ly_do_gian_lan?: string | null;
   data?: AbsentCronResult;
   [key: string]: unknown;
 }
@@ -229,6 +233,8 @@ export interface VectorIndexSyncResponse {
   success?: boolean;
   syncedCount?: number;
   message?: string;
+  co_gian_lan?: boolean;
+  ly_do_gian_lan?: string | null;
   stats?: VectorIndexStatsResponse;
 }
 
@@ -249,6 +255,8 @@ export interface AttendanceActionResponse {
   success?: boolean;
   action?: 'check_in' | 'check_out' | string;
   message?: string;
+  co_gian_lan?: boolean;
+  ly_do_gian_lan?: string | null;
   attendanceLog?: AttendancePunchRecordSummary;
   nhat_ky_cham_cong?: AttendancePunchRecordSummary;
   attendance?: AttendancePunchRecordSummary;
@@ -306,6 +314,8 @@ export interface KhoiHomNayResponse {
 interface RawApiEnvelope<T> {
   success?: boolean;
   message?: string;
+  co_gian_lan?: boolean;
+  ly_do_gian_lan?: string | null;
   data?: T;
 }
 

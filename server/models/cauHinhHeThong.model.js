@@ -10,6 +10,7 @@ const CAU_HINH_MAC_DINH = {
     { ma_phong: 'B202', toa_do: [105.76290, 20.97530], ban_kinh_met: 30 }
   ],
   SAI_SO_GPS_TOI_DA_MET: 250,
+  GEOFENCE_HE_SO_CHAN_CUNG: 3,
   LUONG_CO_SO: 2530000,
   LUONG_TOI_THIEU_VUNG: 4960000,
   GIAM_TRU: { ban_than: 15500000, phu_thuoc: 6200000 },

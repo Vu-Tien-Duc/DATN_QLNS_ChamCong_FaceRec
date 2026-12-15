@@ -116,8 +116,43 @@ const createAttendancePostProcessor = (deps = {}) => {
     return { ownerDoc };
   };
 
+  // Ghi vết kiểm toán khi chấm công bị chặn cứng do vượt quá ngưỡng Geofence tối đa (d > R_max)
+  const recordBlockedGeofenceAudit = ({
+    nguoi_dung_id,
+    actionType = 'check_in',
+    method = 'face_ai',
+    geofenceResult = null,
+    location = null,
+    dia_chi_ip = null,
+  }) => {
+    if (!nguoi_dung_id || typeof auditModel?.create !== 'function') return;
+    Promise.resolve(
+      auditModel.create({
+        nguoi_thuc_hien_id: nguoi_dung_id,
+        loai_chu_the: 'user',
+        hanh_dong: 'ATTENDANCE_OUTSIDE_GEOFENCE_BLOCKED',
+        doi_tuong_id: String(nguoi_dung_id),
+        loai_doi_tuong: 'nhat_ky_cham_cong',
+        ...(dia_chi_ip ? { dia_chi_ip } : {}),
+        chi_tiet: {
+          loai_quet: actionType,
+          phuong_thuc: method,
+          khoang_cach_met: Number.isFinite(geofenceResult?.distance) ? Math.round(geofenceResult.distance) : null,
+          ban_kinh_cho_phep_met: geofenceResult?.allowedRadius ?? null,
+          nguong_chan_cung_met: geofenceResult?.hardBlockRadius ?? null,
+          he_so_chan_cung: geofenceResult?.hardBlockMultiplier ?? null,
+          muc_tieu: geofenceResult?.target?.name || null,
+          vi_do: location?.lat ?? null,
+          kinh_do: location?.lng ?? null,
+          ly_do: geofenceResult?.fraudReason || null,
+        },
+      })
+    ).catch((err) => logger.error('[AuditLog Error ATTENDANCE_OUTSIDE_GEOFENCE_BLOCKED]:', err?.message || err));
+  };
+
   return {
     publishAttendanceSideEffects,
+    recordBlockedGeofenceAudit,
   };
 };
 
@@ -126,4 +161,5 @@ const defaultPostProcessor = createAttendancePostProcessor();
 module.exports = {
   createAttendancePostProcessor,
   publishAttendanceSideEffects: defaultPostProcessor.publishAttendanceSideEffects,
+  recordBlockedGeofenceAudit: defaultPostProcessor.recordBlockedGeofenceAudit,
 };

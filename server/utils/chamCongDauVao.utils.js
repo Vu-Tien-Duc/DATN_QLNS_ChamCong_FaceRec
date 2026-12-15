@@ -1,6 +1,7 @@
 const ServiceError = require('./loiNghiepVu');
 
 const MAX_GPS_ACCURACY_METERS = 250;
+const DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER = 3;
 
 const getConfiguredMaxGpsAccuracyMeters = () => {
   try {
@@ -13,6 +14,21 @@ const getConfiguredMaxGpsAccuracyMeters = () => {
     // Fallback sang hằng mặc định trong môi trường unit test
   }
   return MAX_GPS_ACCURACY_METERS;
+};
+
+const getConfiguredGeofenceHardBlockMultiplier = () => {
+  try {
+    const systemConfigService = require('../services/heThong/cauHinhHeThong.service');
+    const configured = Number(
+      systemConfigService.getConfigSync('GEOFENCE_HE_SO_CHAN_CUNG', DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER)
+    );
+    if (Number.isFinite(configured) && configured >= 1 && configured <= 20) {
+      return configured;
+    }
+  } catch {
+    // Fallback sang hằng mặc định trong môi trường unit test
+  }
+  return DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER;
 };
 
 const assertValidGpsCoordinates = (latitude, longitude) => {
@@ -90,7 +106,9 @@ const normalizeAttendanceAction = (action) => {
 
 module.exports = {
   MAX_GPS_ACCURACY_METERS,
+  DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER,
   getConfiguredMaxGpsAccuracyMeters,
+  getConfiguredGeofenceHardBlockMultiplier,
   assertValidGpsCoordinates,
   assertReliableGpsAccuracy,
   normalizeAttendanceAction,

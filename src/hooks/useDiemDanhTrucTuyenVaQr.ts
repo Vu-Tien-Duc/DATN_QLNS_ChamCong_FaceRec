@@ -344,16 +344,33 @@ export function useDiemDanhTrucTuyenVaQr({
           },
         });
         const message = res?.message || 'Điểm danh bằng mã QR thành công!';
+        const isFraudFlagged = Boolean(res?.co_gian_lan);
 
-        audioFeedback.playSuccessChime();
-        confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } });
-        toast.success(message);
+        if (isFraudFlagged) {
+          audioFeedback.playWarningBeep();
+          toast(res?.ly_do_gian_lan || message, {
+            icon: '⚠️',
+            duration: 7000,
+            style: {
+              background: '#FEF3C7',
+              color: '#92400E',
+              border: '1px solid #F59E0B',
+              fontWeight: 600,
+            },
+          });
+        } else {
+          audioFeedback.playSuccessChime();
+          confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } });
+          toast.success(message);
+        }
         setQrTokenInput('');
 
         onSuccess({
           success: true,
           action: res?.action || actionType,
           message,
+          co_gian_lan: isFraudFlagged,
+          ly_do_gian_lan: res?.ly_do_gian_lan || null,
           user: {
             id: authUser?.id || '',
             ho_ten: authUser?.ho_ten || 'Cán bộ',

@@ -112,6 +112,7 @@ export const CONFIG_TITLE_MAP: Record<string, string> = {
   CAMPUS_GPS_RADIUS_METERS: 'Bán Kính GPS Khuôn Viên (Mét)',
   DANH_SACH_PHONG_HOC: 'Tọa Độ Phòng Học / Cơ Sở Phụ (Bổ Sung GPS)',
   SAI_SO_GPS_TOI_DA_MET: 'Sai Số GPS Tối Đa Cho Phép',
+  GEOFENCE_HE_SO_CHAN_CUNG: 'Hệ Số Chặn Cứng GPS (So Với Bán Kính R)',
   LUONG_CO_SO: 'Mức Lương Cơ Sở Nhà Nước',
   LUONG_TOI_THIEU_VUNG: 'Mức Lương Tối Thiểu Vùng (Trần BHTN)',
   TY_LE_BAO_HIEM: 'Tỷ Lệ Trích Đóng Bảo Hiểm (NLĐ)',

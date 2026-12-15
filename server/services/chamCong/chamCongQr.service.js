@@ -25,7 +25,7 @@ const {
   PUNCH_LOCK_TTL_SECONDS,
   QR_REPLAY_TTL_SECONDS,
 } = require('./khoaIdempotencyChamCong.helper');
-const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
+const { publishAttendanceSideEffects, recordBlockedGeofenceAudit } = require('./hauXuLyChamCong.helper');
 
 // Xử lý quét mã QR động cho cả Check-in và Check-out
 const processScanQRCode = async ({
@@ -193,13 +193,31 @@ const processScanQRCode = async ({
         dia_chi_ip
       );
   if (!geofenceResult.valid) {
+    recordBlockedGeofenceAudit({
+      nguoi_dung_id,
+      actionType: isCheckOutAction ? 'check_out' : 'check_in',
+      method: 'qr_code',
+      geofenceResult,
+      location: { lat, lng, accuracy: acc },
+      dia_chi_ip,
+    });
     throw new ServiceError(
       geofenceResult.fraudReason ||
         `Vị trí GPS nằm ngoài khu vực chấm công cho phép (${Math.round(geofenceResult.distance || 0)}m).`,
       403,
       'OUTSIDE_GEOFENCE',
-      { distanceMeters: geofenceResult.distance, allowedRadiusMeters: geofenceResult.allowedRadius }
+      {
+        distanceMeters: geofenceResult.distance,
+        allowedRadiusMeters: geofenceResult.allowedRadius,
+        hardBlockRadiusMeters: geofenceResult.hardBlockRadius,
+      }
     );
+  }
+  if (geofenceResult.isFraud) {
+    isFraud = true;
+    fraudReason =
+      geofenceResult.fraudReason ||
+      `Vị trí quét QR (${Math.round(geofenceResult.distance || 0)}m) vượt bán kính cho phép. Bản ghi được gắn cờ nghi vấn gian lận, chờ Admin/TCCB xác minh.`;
   }
 
   // TRƯỜNG HỢP 1: CHECK-IN BẰNG QR (chưa check-in hoặc đã sang khối ca giảng dạy mới)

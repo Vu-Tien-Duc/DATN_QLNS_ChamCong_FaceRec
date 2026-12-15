@@ -8,7 +8,7 @@ const { isValidUuid } = require('../../utils/hoTroSequelize');
 const { withDistributedLock } = require('../../utils/khoaPhanTan');
 const { kiemTraChoPhepCheckOut } = require('./khoiCaDay.service');
 const { buildPunchLockKey, PUNCH_LOCK_TTL_SECONDS } = require('./khoaIdempotencyChamCong.helper');
-const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
+const { publishAttendanceSideEffects, recordBlockedGeofenceAudit } = require('./hauXuLyChamCong.helper');
 const {
   ServiceError,
   normalizeAttendanceMethod,
@@ -127,15 +127,30 @@ const performCheckOut = async ({
         geofenceMeta = geofenceResult;
         if (!geofenceResult.valid) {
           if (!allowManual) {
+            recordBlockedGeofenceAudit({
+              nguoi_dung_id,
+              actionType: 'check_out',
+              method: finalMethod,
+              geofenceResult,
+              location: { lat, lng, accuracy: acc },
+              dia_chi_ip,
+            });
             throw new ServiceError(
               geofenceResult.fraudReason || 'Bạn đang ở ngoài khu vực chấm công cho phép.',
               403,
               'OUTSIDE_GEOFENCE',
-              { distanceMeters: geofenceResult.distance, allowedRadiusMeters: geofenceResult.allowedRadius }
+              {
+                distanceMeters: geofenceResult.distance,
+                allowedRadiusMeters: geofenceResult.allowedRadius,
+                hardBlockRadiusMeters: geofenceResult.hardBlockRadius,
+              }
             );
           }
           isFraud = true;
           fraudReason = geofenceResult.fraudReason || `Tọa độ GPS check-out nằm ngoài bán kính cho phép (${Math.round(geofenceResult.distance)}m so với tâm trường).`;
+        } else if (geofenceResult.isFraud) {
+          isFraud = true;
+          fraudReason = geofenceResult.fraudReason || `Tọa độ GPS check-out nằm trong vùng cảnh báo ngoài bán kính cho phép (${Math.round(geofenceResult.distance)}m).`;
         }
       }
     }

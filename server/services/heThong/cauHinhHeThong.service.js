@@ -59,6 +59,7 @@ const CANONICAL_CONFIG_META = {
   GEOFENCE_TRUONG: { nhom: 'GPS', mo_ta: 'Tọa độ tâm khuôn viên trường và bán kính Geofence GPS (mét)' },
   DANH_SACH_PHONG_HOC: { nhom: 'GPS', mo_ta: 'Danh mục phòng học kèm tọa độ GPS và bán kính điểm danh' },
   SAI_SO_GPS_TOI_DA_MET: { nhom: 'GPS', mo_ta: 'Sai số tín hiệu GPS tối đa cho phép khi chấm công (mét; laptop/Wi-Fi nên đặt 150–300m)' },
+  GEOFENCE_HE_SO_CHAN_CUNG: { nhom: 'GPS', mo_ta: 'Hệ số nhân ngưỡng chặn cứng GPS so với bán kính R (mặc định 3x; từ R đến hệ số×R cho chấm công gắn cờ gian lận, vượt ngưỡng chặn cứng 403)' },
   LUONG_CO_SO: { nhom: 'TIEN_LUONG', mo_ta: 'Mức lương cơ sở áp dụng tính lương ngạch bậc (VNĐ)' },
   LUONG_TOI_THIEU_VUNG: { nhom: 'TIEN_LUONG', mo_ta: 'Mức lương tối thiểu vùng dùng tính trần đóng BHTN (20 × lương tối thiểu vùng)' },
   TY_LE_BAO_HIEM: { nhom: 'TIEN_LUONG', mo_ta: 'Tỷ lệ trích đóng BHXH (8%), BHYT (1.5%), BHTN (1%) của người lao động' },
@@ -232,6 +233,8 @@ const validateConfigValue = (key, value) => {
       return Math.round(assertFiniteNumberInRange(value, 1000000, 100000000, 'LUONG_TOI_THIEU_VUNG'));
     case 'SAI_SO_GPS_TOI_DA_MET':
       return assertFiniteNumberInRange(value, 10, 1000, 'SAI_SO_GPS_TOI_DA_MET', true);
+    case 'GEOFENCE_HE_SO_CHAN_CUNG':
+      return assertFiniteNumberInRange(value, 1, 20, 'GEOFENCE_HE_SO_CHAN_CUNG', false);
     case 'SO_THANG_HOC_KY':
       return assertFiniteNumberInRange(value, 1, 12, 'SO_THANG_HOC_KY', true);
     case 'THUE_THINH_GIANG': {

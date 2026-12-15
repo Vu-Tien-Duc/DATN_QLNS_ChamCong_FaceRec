@@ -27,7 +27,7 @@ const {
 const { evaluateUserScheduleForCheckIn } = require('./dieuKienLichChamCong.service');
 const { kiemTraChoPhepCheckOut } = require('./khoiCaDay.service');
 const { isDuplicateKeyError } = require('./khoaIdempotencyChamCong.helper');
-const { publishAttendanceSideEffects } = require('./hauXuLyChamCong.helper');
+const { publishAttendanceSideEffects, recordBlockedGeofenceAudit } = require('./hauXuLyChamCong.helper');
 
 const defaultMakeError = (message, statusCode = 400, errorCode = null) =>
   new ServiceError(message, statusCode, errorCode);
@@ -167,11 +167,23 @@ const preparePunchContext = async ({
     ? { valid: true, isFraud: false, isSuspicious: false, distance: 0, fraudReason: null, suspiciousReason: null }
     : validateGeofence(location, geoTargets, null, dia_chi_ip);
   if (!geoCheck.valid) {
+    recordBlockedGeofenceAudit({
+      nguoi_dung_id,
+      actionType,
+      method: 'face_ai',
+      geofenceResult: geoCheck,
+      location,
+      dia_chi_ip,
+    });
     throw makeError(
       geoCheck.fraudReason || 'Bạn đang ở ngoài khu vực chấm công cho phép.',
       403,
       'OUTSIDE_GEOFENCE',
-      { distanceMeters: geoCheck.distance, allowedRadiusMeters: geoCheck.allowedRadius }
+      {
+        distanceMeters: geoCheck.distance,
+        allowedRadiusMeters: geoCheck.allowedRadius,
+        hardBlockRadiusMeters: geoCheck.hardBlockRadius,
+      }
     );
   }
 

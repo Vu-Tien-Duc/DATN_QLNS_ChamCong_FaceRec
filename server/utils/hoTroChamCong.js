@@ -6,6 +6,8 @@ const systemConfigService = require('../services/heThong/cauHinhHeThong.service'
 
 const {
   MAX_GPS_ACCURACY_METERS,
+  DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER,
+  getConfiguredGeofenceHardBlockMultiplier,
   getConfiguredMaxGpsAccuracyMeters,
   assertValidGpsCoordinates,
   assertReliableGpsAccuracy,
@@ -288,24 +290,32 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
   }
 
   const roundedDistance = Math.round(minDistance);
+  const hardBlockMultiplier = getConfiguredGeofenceHardBlockMultiplier();
+  const closestHardBlockRadius = Math.round(closestEffectiveRadius * hardBlockMultiplier);
+  const targetDisplayName = closestTarget?.name || 'Khuôn viên trường';
 
-  // Kết hợp đối chiếu GPS và IP mạng trường
+  // Vùng 1: Trong bán kính cho phép (d <= R) -> Hợp lệ
+  // Nếu IP ngoài mạng trường (ví dụ 4G/5G): chỉ gắn cảnh báo nhẹ isSuspicious (vi_tri_gia_lap), KHÔNG bật isFraud
   if (isInside) {
     const isSuspicious = Boolean(netCheck && !netCheck.isCampusIp);
     return {
       valid: true,
+      zone: 'inside',
       isInside: true,
+      hardBlocked: false,
       distance: roundedDistance,
       distanceMeters: roundedDistance,
       allowedRadius: closestAllowedRadius,
       effectiveRadius: closestEffectiveRadius,
+      hardBlockRadius: closestHardBlockRadius,
+      hardBlockMultiplier,
       target: closestTarget,
       closest: closestTarget,
       isFraud: false,
       fraudReason: null,
       isSuspicious,
       suspiciousReason: isSuspicious
-        ? 'Tọa độ GPS trong trường nhưng địa chỉ IP nằm ngoài mạng trường (Cảnh báo nghi vấn Fake GPS).'
+        ? 'Tọa độ GPS trong trường nhưng địa chỉ IP nằm ngoài mạng trường (4G/5G hoặc cảnh báo nghi vấn vị trí).'
         : null,
       clientIp: netCheck?.ip || null,
       isCampusNetwork: netCheck ? netCheck.isCampusIp : null,
@@ -314,21 +324,52 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
     };
   }
 
+  // Vùng 2: Vùng cảnh báo (R < d <= R_max) -> Vẫn cho chấm công nhưng gắn cờ nghi vấn gian lận (co_gian_lan = true), tạm chưa tính công chờ Admin/TCCB xác minh
+  if (roundedDistance <= closestHardBlockRadius) {
+    return {
+      valid: true,
+      zone: 'warning',
+      isInside: false,
+      hardBlocked: false,
+      distance: roundedDistance,
+      distanceMeters: roundedDistance,
+      allowedRadius: closestAllowedRadius,
+      effectiveRadius: closestEffectiveRadius,
+      hardBlockRadius: closestHardBlockRadius,
+      hardBlockMultiplier,
+      target: closestTarget,
+      closest: closestTarget,
+      isFraud: true,
+      fraudReason: `Vị trí chấm công (${roundedDistance}m) vượt bán kính cho phép (${closestAllowedRadius}m) của ${targetDisplayName} (ngưỡng cảnh báo tối đa ${closestHardBlockRadius}m). Bản ghi được gắn cờ nghi vấn gian lận, tạm chưa tính công và chờ Admin/TCCB xác minh.`,
+      isSuspicious: true,
+      suspiciousReason: `Quẹt ngoài bán kính cho phép (${roundedDistance}m > ${closestAllowedRadius}m, trong ngưỡng cảnh báo ${closestHardBlockRadius}m).`,
+      clientIp: netCheck?.ip || null,
+      isCampusNetwork: Boolean(netCheck?.isCampusIp),
+      verificationMethod: netCheck?.isCampusIp ? 'CAMPUS_IP_OUTSIDE_GPS' : 'OUTSIDE_WARNING_ZONE',
+      confidence: 'LOW',
+    };
+  }
+
+  // Vùng 3: Quá xa (d > R_max) -> Chặn cứng 403
   return {
     valid: false,
+    zone: 'blocked',
     isInside: false,
+    hardBlocked: true,
     distance: roundedDistance,
     distanceMeters: roundedDistance,
     allowedRadius: closestAllowedRadius,
     effectiveRadius: closestEffectiveRadius,
+    hardBlockRadius: closestHardBlockRadius,
+    hardBlockMultiplier,
     target: closestTarget,
     closest: closestTarget,
     isFraud: true,
-    fraudReason: `Vị trí quẹt thẻ (${roundedDistance}m) nằm ngoài bán kính cho phép (${closestAllowedRadius}m) của ${closestTarget?.name || 'Khuôn viên trường'} và không thuộc dải mạng trường học.`,
+    fraudReason: `Vị trí chấm công (${roundedDistance}m) vượt quá giới hạn tối đa cho phép (${closestHardBlockRadius}m — gấp ${hardBlockMultiplier} lần bán kính ${closestAllowedRadius}m của ${targetDisplayName}). Không thể chấm công.`,
     isSuspicious: true,
-    suspiciousReason: 'Quẹt ngoài bán kính và IP ngoài khuôn viên trường.',
+    suspiciousReason: `Quẹt vượt quá ngưỡng chặn cứng (${roundedDistance}m > ${closestHardBlockRadius}m).`,
     clientIp: netCheck?.ip || null,
-    isCampusNetwork: false,
+    isCampusNetwork: Boolean(netCheck?.isCampusIp),
     verificationMethod: 'OUTSIDE_BOTH',
     confidence: 'NONE',
   };
@@ -342,6 +383,7 @@ const getCampusConfig = () => {
     vi_do: campus.lat,
     kinh_do: campus.lng,
     ban_kinh_met: campus.radiusMeters,
+    he_so_chan_cung: getConfiguredGeofenceHardBlockMultiplier(),
     sai_so_gps_toi_da_met: getConfiguredMaxGpsAccuracyMeters(),
     la_du_phong: campus.isFallback,
   };
@@ -528,6 +570,8 @@ module.exports = {
   // Định vị GPS và mạng nội bộ trường
   CAMPUS_CONFIG,
   MAX_GPS_ACCURACY_METERS,
+  DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER,
+  getConfiguredGeofenceHardBlockMultiplier,
   getConfiguredMaxGpsAccuracyMeters,
   assertReliableGpsAccuracy,
   calculateDistanceMeters,

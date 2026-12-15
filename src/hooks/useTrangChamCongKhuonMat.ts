@@ -310,28 +310,46 @@ export function useTrangChamCongKhuonMat() {
         }
 
         if (res && res.success) {
-          audioFeedback.playSuccessChime();
-          confetti({
-            particleCount: 40,
-            spread: 55,
-            origin: { y: 0.7 },
-          });
-
           setLastResult(res);
-          toast.success(res.message, { id: 'face-attendance-toast' });
+          if (res.co_gian_lan) {
+            audioFeedback.playWarningBeep();
+            toast(res.ly_do_gian_lan || res.message, {
+              id: 'face-attendance-toast',
+              icon: '⚠️',
+              duration: 7000,
+              style: {
+                background: '#FEF3C7',
+                color: '#92400E',
+                border: '1px solid #F59E0B',
+                fontWeight: 600,
+              },
+            });
+          } else {
+            audioFeedback.playSuccessChime();
+            confetti({
+              particleCount: 40,
+              spread: 55,
+              origin: { y: 0.7 },
+            });
+            toast.success(res.message, { id: 'face-attendance-toast' });
+          }
           loadRecentHistory();
           loadKhoiHomNay();
 
           setScanStatus({
             type: 'success',
-            message: `Điểm danh thành công: ${res.user?.ho_ten || 'Cán bộ'}`,
-            detail: `${
-              res.diem_tin_cay !== undefined && res.diem_tin_cay !== null
-                ? `Độ tin cậy: ${(res.diem_tin_cay * 100).toFixed(1)}% • `
-                : ''
-            }${
-              res.record?.trang_thai === 'on_time' ? 'Đúng giờ' : 'Ghi nhận'
-            }`,
+            message: res.co_gian_lan
+              ? `Điểm danh có cảnh báo vị trí: ${res.user?.ho_ten || 'Cán bộ'}`
+              : `Điểm danh thành công: ${res.user?.ho_ten || 'Cán bộ'}`,
+            detail: res.co_gian_lan
+              ? res.ly_do_gian_lan || 'Bản ghi đang gắn cờ nghi vấn gian lận, tạm chưa tính công và chờ Admin/TCCB xác minh.'
+              : `${
+                  res.diem_tin_cay !== undefined && res.diem_tin_cay !== null
+                    ? `Độ tin cậy: ${(res.diem_tin_cay * 100).toFixed(1)}% • `
+                    : ''
+                }${
+                  res.record?.trang_thai === 'on_time' ? 'Đúng giờ' : 'Ghi nhận'
+                }`,
           });
 
           setCooldownRemaining(4);

@@ -233,7 +233,9 @@ const processFaceAttendance = async ({
     return {
       success: true,
       action: persisted.actionType,
-      message: `${persisted.actionType === 'check_in' ? 'Check-in (Điểm danh vào)' : 'Check-out (Ra về)'} thành công: ${user.ho_ten}`,
+      message: persisted.geoCheck.isFraud
+        ? `${persisted.actionType === 'check_in' ? 'Check-in (Điểm danh vào)' : 'Check-out (Ra về)'} có cảnh báo vị trí (${user.ho_ten}): bản ghi đang gắn cờ nghi vấn gian lận, tạm chưa tính công và chờ Admin/TCCB xác minh.`
+        : `${persisted.actionType === 'check_in' ? 'Check-in (Điểm danh vào)' : 'Check-out (Ra về)'} thành công: ${user.ho_ten}`,
       user: publicUserSummary,
       co_gian_lan: persisted.geoCheck.isFraud,
       ly_do_gian_lan: persisted.geoCheck.fraudReason,

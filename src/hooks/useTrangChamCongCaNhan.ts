@@ -345,7 +345,20 @@ export function useTrangChamCongCaNhan() {
         payload.toa_do = { vi_do: coords.lat, kinh_do: coords.lng };
       }
       const res = await attendanceApi.scanQRCode(payload);
-      toast.success(res.message || 'Điểm danh bằng mã QR thành công!');
+      if (res?.co_gian_lan) {
+        toast(res.ly_do_gian_lan || res.message || 'Điểm danh có cảnh báo vị trí — bản ghi đang chờ Admin/TCCB xác minh.', {
+          icon: '⚠️',
+          duration: 7000,
+          style: {
+            background: '#FEF3C7',
+            color: '#92400E',
+            border: '1px solid #F59E0B',
+            fontWeight: 600,
+          },
+        });
+      } else {
+        toast.success(res.message || 'Điểm danh bằng mã QR thành công!');
+      }
       setIsQrModalOpen(false);
       setQrInputToken('');
       fetchMyAttendance();

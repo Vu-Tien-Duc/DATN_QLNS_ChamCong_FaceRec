@@ -584,9 +584,23 @@ export function useQuetChamCong({
       }
 
       if (res && res.success) {
-        audioFeedback.playSuccessChime();
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-        toast.success(res.message || `${isCheckIn ? 'Check-in' : 'Check-out'} thành công!`);
+        if (res.co_gian_lan) {
+          audioFeedback.playWarningBeep();
+          toast(res.ly_do_gian_lan || res.message || 'Chấm công có cảnh báo vị trí — bản ghi đang treo cờ chờ Admin/TCCB xác minh.', {
+            icon: '⚠️',
+            duration: 7000,
+            style: {
+              background: '#FEF3C7',
+              color: '#92400E',
+              border: '1px solid #F59E0B',
+              fontWeight: 600,
+            },
+          });
+        } else {
+          audioFeedback.playSuccessChime();
+          confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+          toast.success(res.message || `${isCheckIn ? 'Check-in' : 'Check-out'} thành công!`);
+        }
 
         setSuccessInfo(null);
         pendingBlobRef.current = null;

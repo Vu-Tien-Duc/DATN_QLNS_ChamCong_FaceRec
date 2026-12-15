@@ -181,6 +181,19 @@ docker compose -f docker-compose.vps.yml up -d --force-recreate web
 sudo bash deploy.sh --reset-db
 ```
 
+### Truy cập MinIO Console xem ảnh & tệp lưu trên VPS (`https://minio.<DOMAIN>`)  -- xem pass minio
+1. **Cấu hình DNS:** Tạo thêm bản ghi **`A`** với tên `minio` trỏ về đúng **IP VPS** (ví dụ `minio.qlsngoldeye.io.vn`). Khi mới cập nhật `Caddyfile`, khởi tạo lại container `caddy` để nạp cấu hình mới và tự cấp HTTPS Let's Encrypt:
+   ```bash
+   cd ~/DATN_QLNS_ChamCong_FaceRec && docker compose -f docker-compose.vps.yml up -d --force-recreate minio caddy
+   ```
+2. **Xem Username & Password đăng nhập MinIO trên VPS:**
+   ```bash
+   grep -E '^MINIO_ROOT_' ~/DATN_QLNS_ChamCong_FaceRec/.env
+   ```
+   - **`MINIO_ROOT_USER`** = Username, **`MINIO_ROOT_PASSWORD`** = Password.
+   - **Lưu ý bảo mật:** Mật khẩu này được `deploy.sh` tự sinh ngẫu nhiên trên VPS nên **khác hoàn toàn** với tài khoản mặc định `minioadmin / minioadmin` ở `.env` máy Windows local.
+   - Mở trình duyệt truy cập **`https://minio.<DOMAIN>`** → đăng nhập → vào **Object Browser → `datn-qlns-storage`** để xem toàn bộ ảnh (`anh_dai_dien/`, `khuon_mat/`, `minh_chung/`, `tep_dinh_kem/`, `tai_lieu_rag/`).
+
 ---
 
 ## Xử Lý Nhanh Các Lỗi Thường Gặp
