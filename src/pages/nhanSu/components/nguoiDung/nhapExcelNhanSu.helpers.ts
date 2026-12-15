@@ -491,7 +491,7 @@ export function downloadImportUsersTemplate(departments: DepartmentItem[]) {
         'Email công vụ (*)': 'tranthib@example.com',
         'Vai trò (*)': 'nhan_vien',
         'Đơn vị trực thuộc (*)': sanitizeExcelCell(
-          sampleOffice?.ten_phong_ban || 'Phòng Tổ chức Cán bộ'
+          sampleOffice?.ten_phong_ban || 'Ban Quản trị – Hành chính'
         ),
         'Số điện thoại': '0987654321',
         'Chức vụ': 'Chuyên viên',

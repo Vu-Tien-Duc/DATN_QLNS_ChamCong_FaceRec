@@ -108,7 +108,7 @@ export const TabSinhTracHocHoSo: React.FC<TabSinhTracHocHoSoProps> = ({
 
         <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/40 text-xs text-indigo-900 dark:text-indigo-200 leading-relaxed">
           <span className="font-bold block mb-1">📌 Hướng dẫn khi cần đăng ký lại khuôn mặt:</span>
-          Vui lòng liên hệ Quản trị viên IT hoặc Phòng Tổ chức Cán bộ để thu thập lại 5 góc khuôn mặt chuẩn tại Kiosk đăng ký khuôn mặt của Nhà trường.
+          Vui lòng liên hệ Quản trị viên IT hoặc Ban Quản trị – Hành chính để thu thập lại 5 góc khuôn mặt chuẩn tại Kiosk đăng ký khuôn mặt của Nhà trường.
         </div>
       </div>
     </div>

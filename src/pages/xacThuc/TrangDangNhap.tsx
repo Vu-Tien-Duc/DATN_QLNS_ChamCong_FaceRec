@@ -85,7 +85,7 @@ export const Login: React.FC = () => {
       variant: 'success' as const,
     },
     {
-      role: 'Phòng TCCB',
+      role: 'Quản trị – Hành chính (TCCB)',
       name: 'TCCB01 • Lê Thị Hương',
       email: 'TCCB01',
       tag: 'TCCB',

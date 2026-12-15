@@ -41,7 +41,7 @@ export function useTaiLieuRagTrongHopThoai({ userId }: UseTaiLieuRagTrongHopThoa
 
   const handleUploadRagDocument = async (file: File) => {
     if (!canUploadSchoolWide) {
-      toast.error('Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho RAG.');
+      toast.error('Chỉ Admin, Ban Giám hiệu hoặc cán bộ TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho RAG.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {

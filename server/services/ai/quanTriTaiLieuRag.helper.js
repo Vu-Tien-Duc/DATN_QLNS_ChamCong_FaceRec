@@ -193,7 +193,7 @@ const deleteDocument = async (tai_lieu_id, currentUser) => {
 
   if (!canManageSchoolDocuments(currentUser)) {
     throw new ServiceError(
-      'Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền xóa tài liệu khỏi Kho tri thức RAG.',
+      'Chỉ Admin, Ban Giám hiệu hoặc cán bộ TCCB/Đào tạo mới có quyền xóa tài liệu khỏi Kho tri thức RAG.',
       403,
       'FORBIDDEN'
     );

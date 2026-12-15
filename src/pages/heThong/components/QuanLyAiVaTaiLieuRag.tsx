@@ -165,7 +165,7 @@ export const QuanLyAiVaTaiLieuRag: React.FC = () => {
           ) : (
             <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
               {documents.map((doc) => {
-                const chunkCount = Number(doc.tong_so_doan ?? (doc as any).so_doan ?? 0);
+                const chunkCount = Number(doc.tong_so_doan ?? 0);
                 return (
                   <div
                     key={doc.id}

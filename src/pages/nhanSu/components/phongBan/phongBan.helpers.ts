@@ -1,4 +1,5 @@
 import { DepartmentItem, UserProfile } from '../../../../types';
+import { getRoleLabel } from '../../../../utils/phanQuyen';
 
 export interface DeptMembersCacheEntry {
   status: 'idle' | 'loading' | 'loaded' | 'forbidden' | 'error';
@@ -61,22 +62,6 @@ export const ADMIN_DEPT_MANAGER_ROLES = new Set([
   'pho_phong',
 ]);
 
-export const ROLE_LABELS: Record<string, string> = {
-  admin: 'Quản trị viên',
-  bgh: 'Ban Giám Hiệu',
-  tccb: 'Tổ chức Cán bộ',
-  dao_tao: 'Đào tạo',
-  ke_toan: 'Kế toán',
-  truong_khoa: 'Trưởng Khoa',
-  pho_khoa: 'Phó Trưởng Khoa',
-  truong_bo_mon: 'Trưởng Bộ môn',
-  pho_bo_mon: 'Phó Trưởng Bộ môn',
-  truong_phong: 'Trưởng Phòng',
-  pho_phong: 'Phó Trưởng Phòng',
-  giang_vien: 'Giảng viên',
-  nhan_vien: 'Chuyên viên / Nhân viên',
-};
-
 export const isBghDepartmentName = (name?: string | null): boolean => {
   const lower = String(name || '').toLowerCase();
   return lower.includes('giám hiệu') || lower.includes('hội đồng trường');
@@ -101,8 +86,7 @@ export const getUnitDeputyMeta = (
 };
 
 export const getRoleDisplayLabel = (role?: string | null): string => {
-  const key = String(role || '').toLowerCase().trim();
-  return ROLE_LABELS[key] || key || 'Cán bộ';
+  return getRoleLabel(role ?? undefined) || 'Cán bộ';
 };
 
 export const getUserPrimaryDeptId = (u?: UserProfile | null): string => {

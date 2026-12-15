@@ -10,9 +10,9 @@ Tài liệu này mô tả chính xác quyền hạn, phạm vi dữ liệu và h
 |---|---|---|---|---|
 | **Điều hành & Quản trị** | `admin` | Quản trị viên Hệ thống (IT) | **Không** | Không chấm công, không tính lương |
 | | `bgh` | Ban Giám Hiệu | **Không** | Không chấm công, không tính lương |
-| **Phòng chức năng** | `tccb` | Phòng Tổ chức Cán bộ | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
-| | `dao_tao` | Phòng Đào tạo | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
-| | `ke_toan` | Phòng Kế toán – Tài vụ | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
+| **Ban chức năng** | `tccb` | Tổ chức Cán bộ *(Ban Quản trị – Hành chính)* | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
+| | `dao_tao` | Đào tạo *(Ban Đào tạo và Khoa học công nghệ)* | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
+| | `ke_toan` | Kế toán – Tài vụ *(Ban Tài chính – Kế toán)* | **Có** | Ca Hành chính (T2–T6, 08:00–17:00) |
 | **Lãnh đạo Khoa / Bộ môn (Hybrid)** | `truong_khoa` | Trưởng Khoa | **Có** | **Hybrid:** Có tiết theo TKB; trống tiết T2–T6 trực Ca Hành chính |
 | | `pho_khoa` | Phó Trưởng Khoa | **Có** | **Hybrid** (như trên) |
 | | `truong_bo_mon` | Trưởng Bộ môn | **Có** | **Hybrid** (như trên) |
@@ -70,21 +70,22 @@ Tài liệu này mô tả chính xác quyền hạn, phạm vi dữ liệu và h
   - **Không vào Cấu hình hệ thống (`/cai-dat`)**, không đồng bộ vector AI, không vận hành Trạm QR Kiosk.
   - **Không lập/tính bảng lương nháp** (nghiệp vụ lập bảng thuộc `ke_toan`).
 
-### 3.3. `tccb` — Phòng Tổ Chức Cán Bộ
+### 3.3. `tccb` — Tổ Chức Cán Bộ *(Ban Quản trị – Hành chính)*
+- **Đơn vị công tác theo mô hình ĐH Nguyễn Trãi:** Do cơ cấu Trường Đại học Nguyễn Trãi không tách riêng "Phòng Tổ chức Cán bộ", cán bộ giữ vai trò `tccb` trực thuộc **Ban Quản trị – Hành chính** (`loai_don_vi = 'phong_ban'`). Mã vai trò RBAC `tccb` tách biệt hoàn toàn với tên đơn vị để phân tách cán bộ phụ trách nhân sự toàn trường với nhân viên hành chính thường (`nhan_vien`) trong cùng Ban.
 - **Được làm:**
   - **Nghiệp vụ cá nhân:** Chấm công Ca Hành chính (T2–T6), xem lịch sử công, xem phiếu lương cá nhân, tạo/hủy đơn nghỉ phép (chỉ hiện các loại đơn hành chính, ẩn dạy bù/đổi ca).
   - **Nghiệp vụ quản lý toàn trường:** Chuyển đổi Dashboard `[Quản lý | Cá nhân]` (có lọc đơn vị); thêm/sửa/nhập Excel hồ sơ nhân sự (`NHAN_SU:QUAN_LY`), bổ nhiệm/chuyển giao chức vụ (`NHAN_SU:BO_NHIEM`), đăng ký/xóa Face ID cho cán bộ, xem chấm công toàn trường, duyệt đơn cấp 2 (`DON_TU:DUYET_CAP_2`), xem báo cáo toàn trường.
 - **Không được làm:**
   - Không xếp thời khóa biểu giảng dạy, không tính/khóa bảng lương toàn trường, không vào `/cai-dat`, không xem `/nhat-ky-kiem-toan` trên menu quản trị.
 
-### 3.4. `dao_tao` — Phòng Đào Tạo
+### 3.4. `dao_tao` — Đào Tạo *(Ban Đào tạo và Khoa học công nghệ)*
 - **Được làm:**
   - **Nghiệp vụ cá nhân:** Chấm công Ca Hành chính (T2–T6), xem công/lương cá nhân, tạo đơn nghỉ phép hành chính.
   - **Nghiệp vụ đào tạo toàn trường:** Toàn quyền xem, thêm, sửa, xóa **Thời khóa biểu** (`LICH:XEP_LICH`), quản lý **Danh mục môn học**, quản lý **Ca làm việc & Giờ học**, và xử lý ngoại lệ dạy bù/đổi ca.
 - **Không được làm:**
   - Không quản lý hồ sơ nhân sự, không duyệt đơn nghỉ phép của đơn vị khác, không quản lý chấm công hay bảng lương toàn trường, không vào `/cai-dat`.
 
-### 3.5. `ke_toan` — Phòng Kế Toán – Tài Vụ
+### 3.5. `ke_toan` — Kế Toán – Tài Vụ *(Ban Tài chính – Kế toán)*
 - **Được làm:**
   - **Nghiệp vụ cá nhân:** Chấm công Ca Hành chính (T2–T6), xem công/lương cá nhân, tạo đơn nghỉ phép hành chính.
   - **Nghiệp vụ tài chính & công toàn trường:** Chuyển đổi Dashboard `[Quản lý | Cá nhân]` (có lọc đơn vị); xem danh sách nhân sự (chỉ đọc) & chấm công toàn trường, **chốt công tháng** (`CONG:CHOT_CONG`), **lập/tính bảng lương toàn trường** (`LUONG:LAP_BANG`), **khóa/mở khóa/xác nhận chi trả** (`LUONG:KHOA`), xuất Excel/PDF bảng lương và xem báo cáo toàn trường.

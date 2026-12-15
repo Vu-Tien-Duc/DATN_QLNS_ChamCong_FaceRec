@@ -83,7 +83,7 @@ export function useTrangMonHoc() {
 
       const res = await subjectApi.getSubjects({
         tim_kiem: debouncedSearchKeyword || undefined,
-        phong_ban_id: selectedDeptId || undefined,
+        phong_ban_id: selectedDeptId && selectedDeptId !== 'ALL' ? selectedDeptId : undefined,
         kich_hoat: isActiveParam,
         so_tin_chi: selectedCredits || undefined,
         trang: currentPage,
@@ -222,7 +222,7 @@ export function useTrangMonHoc() {
         ma_mon: formData.ma_mon.trim().toUpperCase(),
         ten_mon: formData.ten_mon.trim(),
         so_tin_chi: Number(formData.so_tin_chi),
-        phong_ban_id: formData.phong_ban_id || null,
+        phong_ban_id: formData.phong_ban_id && formData.phong_ban_id !== 'ALL' ? formData.phong_ban_id : null,
         mo_ta: formData.mo_ta?.trim() || '',
         kich_hoat: formData.kich_hoat,
       };

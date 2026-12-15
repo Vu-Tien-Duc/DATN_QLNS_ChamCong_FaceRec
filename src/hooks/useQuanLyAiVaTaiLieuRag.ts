@@ -39,7 +39,7 @@ export function useQuanLyAiVaTaiLieuRag() {
   const [savingAiConfig, setSavingAiConfig] = useState(false);
 
   const [documents, setDocuments] = useState<AIDocumentItem[]>([]);
-  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [loadingDocs, setLoadingDocs] = useState(true);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadScope, setUploadScope] = useState<'toan_truong' | 'ca_nhan'>('toan_truong');
   const [selectedDocDetail, setSelectedDocDetail] = useState<AIDocumentDetail | null>(null);

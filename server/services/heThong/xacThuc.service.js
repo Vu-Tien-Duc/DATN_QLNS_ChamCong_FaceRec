@@ -99,7 +99,7 @@ const login = async ({ email, password, ip, userAgent }) => {
 
   const isUserActive = user.kich_hoat !== false && user.trang_thai_lam_viec !== 'da_nghi_viec';
   if (!isUserActive) {
-    throw new ServiceError('Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ phòng Tổ chức Cán bộ.', 403);
+    throw new ServiceError('Tài khoản của bạn đã bị vô hiệu hóa hoặc tạm khóa. Vui lòng liên hệ Ban Quản trị – Hành chính.', 403);
   }
 
   // Single Active Session (Phương án A): tăng phiên bản token & thu hồi toàn bộ phiên trên thiết bị cũ

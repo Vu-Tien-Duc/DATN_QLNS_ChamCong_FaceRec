@@ -427,7 +427,7 @@ export const DepartmentSelect: React.FC<DepartmentSelectProps> = ({
                 {allowAll && (
                   <div className="pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div
-                      onClick={() => handleSelect('ALL')}
+                      onClick={() => handleSelect('')}
                       className={`w-full px-2.5 py-2 rounded-xl text-left text-xs flex items-center justify-between cursor-pointer transition-colors ${
                         isAllSelected
                           ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'

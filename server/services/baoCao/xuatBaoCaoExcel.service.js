@@ -77,15 +77,6 @@ const generateExportReportData = async ({
     periodLabel = `Tháng ${mStr}/${curY} (01/${mStr}/${curY} - ${lastDayStr}/${mStr}/${curY})`;
   }
 
-  const allDepartments = await PhongBan.findAll({
-    attributes: ['id', 'ten_phong_ban', 'loai_don_vi', 'don_vi_cha_id'],
-    raw: true,
-  });
-  const deptMap = {};
-  allDepartments.forEach((d) => {
-    deptMap[String(d.id)] = d.ten_phong_ban || '';
-  });
-
   const userWhere = {
     kich_hoat: true,
     trang_thai_lam_viec: { [Op.ne]: 'da_nghi_viec' },
@@ -94,10 +85,22 @@ const generateExportReportData = async ({
   if (targetUserIds && targetUserIds.length > 0) {
     userWhere.id = { [Op.in]: targetUserIds };
   }
+
+  const [allDepartments, allDeptIds] = await Promise.all([
+    PhongBan.findAll({
+      attributes: ['id', 'ten_phong_ban', 'loai_don_vi', 'don_vi_cha_id'],
+      raw: true,
+    }),
+    departmentId ? resolveDepartmentIdsTree(departmentId) : Promise.resolve(null),
+  ]);
+  const deptMap = {};
+  allDepartments.forEach((d) => {
+    deptMap[String(d.id)] = d.ten_phong_ban || '';
+  });
+
   if (departmentId) {
-    const allDeptIds = await resolveDepartmentIdsTree(departmentId);
     userWhere.don_vi_chinh_id = {
-      [Op.in]: allDeptIds.length ? allDeptIds : ['00000000-0000-0000-0000-000000000000'],
+      [Op.in]: allDeptIds && allDeptIds.length ? allDeptIds : ['00000000-0000-0000-0000-000000000000'],
     };
   }
 
@@ -111,46 +114,57 @@ const generateExportReportData = async ({
   const safeIds = effectiveUserIds.length ? effectiveUserIds : ['00000000-0000-0000-0000-000000000000'];
 
   const dateFilter = buildAttendanceDateFilter(startDate, endDate);
-  const attendanceLogs = await NhatKyChamCong.findAll({
-    where: { nguoi_dung_id: { [Op.in]: safeIds }, ...dateFilter },
-    include: [
-      { model: NguoiDung, as: 'nguoi_dung', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo'] },
-      { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc', 'nguong_di_muon_phut'] },
-      { model: LichTrinh, as: 'lich_trinh', attributes: ['id', 'phong_hoc', 'thu_trong_tuan'] },
-      { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ly_do', 'trang_thai'] },
-      {
-        model: LuotQuetChamCong,
-        as: 'luot_quet',
-        attributes: ['phuong_thuc', 'do_tin_cay_ai', 'vi_do', 'kinh_do', 'thoi_gian_quet'],
-        separate: true,
-        order: [['thoi_gian_quet', 'ASC']],
-        limit: 1,
+  const [attendanceLogs, leaveRequests] = await Promise.all([
+    NhatKyChamCong.findAll({
+      where: { nguoi_dung_id: { [Op.in]: safeIds }, ...dateFilter },
+      include: [
+        { model: NguoiDung, as: 'nguoi_dung', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo'] },
+        { model: CaLamViec, as: 'ca', attributes: ['id', 'ten_ca', 'gio_bat_dau', 'gio_ket_thuc', 'nguong_di_muon_phut'] },
+        { model: LichTrinh, as: 'lich_trinh', attributes: ['id', 'phong_hoc', 'thu_trong_tuan'] },
+        { model: DonNghiPhep, as: 'don_tu', attributes: ['id', 'loai_don', 'ly_do', 'trang_thai'] },
+      ],
+      order: [
+        ['ngay_cong', 'DESC'],
+        ['thoi_gian_vao', 'DESC'],
+        ['tao_luc', 'DESC'],
+      ],
+    }),
+    DonNghiPhep.findAll({
+      where: {
+        nguoi_dung_id: { [Op.in]: safeIds },
+        ngay_bat_dau: { [Op.lte]: toDateKey(endDate) },
+        ngay_ket_thuc: { [Op.gte]: toDateKey(startDate) },
       },
-    ],
-    order: [
-      ['ngay_cong', 'DESC'],
-      ['thoi_gian_vao', 'DESC'],
-      ['tao_luc', 'DESC'],
-    ],
-  });
+      include: [
+        { model: NguoiDung, as: 'nguoi_dung', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo'] },
+        { model: NguoiDung, as: 'nguoi_duyet', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh'] },
+      ],
+      order: [['tao_luc', 'DESC']],
+    }),
+  ]);
 
-  const leaveRequests = await DonNghiPhep.findAll({
-    where: {
-      nguoi_dung_id: { [Op.in]: safeIds },
-      ngay_bat_dau: { [Op.lte]: toDateKey(endDate) },
-      ngay_ket_thuc: { [Op.gte]: toDateKey(startDate) },
-    },
-    include: [
-      { model: NguoiDung, as: 'nguoi_dung', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh', 'don_vi_chinh_id', 'ma_can_bo'] },
-      { model: NguoiDung, as: 'nguoi_duyet', attributes: ['id', 'ho_ten', 'email', 'vai_tro_chinh'] },
-    ],
-    order: [['tao_luc', 'DESC']],
-  });
+  // Truy vấn hàng loạt 1 lần toàn bộ lượt quét đầu tiên (tránh N+1 separate query qua Cloud SQL)
+  const firstPunchByLogId = new Map();
+  const attendanceLogIds = attendanceLogs.map((l) => l.id).filter(Boolean);
+  if (attendanceLogIds.length > 0) {
+    const rawScans = await LuotQuetChamCong.findAll({
+      where: { cham_cong_id: { [Op.in]: attendanceLogIds } },
+      attributes: ['cham_cong_id', 'phuong_thuc', 'do_tin_cay_ai', 'vi_do', 'kinh_do', 'thoi_gian_quet'],
+      order: [['thoi_gian_quet', 'ASC']],
+      raw: true,
+    });
+    for (const scan of rawScans) {
+      const key = String(scan.cham_cong_id);
+      if (!firstPunchByLogId.has(key)) {
+        firstPunchByLogId.set(key, scan);
+      }
+    }
+  }
 
   const attendanceDetailList = attendanceLogs.map((log, index) => {
     const userObj = log.nguoi_dung || {};
     const shiftObj = log.ca || {};
-    const firstPunch = log.luot_quet?.[0] || null;
+    const firstPunch = firstPunchByLogId.get(String(log.id)) || null;
     const method = firstPunch?.phuong_thuc || 'thu_cong_admin';
 
     const deptName = userObj.don_vi_chinh_id

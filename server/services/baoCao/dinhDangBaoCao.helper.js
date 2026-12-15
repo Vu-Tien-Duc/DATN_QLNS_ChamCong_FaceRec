@@ -151,7 +151,7 @@ const getRoleLabel = (role) => {
     case 'bgh':
       return 'Ban Giám hiệu';
     case 'tccb':
-      return 'Phòng Tổ chức Cán bộ';
+      return 'Tổ chức Cán bộ';
     case 'dao_tao':
       return 'Phòng Đào tạo';
     case 'ke_toan':

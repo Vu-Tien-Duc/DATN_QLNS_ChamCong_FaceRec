@@ -67,10 +67,6 @@ class CauHinhHeThong extends Model {
     }
     return CAU_HINH_MAC_DINH[key] !== undefined ? CAU_HINH_MAC_DINH[key] : null;
   }
-
-  static getValue(key, fallback = null) {
-    return this.layGiaTri(key, fallback);
-  }
 }
 
 CauHinhHeThong.init(

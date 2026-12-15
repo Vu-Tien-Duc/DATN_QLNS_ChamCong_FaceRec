@@ -16,6 +16,22 @@ export type FaceViewMode = 'table' | 'department';
 export function useTrangDangKyKhuonMat() {
   const { user: authUser, fetchMe } = useAuthStore();
 
+  const canManageOthers = useMemo(
+    () =>
+      hasRole(authUser, [
+        'admin',
+        'bgh',
+        'tccb',
+        'truong_khoa',
+        'pho_khoa',
+        'truong_bo_mon',
+        'pho_bo_mon',
+        'truong_phong',
+        'pho_phong',
+      ]),
+    [authUser]
+  );
+
   const [, setStatus] = useState<RegistrationStatusResponse['data'] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState<boolean>(false);
@@ -31,7 +47,7 @@ export function useTrangDangKyKhuonMat() {
   const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [employeeList, setEmployeeList] = useState<any[]>([]);
-  const [loadingEmployees, setLoadingEmployees] = useState<boolean>(false);
+  const [loadingEmployees, setLoadingEmployees] = useState<boolean>(canManageOthers);
 
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
@@ -128,22 +144,6 @@ export function useTrangDangKyKhuonMat() {
       localStorage.setItem('face_reg_view_mode', mode);
     } catch {}
   };
-
-  const canManageOthers = useMemo(
-    () =>
-      hasRole(authUser, [
-        'admin',
-        'bgh',
-        'tccb',
-        'truong_khoa',
-        'pho_khoa',
-        'truong_bo_mon',
-        'pho_bo_mon',
-        'truong_phong',
-        'pho_phong',
-      ]),
-    [authUser]
-  );
 
   const loadStatus = async () => {
     try {
@@ -304,7 +304,7 @@ export function useTrangDangKyKhuonMat() {
       if (filterTab === 'registered' && !isReg) return false;
       if (filterTab === 'not_registered' && isReg) return false;
 
-      if (departmentFilter !== 'ALL') {
+      if (departmentFilter && departmentFilter !== 'ALL') {
         const empDeptId = getEmpDepartmentId(emp);
         const selectedDept = departments.find((d) => String(d.id) === String(departmentFilter));
         const isBghFilter = selectedDept

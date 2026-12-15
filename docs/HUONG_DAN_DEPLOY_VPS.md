@@ -124,16 +124,26 @@ DB_ENCRYPT=false
 DB_TRUST_SERVER_CERTIFICATE=true
 ```
 
+### 4.5. Kéo ngược dữ liệu gốc từ Cloud Somee về SQL Server local
+Khi bạn chỉnh sửa dữ liệu trên bản deploy (CSDL Somee) và muốn đồng bộ ngược toàn bộ bảng về SQL Server cài trên máy Windows làm bản dự phòng/local:
+```bash
+npm run db:pull-cloud
+```
+*(Tương đương `node server/utils/chuyenDuLieuLenCloud.js --pull`.)*
+- Nếu `.env` trên máy đang trỏ sẵn vào Somee, script sẽ **tự động lấy `.env` làm nguồn chỉ đọc** và chỉ hỏi thông số SQL Server local làm đích (hỗ trợ dán thẳng cú pháp `TEN_MAY\INSTANCE` như `LAPTOP-9MACGRF6\VUDUC`).
+- Có sẵn lớp bảo vệ `isLocalSqlHost` + bước xác nhận `YES`, chặn tuyệt đối việc ghi đè ngược lên Cloud.
+
 ---
 
 ## Tối Ưu Hiệu Năng Khi Tách SQL Server Ra Cloud
 
-Hệ thống đã tích hợp sẵn 3 lớp tối ưu độ trễ cho mô hình Hybrid (VPS + Remote SQL Server):
+Hệ thống đã tích hợp sẵn các lớp tối ưu độ trễ cho mô hình Hybrid (VPS + Remote SQL Server):
 - **Giữ ấm Connection Pool (`server/config/db.js`)**: Mặc định `DB_POOL_MIN=4`, `DB_POOL_MAX=20`, `DB_POOL_IDLE=120000` (2 phút), `DB_POOL_EVICT=30000` (30 giây) để tránh bắt tay lại TCP/TLS/TDS liên tục. Nếu gói Cloud SQL Free/Serverless giới hạn kết nối thấp, có thể đặt thêm `DB_POOL_MIN=1` (hoặc `0`) trong `.env`.
 - **Auth In-Flight Deduplication (`server/middlewares/xacThuc.middleware.js`)**: Cache thông tin xác thực 60 giây kèm tự động xóa qua Sequelize hooks khi đổi quyền/khóa tài khoản; gộp các request đồng thời cùng `userId` thành 1 câu truy vấn DB duy nhất.
 - **Redis Catalog Cache (`server/utils/boNhoDemDanhMuc.js`)**: Đệm đúng 5 khóa danh mục cố định (`ca_lam_viec`, `ngay_nghi_le`, cây/danh sách/cạnh `phong_ban`, tổng dung lượng < 500 KB, an toàn với `noeviction`), duyệt cây phòng ban bằng BFS trên RAM và tự động xóa cache tức thì (kể cả cross-service khi sửa nhân sự/môn học).
 - **Rate Limit theo `userId` & Tách tải ảnh (`server/middlewares/gioiHanTruyCap.middleware.js`, `server/app.js`, `src/utils/boNhoDemAnh.ts`)**: `apiGeneralLimiter` định danh theo `userId` đã xác thực chữ ký JWT (`400 req / 15 phút / user`) để 100+ người dùng chung Wi-Fi NAT trường học không khóa nhầm nhau, giữ chặt `150 req / 15 phút / IP` cho khách chưa đăng nhập; tách riêng `mediaReadLimiter` cho đọc tệp/ảnh, kết hợp cache RAM `ObjectURL` trong `<AnhBaoMat>` (tự thu hồi khi đăng xuất, giữ nguyên `private, no-store` theo NĐ 13/2023) và debounce 350ms cho ô tìm kiếm API.
 - **Frontend Catalog Cache & Gộp API (`src/utils/boNhoDemApi.ts`, `src/hooks/useTrangTongQuan.ts`)**: Cache ngắn 60 giây cho danh mục ít biến động trên RAM trình duyệt (tách biệt hoàn toàn luồng Refresh Token 401, tự xóa khi mutation/logout) và gộp truy vấn chấm công hôm nay từ truy vấn 7 ngày trên Trang Tổng quan.
+- **Tối ưu Trang Báo cáo (`/bao-cao`)**: Thay `Recharts` bằng biểu đồ cột đứng + biểu đồ tròn Donut vẽ trực tiếp bằng HTML/SVG tĩnh (`src/pages/baoCao/components/BieuDoBaoCao.tsx`), hiển thị thẳng số liệu không cần tooltip hover và loại bỏ hoàn toàn gói `vendor-charts` (~407 kB JS); đồng thời xóa truy vấn N+1 (`separate: true` trên `LuotQuetChamCong`) và chạy song song `Promise.all` trong `server/services/baoCao/xuatBaoCaoExcel.service.js` để giảm mạnh thời gian tải báo cáo qua Cloud SQL.
 
 ---
 

@@ -87,13 +87,13 @@ export function useTrangPhieuLuong() {
           payrollApi.getPayrolls({
             thang: selectedMonth,
             nam: selectedYear,
-            don_vi_id: selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
+            don_vi_id: selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
             trang_thai: selectedStatus !== 'ALL' ? selectedStatus : undefined,
           }),
           payrollApi.getPayrollSummary(
             selectedMonth,
             selectedYear,
-            selectedDepartment !== 'ALL' ? selectedDepartment : undefined
+            selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined
           ),
         ]);
         setPayrolls(records);

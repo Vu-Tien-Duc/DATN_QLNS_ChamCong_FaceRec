@@ -141,6 +141,7 @@ export const Reports: React.FC = () => {
       {/* 3. MAIN REPORTS CARD: CHARTS + DETAILED TABS (FLUX STYLE) */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <BieuDoBaoCao
+          isLoading={isLoading}
           weeklyChartData={weeklyChartData}
           pieData={pieData}
           kpis={kpis}

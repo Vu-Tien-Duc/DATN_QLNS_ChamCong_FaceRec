@@ -1,5 +1,6 @@
 import { PayrollRecord } from '../../../services/phieuLuong.api';
 import { formatVND } from '../../../utils/dinhDang';
+import { getRoleLabel } from '../../../utils/phanQuyen';
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? '')
@@ -14,22 +15,6 @@ const STATUS_LABEL_MAP: Record<string, string> = {
   cho_duyet: 'Chờ Duyệt',
   da_duyet: 'Đã Duyệt / Khóa',
   da_chi_tra: 'Đã Chi Trả',
-};
-
-const ROLE_LABEL_MAP: Record<string, string> = {
-  admin: 'Quản trị hệ thống',
-  bgh: 'Ban Giám Hiệu',
-  truong_khoa: 'Trưởng Khoa',
-  pho_khoa: 'Phó Trưởng Khoa',
-  truong_bo_mon: 'Trưởng Bộ môn',
-  pho_bo_mon: 'Phó Trưởng Bộ môn',
-  truong_phong: 'Trưởng Phòng',
-  pho_phong: 'Phó Trưởng Phòng',
-  ke_toan: 'Kế toán',
-  tccb: 'Tổ chức Cán bộ',
-  dao_tao: 'Đào tạo',
-  giang_vien: 'Giảng viên',
-  nhan_vien: 'Nhân viên hành chính',
 };
 
 /**
@@ -67,7 +52,7 @@ export function buildPrintablePayslipHtml(payroll: PayrollRecord, pdfData?: any)
   const staffCode = pdfData?.nhan_su?.ma_can_bo || payroll.nguoi_dung?.ma_can_bo || '—';
   const staffEmail = pdfData?.nhan_su?.email || payroll.nguoi_dung?.email || '—';
   const roleKey = String(pdfData?.nhan_su?.vai_tro_chinh || payroll.nguoi_dung?.vai_tro_chinh || '').toLowerCase();
-  const roleLabel = ROLE_LABEL_MAP[roleKey] || roleKey || 'Cán bộ';
+  const roleLabel = getRoleLabel(roleKey) || 'Cán bộ';
   const deptName = payroll.nguoi_dung?.don_vi_chinh?.ten_phong_ban || '—';
   const statusLabel = STATUS_LABEL_MAP[payroll.trang_thai || 'nhap'] || 'Bản Nháp';
 
@@ -198,7 +183,7 @@ export function buildPrintablePayslipHtml(payroll: PayrollRecord, pdfData?: any)
     <div class="header">
       <div>
         <div class="school">${escapeHtml(schoolName)}</div>
-        <div class="sub-school">Phòng Kế toán - Tài chính &amp; Tổ chức Cán bộ</div>
+        <div class="sub-school">Ban Tài chính – Kế toán &amp; Ban Quản trị – Hành chính</div>
       </div>
       <div class="meta-right">
         <div>Mã phiếu: <strong>${escapeHtml(payroll.id?.slice(0, 8).toUpperCase() || 'PL')}</strong></div>

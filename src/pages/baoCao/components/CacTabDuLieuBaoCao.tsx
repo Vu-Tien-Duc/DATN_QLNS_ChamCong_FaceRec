@@ -300,7 +300,12 @@ export const CacTabDuLieuBaoCao: React.FC<CacTabDuLieuBaoCaoProps> = ({
             </div>
           </div>
 
-          {departmentStats.length === 0 ? (
+          {isLoading ? (
+            <div className="py-12 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-2">
+              <RefreshCw className="w-5 h-5 animate-spin text-brand-500" />
+              <span>Đang tải dữ liệu so sánh đơn vị...</span>
+            </div>
+          ) : departmentStats.length === 0 ? (
             <div className="py-10 text-center text-slate-400 text-xs rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
               Không có dữ liệu so sánh đơn vị trong kỳ báo cáo.
             </div>

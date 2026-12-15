@@ -52,7 +52,7 @@ export function useThaoTacPhieuLuong({
       const exportData = await payrollApi.exportExcel(
         selectedMonth,
         selectedYear,
-        selectedDepartment !== 'ALL' ? selectedDepartment : undefined
+        selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined
       );
       const rawRows = Array.isArray(exportData?.rows) ? exportData.rows : [];
       const kw = searchKeyword.trim().toLowerCase();
@@ -134,7 +134,7 @@ export function useThaoTacPhieuLuong({
       const payload: GeneratePayrollPayload = {
         thang: selectedMonth,
         nam: selectedYear,
-        don_vi_id: selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
+        don_vi_id: selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
       };
       await payrollApi.generatePayroll(payload);
       toast.success(
@@ -173,7 +173,7 @@ export function useThaoTacPhieuLuong({
       await payrollApi.lockPayroll({
         thang: selectedMonth,
         nam: selectedYear,
-        don_vi_id: selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
+        don_vi_id: selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
       });
       toast.success(`Đã khóa sổ bảng lương Tháng ${selectedMonth}/${selectedYear} thành công!`);
       await onMutatedSuccess();
@@ -265,7 +265,7 @@ export function useThaoTacPhieuLuong({
         id: unlockTargetPayroll?.id,
         thang: unlockTargetPayroll?.thang ?? selectedMonth,
         nam: unlockTargetPayroll?.nam ?? selectedYear,
-        don_vi_id: !unlockTargetPayroll && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
+        don_vi_id: !unlockTargetPayroll && selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
         ly_do: unlockReason.trim(),
       });
       toast.success(
@@ -302,7 +302,7 @@ export function useThaoTacPhieuLuong({
           id: payrollId,
           thang: selectedMonth,
           nam: selectedYear,
-          don_vi_id: !payrollId && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
+          don_vi_id: !payrollId && selectedDepartment && selectedDepartment !== 'ALL' ? selectedDepartment : undefined,
         });
         toast.success(res?.thong_bao || 'Đã đánh dấu chi trả phiếu lương thành công!');
         if (payrollId && selectedPayrollDetail?.id === payrollId) {

@@ -6,8 +6,6 @@ import type { DepartmentItem } from '@/types/index';
 import { hasRole, normalizeRoleKey } from '@/utils/phanQuyen';
 import {
   reportApi,
-  AttendanceReportSummary,
-  MonthlyReportResponse,
   ExportReportDataResponse,
 } from '@/services/baoCao.api';
 import {
@@ -34,8 +32,6 @@ export function useTrangBaoCao() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
   // Data States
-  const [summaryData] = useState<AttendanceReportSummary | null>(null);
-  const [monthlyData] = useState<MonthlyReportResponse | null>(null);
   const [exportData, setExportData] = useState<ExportReportDataResponse | null>(null);
 
   // Search keyword in table
@@ -157,37 +153,8 @@ export function useTrangBaoCao() {
   }, [fetchReports]);
 
   const kpis = useMemo(() => {
-    if (exportData?.tong_quan) {
-      const overview = exportData.tong_quan;
-      const totalShifts = Number(overview.tong_so_ca || 0);
-      const onTimeCount = Number(overview.so_lan_dung_gio || 0);
-      const lateCount = Number(overview.so_lan_di_muon || 0);
-      const earlyLeaveCount = Number(overview.so_lan_ve_som || 0);
-      const absentCount = Number(overview.so_lan_vang_mat || 0);
-      const excusedAbsenceCount = Number(overview.so_lan_co_phep || 0);
-      const thieuCheckOutCount = Number(overview.so_lan_thieu_check_out || 0);
-      const attendanceRate = totalShifts > 0
-        ? Math.min(100, Math.max(0, Math.round(((onTimeCount + excusedAbsenceCount) / totalShifts) * 100)))
-        : 0;
-      const lateRate = totalShifts > 0
-        ? Math.min(100, Math.max(0, Math.round(((lateCount + earlyLeaveCount) / totalShifts) * 100)))
-        : 0;
-
-      return {
-        totalShifts,
-        onTimeCount,
-        lateCount,
-        earlyLeaveCount,
-        absentCount,
-        excusedAbsenceCount,
-        thieuCheckOutCount,
-        approvedLeaveDays: Number(overview.so_ngay_nghi_phep_da_duyet || 0),
-        attendanceRate,
-        lateRate,
-      };
-    }
-
-    if (!summaryData) {
+    const overview = exportData?.tong_quan;
+    if (!overview) {
       return {
         totalShifts: 0,
         onTimeCount: 0,
@@ -202,20 +169,19 @@ export function useTrangBaoCao() {
       };
     }
 
-    const {
-      totalRecords: totalShifts,
-      onTimeCount,
-      lateCount,
-      earlyLeaveCount,
-      absentCount,
-      excusedAbsenceCount,
-      thieuCheckOutCount = 0,
-      approvedLeaveDays,
-    } = summaryData;
-
-    const valid = onTimeCount + excusedAbsenceCount;
-    const attendanceRate = totalShifts > 0 ? Math.round((valid / totalShifts) * 100) : 0;
-    const lateRate = totalShifts > 0 ? Math.round(((lateCount + earlyLeaveCount) / totalShifts) * 100) : 0;
+    const totalShifts = Number(overview.tong_so_ca || 0);
+    const onTimeCount = Number(overview.so_lan_dung_gio || 0);
+    const lateCount = Number(overview.so_lan_di_muon || 0);
+    const earlyLeaveCount = Number(overview.so_lan_ve_som || 0);
+    const absentCount = Number(overview.so_lan_vang_mat || 0);
+    const excusedAbsenceCount = Number(overview.so_lan_co_phep || 0);
+    const thieuCheckOutCount = Number(overview.so_lan_thieu_check_out || 0);
+    const attendanceRate = totalShifts > 0
+      ? Math.min(100, Math.max(0, Math.round(((onTimeCount + excusedAbsenceCount) / totalShifts) * 100)))
+      : 0;
+    const lateRate = totalShifts > 0
+      ? Math.min(100, Math.max(0, Math.round(((lateCount + earlyLeaveCount) / totalShifts) * 100)))
+      : 0;
 
     return {
       totalShifts,
@@ -225,85 +191,62 @@ export function useTrangBaoCao() {
       absentCount,
       excusedAbsenceCount,
       thieuCheckOutCount,
-      approvedLeaveDays,
+      approvedLeaveDays: Number(overview.so_ngay_nghi_phep_da_duyet || 0),
       attendanceRate,
       lateRate,
     };
-  }, [summaryData, exportData]);
+  }, [exportData]);
 
   const pieData = useMemo(() => {
-    if (exportData?.tong_quan) {
-      const overview = exportData.tong_quan;
-      return [
-        { name: 'Đúng Giờ', value: Number(overview.so_lan_dung_gio || 0), color: REPORT_CHART_COLORS.onTime },
-        { name: 'Đi Muộn', value: Number(overview.so_lan_di_muon || 0), color: REPORT_CHART_COLORS.late },
-        { name: 'Về Sớm', value: Number(overview.so_lan_ve_som || 0), color: REPORT_CHART_COLORS.early },
-        { name: 'Nghỉ Có Phép', value: Number(overview.so_lan_co_phep || 0), color: REPORT_CHART_COLORS.excused },
-        { name: 'Vắng Mặt', value: Number(overview.so_lan_vang_mat || 0), color: REPORT_CHART_COLORS.absent },
-        { name: 'Thiếu Check-out', value: Number(overview.so_lan_thieu_check_out || 0), color: REPORT_CHART_COLORS.missingCheckout },
-      ].filter((item) => item.value > 0);
-    }
-
-    if (!summaryData) return [];
+    const overview = exportData?.tong_quan;
+    if (!overview) return [];
     return [
-      { name: 'Đúng Giờ', value: summaryData.onTimeCount, color: REPORT_CHART_COLORS.onTime },
-      { name: 'Đi Muộn', value: summaryData.lateCount, color: REPORT_CHART_COLORS.late },
-      { name: 'Về Sớm', value: summaryData.earlyLeaveCount, color: REPORT_CHART_COLORS.early },
-      { name: 'Nghỉ Có Phép', value: summaryData.excusedAbsenceCount, color: REPORT_CHART_COLORS.excused },
-      { name: 'Vắng Mặt', value: summaryData.absentCount, color: REPORT_CHART_COLORS.absent },
-      { name: 'Thiếu Check-out', value: summaryData.thieuCheckOutCount || 0, color: REPORT_CHART_COLORS.missingCheckout },
+      { name: 'Đúng Giờ', value: Number(overview.so_lan_dung_gio || 0), color: REPORT_CHART_COLORS.onTime },
+      { name: 'Đi Muộn', value: Number(overview.so_lan_di_muon || 0), color: REPORT_CHART_COLORS.late },
+      { name: 'Về Sớm', value: Number(overview.so_lan_ve_som || 0), color: REPORT_CHART_COLORS.early },
+      { name: 'Nghỉ Có Phép', value: Number(overview.so_lan_co_phep || 0), color: REPORT_CHART_COLORS.excused },
+      { name: 'Vắng Mặt', value: Number(overview.so_lan_vang_mat || 0), color: REPORT_CHART_COLORS.absent },
+      { name: 'Thiếu Check-out', value: Number(overview.so_lan_thieu_check_out || 0), color: REPORT_CHART_COLORS.missingCheckout },
     ].filter((item) => item.value > 0);
-  }, [summaryData, exportData]);
+  }, [exportData]);
 
   const weeklyChartData = useMemo(() => {
-    if (exportData?.thong_ke_theo_ngay?.length) {
-      const buckets = [
-        { name: 'Tuần 1', total: 0, onTime: 0, excused: 0, late: 0 },
-        { name: 'Tuần 2', total: 0, onTime: 0, excused: 0, late: 0 },
-        { name: 'Tuần 3', total: 0, onTime: 0, excused: 0, late: 0 },
-        { name: 'Tuần 4', total: 0, onTime: 0, excused: 0, late: 0 },
-        { name: 'Tuần 5', total: 0, onTime: 0, excused: 0, late: 0 },
-      ];
+    if (!exportData?.thong_ke_theo_ngay?.length) return [];
+    const buckets = [
+      { name: 'Tuần 1', total: 0, onTime: 0, excused: 0, late: 0 },
+      { name: 'Tuần 2', total: 0, onTime: 0, excused: 0, late: 0 },
+      { name: 'Tuần 3', total: 0, onTime: 0, excused: 0, late: 0 },
+      { name: 'Tuần 4', total: 0, onTime: 0, excused: 0, late: 0 },
+      { name: 'Tuần 5', total: 0, onTime: 0, excused: 0, late: 0 },
+    ];
 
-      exportData.thong_ke_theo_ngay.forEach((day: any) => {
-        const parts = String(day.ngay || '').split('/');
-        const dayNumber = Number(parts[0]);
-        const bucketIndex = Number.isFinite(dayNumber) && dayNumber > 0
-          ? Math.min(4, Math.floor((dayNumber - 1) / 7))
-          : 0;
-        buckets[bucketIndex].total += Number(day.tong_so_ca || 0);
-        buckets[bucketIndex].onTime += Number(day.so_lan_dung_gio || 0);
-        buckets[bucketIndex].excused += Number(day.so_lan_co_phep || 0);
-        buckets[bucketIndex].late += Number(day.so_lan_di_muon || 0);
-      });
+    exportData.thong_ke_theo_ngay.forEach((day: any) => {
+      const parts = String(day.ngay || '').split('/');
+      const dayNumber = Number(parts[0]);
+      const bucketIndex = Number.isFinite(dayNumber) && dayNumber > 0
+        ? Math.min(4, Math.floor((dayNumber - 1) / 7))
+        : 0;
+      buckets[bucketIndex].total += Number(day.tong_so_ca || 0);
+      buckets[bucketIndex].onTime += Number(day.so_lan_dung_gio || 0);
+      buckets[bucketIndex].excused += Number(day.so_lan_co_phep || 0);
+      buckets[bucketIndex].late += Number(day.so_lan_di_muon || 0);
+    });
 
-      return buckets
-        .filter((bucket) => bucket.total > 0)
-        .map((bucket) => ({
-          name: bucket.name,
-          subLabel: '',
-          'Tỷ Lệ Chuyên Cần (%)': bucket.total > 0
-            ? Math.round(((bucket.onTime + bucket.excused) / bucket.total) * 100)
-            : 0,
-          'Đi Muộn (%)': bucket.total > 0 ? Math.round((bucket.late / bucket.total) * 100) : 0,
-          'Tổng Số Lượt': bucket.total,
-        }));
-    }
-
-    if (!summaryData?.weeklyTrend || summaryData.weeklyTrend.length === 0) {
-      return [];
-    }
-    return summaryData.weeklyTrend.map((w) => ({
-      name: w.label,
-      subLabel: w.subLabel,
-      'Tỷ Lệ Chuyên Cần (%)': w.rate,
-      'Đi Muộn (%)': w.lateRate || 0,
-      'Tổng Số Lượt': w.total,
-    }));
-  }, [summaryData, exportData]);
+    return buckets
+      .filter((bucket) => bucket.total > 0)
+      .map((bucket) => ({
+        name: bucket.name,
+        subLabel: '',
+        'Tỷ Lệ Chuyên Cần (%)': bucket.total > 0
+          ? Math.round(((bucket.onTime + bucket.excused) / bucket.total) * 100)
+          : 0,
+        'Đi Muộn (%)': bucket.total > 0 ? Math.round((bucket.late / bucket.total) * 100) : 0,
+        'Tổng Số Lượt': bucket.total,
+      }));
+  }, [exportData]);
 
   const filteredStaffList = useMemo(() => {
-    const rawList = monthlyData?.report || exportData?.thong_ke_nhan_su || [];
+    const rawList = exportData?.thong_ke_nhan_su || [];
     const nonAdminList = rawList.filter((item: any) => !isSystemAdminUser(item));
     if (!tableSearchKeyword.trim()) return nonAdminList;
     const kw = tableSearchKeyword.toLowerCase();
@@ -314,7 +257,7 @@ export function useTrangBaoCao() {
       const dept = (item.ten_phong_ban || '').toLowerCase();
       return name.includes(kw) || email.includes(kw) || code.includes(kw) || dept.includes(kw);
     });
-  }, [monthlyData, exportData, tableSearchKeyword]);
+  }, [exportData, tableSearchKeyword]);
 
   const departmentStats = useMemo(() => {
     const rawStaff = exportData?.thong_ke_nhan_su || [];

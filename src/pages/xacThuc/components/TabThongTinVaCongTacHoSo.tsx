@@ -78,7 +78,7 @@ export const TabThongTinCaNhanHoSo: React.FC<TabThongTinCaNhanHoSoProps> = ({
               disabled={true}
               value={formData.email}
               className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 cursor-not-allowed"
-              title="Email cơ quan do Phòng TCCB cấp cố định"
+              title="Email cơ quan do Ban Quản trị – Hành chính cấp cố định"
             />
           </div>
 

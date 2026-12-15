@@ -385,7 +385,7 @@ export const Dashboard: React.FC = () => {
                   <div className="text-[11px] text-slate-500 dark:text-indigo-200 mt-1 truncate">
                     {isUnitLeader && !isSchoolWideManager
                       ? (user?.don_vi_chinh?.ten_phong_ban || 'Đơn vị trực thuộc')
-                      : departmentFilter === 'ALL' && totalActiveAccounts > totalStaff
+                      : (!departmentFilter || departmentFilter === 'ALL') && totalActiveAccounts > totalStaff
                         ? `${totalDepartments} khoa & phòng ban • Trừ ${totalActiveAccounts - totalStaff} Admin/BGH`
                         : `${totalDepartments} khoa & phòng ban`}
                   </div>

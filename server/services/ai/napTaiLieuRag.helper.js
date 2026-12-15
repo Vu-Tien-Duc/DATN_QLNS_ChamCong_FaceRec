@@ -50,7 +50,7 @@ const assertCanIngestDocument = (currentUser, checkManagePermission = canManageS
   }
   if (!checkManagePermission(currentUser)) {
     throw new ServiceError(
-      'Chỉ Admin, Ban Giám hiệu hoặc Phòng TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho tri thức RAG.',
+      'Chỉ Admin, Ban Giám hiệu hoặc cán bộ TCCB/Đào tạo mới có quyền nạp tài liệu vào Kho tri thức RAG.',
       403,
       'FORBIDDEN'
     );

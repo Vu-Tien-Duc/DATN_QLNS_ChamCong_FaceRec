@@ -213,7 +213,7 @@ const getSmartMockReply = ({
   }
 
   if (ragMissingEvidence) {
-    return `**[Chế độ dự phòng ngoại tuyến]** Hiện chưa tìm thấy căn cứ trong Kho tài liệu nội bộ (RAG) của trường cho nội dung này, và API AI ngoài tạm thời không khả dụng. Vui lòng liên hệ Phòng Tổ chức - Hành chính hoặc Phòng Đào tạo để xác minh.`;
+    return `**[Chế độ dự phòng ngoại tuyến]** Hiện chưa tìm thấy căn cứ trong Kho tài liệu nội bộ (RAG) của trường cho nội dung này, và API AI ngoài tạm thời không khả dụng. Vui lòng liên hệ Ban Quản trị – Hành chính hoặc bộ phận Đào tạo để xác minh.`;
   }
 
   if (mode === 'rag_doc') {

@@ -84,6 +84,7 @@ export function useTrangLichTrinh() {
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [metaLoading, setMetaLoading] = useState<boolean>(true);
 
   const loadSchedules = useCallback(async () => {
     setLoading(true);
@@ -100,6 +101,7 @@ export function useTrangLichTrinh() {
   }, []);
 
   const loadMeta = useCallback(async () => {
+    setMetaLoading(true);
     try {
       const canFetchUsers = hasRole(user, [
         'admin',
@@ -119,6 +121,8 @@ export function useTrangLichTrinh() {
       if (meta.holidays.length > 0) setHolidays(meta.holidays);
     } catch (err) {
       console.error('Error fetching meta:', err);
+    } finally {
+      setMetaLoading(false);
     }
   }, [user]);
 
@@ -364,7 +368,7 @@ export function useTrangLichTrinh() {
     subjects,
     lecturers,
     departments,
-    loading,
+    loading: loading || metaLoading,
     ...scheduleForm,
     holidayDatesSet,
     getUserDepartmentName,
