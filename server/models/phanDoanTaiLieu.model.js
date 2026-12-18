@@ -22,6 +22,7 @@ PhanDoanTaiLieu.init(
     createdAt: 'tao_luc',
     updatedAt: false,
     hooks: {
+      // Hook Sequelize tự động đếm số từ của đoạn văn bản RAG trước khi lưu vào CSDL
       beforeValidate: (chunk) => {
         if (chunk.noi_dung_chunk && !chunk.so_tu) {
           chunk.so_tu = String(chunk.noi_dung_chunk).trim().split(/\s+/).filter(Boolean).length;

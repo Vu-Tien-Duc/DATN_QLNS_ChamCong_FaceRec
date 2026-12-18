@@ -2,6 +2,7 @@
 const { DataTypes, Model } = require('sequelize');
 const { sequelize } = require('../config/db');
 
+// Bộ tham số mặc định (Geofence, thuế TNCN 5 bậc, bảo hiểm, ngưỡng AI) dùng dự phòng khi CSDL chưa nạp
 const CAU_HINH_MAC_DINH = {
   HOC_KY: { nam_hoc: '2026-2027', hoc_ky: 1, ngay_bat_dau: '2026-09-07', so_tuan: 18 },
   GEOFENCE_TRUONG: { ten_co_so: 'Cơ sở chấm công', toa_do: [105.7628, 20.9752], ban_kinh_met: 150 },

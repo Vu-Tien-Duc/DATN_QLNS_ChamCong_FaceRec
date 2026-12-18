@@ -50,6 +50,7 @@ const faceRecognizeAttendance = async (req, res) => {
     verifyOnly,
   });
 
+  // Tiêu thụ vé xác thực người thật (Liveness Ticket dùng 1 lần) trước khi ghi nhận chấm công khuôn mặt
   if (!verifyOnly) {
     await consumeLivenessTicket(req.body?.livenessTicket || req.body?.ve_mat_that, callerId);
   }
@@ -215,6 +216,7 @@ const getAttendanceById = async (req, res) => {
 // GET /api/cham-cong/:id/minh-chung - Ảnh minh chứng điểm danh bảo mật
 const getAttendanceEvidence = async (req, res) => {
   const evidence = await fetchAttendanceEvidence({ id: req.params.id, currentUser: req.user });
+  // Chặn trình duyệt/proxy lưu cache ảnh minh chứng sinh trắc học và chống giả mạo kiểu MIME (nosniff)
   res.set({
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -359,6 +361,7 @@ const getKhoiHomNay = async (req, res) => {
   const nguoi_dung_id = req.user?.id;
   if (!nguoi_dung_id) return res.status(401).json({ success: false, message: 'Chưa xác thực người dùng.' });
   const { evaluateUserScheduleForCheckIn } = require('../services/chamCong/dieuKienLichChamCong.service');
+  // Đánh giá lịch dạy trong ngày ở chế độ chỉ đọc (readOnly) để hiển thị ca sắp quét lên màn hình camera
   const evalResult = await evaluateUserScheduleForCheckIn(nguoi_dung_id, null, req.user, new Date(), { readOnly: true });
   return sendSuccess(res, 'Lấy danh sách khối ca hôm nay thành công.', {
     co_the_check_in: evalResult.canCheckIn,

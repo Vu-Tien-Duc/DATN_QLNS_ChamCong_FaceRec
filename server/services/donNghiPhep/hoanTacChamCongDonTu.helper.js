@@ -1,4 +1,4 @@
-// Ho?n t?c nh?t k? ch?m c?ng v? d?n ngo?i l? l?ch tr?nh khi h?y ??n ngh? ph?p/gi?i tr?nh.
+// Hoàn tác nhật ký chấm công và dọn ngoại lệ lịch trình khi hủy đơn nghỉ phép hoặc giải trình.
 const { Op } = require('sequelize');
 const { LuotQuetChamCong, NgoaiLeLichTrinh, CaLamViec, LichTrinh } = require('../../models');
 const {
@@ -10,6 +10,7 @@ const {
 const { layKhoiTheoLichTrinh } = require('../chamCong/khoiCaDay.service');
 const { getVietnamDateKey, assertAttendanceLogUnlocked } = require('./tinhPhepNam.helper');
 
+// Khôi phục lại nhật ký chấm công về trạng thái gốc (hoặc tính lại từ lượt quét thực tế) khi hủy đơn
 const restoreAttendanceLogOnCancel = async (log, request, transaction) => {
   assertAttendanceLogUnlocked(log, log.ngay_cong);
 

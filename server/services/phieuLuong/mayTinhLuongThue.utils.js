@@ -250,6 +250,7 @@ const computePayrollFinancials = ({
 
   const grossIncome = adjustedLuongChinh + tongPhuCap + thuLaoVuotGio;
 
+  // Áp trần đóng bảo hiểm (BHXH/BHYT <= 20x lương cơ sở, BHTN <= 20x lương tối thiểu vùng); nghỉ không lương >=14 ngày miễn đóng
   const maxInsuranceBase = 20 * luongCoSo;
   const maxBhtnBase = 20 * (configParams.luong_toi_thieu_vung || 4960000);
   const fullPhuCapChucVu = Math.round(heSoChucVu * luongCoSo);
@@ -277,6 +278,7 @@ const computePayrollFinancials = ({
   const tongGiamTru = giamTruBanThan + giamTruPhuThuoc;
 
   let tienThue = 0;
+  // Giảng viên thỉnh giảng khấu trừ thuế vãng lai 10% (từ 2 triệu); cơ hữu tính biểu thuế TNCN lũy tiến 5 bậc
   if (isVisitingLecturer) {
     const visitingThreshold =
       configParams.thue_thinh_giang?.nguong_khau_tru !== undefined

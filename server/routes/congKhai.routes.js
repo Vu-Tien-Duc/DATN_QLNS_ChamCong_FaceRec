@@ -40,12 +40,13 @@ const DEGREE_PRIORITY = {
   dai_hoc: 3,
 };
 
+// Tách objectKey lưu trên MinIO từ đường dẫn ảnh đại diện nội bộ
 const extractAvatarObjectKey = (raw) => {
   if (!raw || typeof raw !== 'string') return null;
   let cleaned = raw.trim();
   if (!cleaned) return null;
 
-  // Strip domain if internal URL
+  // Loại bỏ tên miền nếu đường dẫn là URL đầy đủ trỏ về máy chủ nội bộ
   cleaned = cleaned.replace(/^https?:\/\/[^/]+/i, '');
   if (cleaned.startsWith('/api/tai-tep/tep/')) {
     return cleaned.slice('/api/tai-tep/tep/'.length);
@@ -79,6 +80,7 @@ const resolvePublicAvatarUrl = (userId, rawAvatar) => {
   return `/api/cong-khai/avatar/${userId}`;
 };
 
+// Trả danh sách đội ngũ giảng viên công khai đang công tác, sắp xếp theo chức vụ, học hàm, học vị
 router.get('/giang-vien', async (req, res) => {
   try {
     const lecturers = await NguoiDung.findAll({

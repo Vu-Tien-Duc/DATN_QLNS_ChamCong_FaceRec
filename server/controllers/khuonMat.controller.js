@@ -173,6 +173,7 @@ const enrollMultiAngleFace = async (req, res) => {
       { key: 'down',     name: 'cui_xuong' },
     ];
 
+    // Gom các vector đặc trưng 512 chiều (ArcFace embedding) trích xuất thành công từ 5 góc chụp
     const allVectors = [];
     const recordedPoses = [];
 
@@ -340,6 +341,7 @@ const testFaceRecognition = async (req, res) => {
     }
 
     const { processFaceAttendance } = require('../services/chamCong');
+    // Gọi nhận diện 1:N ở chế độ chỉ kiểm thử (verifyOnly: true), tuyệt đối không ghi bản ghi chấm công
     const result = await processFaceAttendance({
       imageBuffer,
       location: null,

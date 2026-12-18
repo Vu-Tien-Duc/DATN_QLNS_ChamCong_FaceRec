@@ -48,6 +48,7 @@ LichTrinh.init(
     createdAt: 'tao_luc',
     updatedAt: 'cap_nhat_luc',
     validate: {
+      // Ràng buộc tính hợp lệ thời gian và quy tắc lịch dạy bù (chỉ diễn ra 1 ngày, không lặp hàng tuần)
       thoiGianHopLe() {
         if (this.ngay_bat_dau && this.ngay_ket_thuc && String(this.ngay_ket_thuc) < String(this.ngay_bat_dau)) {
           throw new Error('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu');

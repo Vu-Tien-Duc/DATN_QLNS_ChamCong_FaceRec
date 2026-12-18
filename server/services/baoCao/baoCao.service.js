@@ -80,6 +80,7 @@ const getAttendanceReportData = async (payload = {}) => {
 
   const reportRangeStartKey = fromDate ? toDateKey(fromDate) : null;
   const reportRangeEndKey = toDate ? toDateKey(toDate) : null;
+  // Kiểm tra đơn nghỉ phép vắt ngang biên kỳ báo cáo để chỉ cộng đúng số ngày nằm trong khoảng lọc
   const hasBoundaryOverlap = approvedLeaves.some((leave) => {
     const lStartKey = String(leave.ngay_bat_dau).slice(0, 10);
     const lEndKey = String(leave.ngay_ket_thuc).slice(0, 10);

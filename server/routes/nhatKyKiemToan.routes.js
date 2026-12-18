@@ -6,7 +6,7 @@ const { verifyToken, verifyRole } = require('../middlewares/xacThuc.middleware')
 
 router.use(verifyToken);
 
-// Chỉ Admin và Ban Giám Hiệu mới được tra cứu nhật ký kiểm toán hệ thống
+// Xác minh toàn vẹn chuỗi băm SHA-256 và tra cứu nhật ký kiểm toán (chỉ Admin và BGH)
 router.get('/xac-minh-toan-ven', verifyRole(['admin', 'bgh']), verifyAuditIntegrity);
 router.get('/', verifyRole(['admin', 'bgh']), getAuditLogs);
 

@@ -52,12 +52,14 @@ const createLivenessChallengeService = ({
     }
   };
 
+  // Ký payload thử thách/vé Liveness bằng HMAC-SHA256 kèm mã hóa base64url
   const signPayload = (payloadObj) => {
     const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
     const sig = crypto.createHmac('sha256', getLivenessSecret()).update(payloadB64).digest('hex');
     return `${payloadB64}.${sig}`;
   };
 
+  // Xác minh chữ ký HMAC-SHA256 bằng crypto.timingSafeEqual (chống Timing Attack) rồi giải mã payload
   const verifySignedPayload = (token, invalidMessage, errorCode = null) => {
     if (!token || !token.includes('.')) {
       throw new ServiceError(invalidMessage, 400, errorCode);
@@ -118,6 +120,7 @@ const createLivenessChallengeService = ({
       );
     }
 
+    // Đánh dấu nonce thử thách đã dùng trên Redis/cache (SET NX) để chống Replay Attack
     const nonceKey = `liveness_nonce:${tokenPayload.nonce}`;
     if (!(await cache.setIfAbsent(nonceKey, '1', 150))) {
       throw new ServiceError(

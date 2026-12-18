@@ -1,4 +1,4 @@
-// Hàng đợi xử lý điểm danh giờ cao điểm (BullMQ + Redis), tự động fallback xử lý đồng bộ khi Redis offline.
+// Hàng đợi xử lý chấm công bất đồng bộ bằng BullMQ + Redis, tự động fallback đồng bộ khi Redis offline.
 const { Queue, Worker, UnrecoverableError } = require('bullmq');
 const { isRedisReady } = require('../config/redis');
 const {
@@ -24,7 +24,7 @@ const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT, 10) || 6379;
 const REDIS_URL = process.env.REDIS_URL || null;
 
-// Cấu hình connection riêng cho BullMQ (yêu cầu maxRetriesPerRequest: null)
+// Cấu hình kết nối Redis riêng cho BullMQ (bắt buộc maxRetriesPerRequest: null và tắt offline queue để tránh treo)
 const getQueueConnectionOptions = () => {
   if (REDIS_URL) {
     try {
@@ -63,7 +63,7 @@ const getQueueConnectionOptions = () => {
 let punchQueue = null;
 let punchWorker = null;
 
-// Khởi tạo hàng đợi BullMQ (trả về null khi tắt hoặc Redis offline để dùng fallback đồng bộ)
+// Khởi tạo BullMQ Queue kèm cơ chế thử lại Exponential Backoff (3 lần, giãn cách mũ từ 1s)
 const getPunchQueue = () => {
   if (punchQueue) return punchQueue;
 
@@ -103,7 +103,7 @@ const sessionMonitor = createQueueSessionMonitor({
   isRedisReadyFn: isRedisReady,
 });
 
-// Xử lý 1 lượt điểm danh: ủy quyền cho lõi thucThiQuetChamCong dùng chung, lỗi nghiệp vụ ném UnrecoverableError
+// Hàm xử lý 1 job chấm công: khôi phục ngữ cảnh Audit Log, bọc khóa phân tán Redis và lưu CSDL
 const processPunchJobData = async (jobData, deps = {}) => {
   const workerContext = jobData?.auditMeta
     ? {
@@ -122,6 +122,7 @@ const processPunchJobData = async (jobData, deps = {}) => {
         sessionId: null,
       };
 
+  // Truyền ngữ cảnh request (IP, User-Agent) vào AsyncLocalStorage để Audit Log ghi nhận đúng nguồn
   return runWithAuditRequestContext(workerContext, async () => {
     const {
       type,
@@ -139,8 +140,10 @@ const processPunchJobData = async (jobData, deps = {}) => {
     const punchExecutor = deps.punchExecutor || require('../services/chamCong/thucThiQuetChamCong.service');
     const { normalizeAttendanceMethod } = require('../utils/thoiGianChamCong.utils');
     const canonicalMethod = normalizeAttendanceMethod(type || 'face_ai');
+    // Bọc lỗi nghiệp vụ bằng UnrecoverableError để BullMQ dừng ngay, không retry vô ích
     const makeUnrecoverable = (msg) => new UnrecoverableError(msg);
 
+    // Khóa phân tán (Distributed Lock) theo từng người dùng chống 2 lượt quét đồng thời gây ghi trùng
     return withDistributedLock(buildPunchLockKey(nguoi_dung_id), PUNCH_LOCK_TTL_SECONDS, async () => {
       const context = await punchExecutor.preparePunchContext({
         nguoi_dung_id,
@@ -182,7 +185,7 @@ const processPunchJobData = async (jobData, deps = {}) => {
   });
 };
 
-// Đưa lượt điểm danh vào hàng đợi BullMQ; nếu Redis offline hoặc timeout thì xử lý đồng bộ ngay
+// Đẩy job chấm công vào BullMQ kèm khóa Idempotency chống trùng; tự động fallback xử lý đồng bộ nếu Redis lỗi hoặc timeout
 const addPunchJob = async (
   jobData,
   { queue: injectedQueue = null, processJobFn = processPunchJobData, enqueueTimeoutMs = 1500 } = {}
@@ -222,6 +225,7 @@ const addPunchJob = async (
     if (queue) {
       let timeoutId = null;
       const jobUserId = payloadWithAudit?.nguoi_dung_id || 'unknown';
+      // Sinh khóa Idempotency làm jobId giúp BullMQ tự khử trùng nếu client bấm quét nhiều lần
       const resolvedJobId = payloadWithAudit?.idempotencyKey
         ? String(payloadWithAudit.idempotencyKey)
         : buildPunchIdempotencyKey({
@@ -235,6 +239,7 @@ const addPunchJob = async (
         { jobId: resolvedJobId }
       );
       try {
+        // Dùng Promise.race giới hạn thời gian đẩy job tối đa 1.5s để không làm treo request chấm công
         const timeoutPromise = new Promise((_, reject) => {
           timeoutId = setTimeout(() => reject(new Error('Queue add timed out')), enqueueTimeoutMs);
         });
@@ -262,7 +267,7 @@ const addPunchJob = async (
       }
     }
 
-    // Xử lý đồng bộ trực tiếp khi BullMQ không khả dụng
+    // Chế độ Fallback đồng bộ (SYNC_FALLBACK): xử lý thẳng vào CSDL khi Redis/BullMQ không khả dụng
     try {
       const syncResult = await processJobFn(payloadWithAudit);
       return {
@@ -288,7 +293,7 @@ const addPunchJob = async (
   }
 };
 
-// Khởi động Worker xử lý nền hàng đợi điểm danh (mặc định 5 luồng đồng thời)
+// Khởi động BullMQ Worker chạy nền với mức song song mặc định 5 job cùng lúc (concurrency = 5)
 const startPunchWorker = (concurrency = 5) => {
   if (punchWorker) return punchWorker;
 
@@ -328,7 +333,7 @@ const startPunchWorker = (concurrency = 5) => {
   }
 };
 
-// Thống kê số lượng job hiện có trong hàng đợi
+// Thống kê số lượng job theo từng trạng thái trong BullMQ kèm timeout 1.5s
 const getPunchQueueStats = async ({ queue: injectedQueue = null } = {}) => {
   const queue = injectedQueue || getPunchQueue();
   if (!queue) {
@@ -368,7 +373,7 @@ const getPunchQueueStats = async ({ queue: injectedQueue = null } = {}) => {
   }
 };
 
-// Đóng worker và hàng đợi an toàn khi tắt server
+// Đóng Graceful Shutdown cho BullMQ Worker và Queue khi tắt tiến trình server
 const closePunchQueue = async () => {
   if (punchWorker) {
     try {

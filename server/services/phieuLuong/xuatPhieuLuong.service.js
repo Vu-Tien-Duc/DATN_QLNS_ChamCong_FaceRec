@@ -169,6 +169,7 @@ const exportPayrollExcelData = async ({ thang, nam, don_vi_id, currentUser }) =>
     { key: 'trang_thai', label: 'Trạng Thái' },
   ];
 
+  // Làm sạch từng dòng dữ liệu qua sanitizeExcelRow để chống lỗ hổng Excel Formula Injection
   const rows = payrolls.map((p, idx) =>
     sanitizeExcelRow({
       stt: idx + 1,

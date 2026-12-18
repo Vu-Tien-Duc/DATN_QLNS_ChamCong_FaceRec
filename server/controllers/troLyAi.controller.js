@@ -16,6 +16,7 @@ const {
   buildRagFileResponseHeaders,
 } = require('../services/ai/luongSseAi.helper');
 
+// Chuẩn hóa lỗi phản hồi AI: ẩn chi tiết kỹ thuật lỗi 500 với người dùng thường, chỉ hiện cho Admin
 const formatChatControllerError = (error, user) => {
   const status = error.statusCode || error.status || 500;
   const isAdmin = isAiAdminUser(user);
@@ -165,6 +166,7 @@ const downloadOrViewDocumentFile = async (req, res) => {
     });
     res.set(headers);
 
+    // Stream trực tiếp tệp từ MinIO sang HTTP response và tự hủy stream khi client ngắt kết nối
     const stream = fileStream.stream;
     stream.on('error', (streamError) => {
       console.error('[AI Controller] Lỗi đọc luồng tệp RAG từ MinIO:', streamError?.message || streamError);

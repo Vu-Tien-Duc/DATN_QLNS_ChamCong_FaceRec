@@ -36,7 +36,7 @@ const SCHEDULE_WHITELIST_FIELDS = [
   'hoc_ky',
 ];
 
-// Chuẩn hóa trường đầu vào và lọc whitelist cho lịch trình
+// Lọc danh sách trường whitelist từ request body để chống Mass Assignment khi tạo/sửa lịch trình
 const mapScheduleBodyToCanonical = (body = {}) => {
   if (!body || typeof body !== 'object') return {};
   const data = {};

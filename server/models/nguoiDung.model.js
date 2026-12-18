@@ -120,6 +120,7 @@ NguoiDung.init(
     scopes: { withPassword: {} },
     indexes: [
       { unique: true, fields: ['email'] },
+      // Filtered Unique Index của SQL Server: cho phép nhiều NULL nhưng mọi ma_can_bo khác NULL phải duy nhất
       { unique: true, fields: ['ma_can_bo'], where: { ma_can_bo: { [Op.ne]: null } } },
       { fields: ['don_vi_chinh_id'] },
       { fields: ['trang_thai_lam_viec'] },

@@ -41,6 +41,7 @@ const forgotPassword = async ({ email, ip }) => {
     throw new ServiceError(`Vui lòng đợi ${waitSeconds} giây trước khi yêu cầu mã OTP mới.`, 429);
   }
 
+  // Sinh mã OTP 6 chữ số ngẫu nhiên an toàn mật mã (CSPRNG) và chỉ lưu bản băm SHA-256 vào CSDL
   const rawOtp = crypto.randomInt(100000, 1000000).toString();
   const hashedOtp = hashToken(rawOtp);
   const safeFullName = escapeHtml(user.ho_ten || 'Giảng viên');
@@ -169,6 +170,7 @@ const resetPassword = async ({ email, ma_otp, newPassword, ip }) => {
       return { ok: false, statusCode: 400, message: UNIFIED_OTP_ERROR_MESSAGE };
     }
 
+    // So khớp bản băm OTP bằng crypto.timingSafeEqual (chống Timing Attack) và tự hủy sau 5 lần nhập sai
     const hashedInputBuf = crypto.createHash('sha256').update(cleanOtp).digest();
     const storedOtpBuf = Buffer.from(String(otpDoc.ma_otp || ''), 'hex');
     const isOtpMatch =

@@ -1,20 +1,20 @@
-// Cơ chế khóa phân tán theo thứ tự ưu tiên: Redis, SQL Server, bộ nhớ cục bộ.
+// Cơ chế khóa phân tán (Distributed Lock) theo thứ tự dự phòng: Redis -> SQL Server -> RAM cục bộ.
 const { sequelize, CauHinhHeThong } = require('../models');
 const { acquireRedisLock, releaseRedisLock, isRedisReady } = require('../config/redis');
 
-// Sinh mã định danh riêng cho worker hiện tại
+// Sinh mã định danh duy nhất cho tiến trình hiện tại (dùng PID + chuỗi ngẫu nhiên) để xác thực chủ sở hữu khóa
 const generateWorkerId = () =>
   `worker_${process.pid}_${Math.random().toString(36).substring(2, 9)}_${Date.now()}`;
 
 const DEFAULT_WORKER_ID = generateWorkerId();
 const memoryLocks = new Map();
 
-// Xóa toàn bộ khóa trong RAM (dùng cho test)
+// Xóa toàn bộ khóa tạm trong RAM cục bộ (phục vụ reset trạng thái khi chạy unit test)
 const resetMemoryLocks = () => {
   memoryLocks.clear();
 };
 
-// Kiểm tra SQL Server có đang kết nối để lưu khóa hay không
+// Kiểm tra kết nối SQL Server có khả dụng để làm tầng dự phòng lưu khóa phân tán hay không
 const isSqlDbAvailable = async () => {
   if (process.env.NODE_ENV === 'test') return false;
   try {
@@ -25,7 +25,7 @@ const isSqlDbAvailable = async () => {
   }
 };
 
-// Giành khóa trong bộ nhớ cục bộ của tiến trình
+// Giành khóa trên RAM cục bộ của tiến trình Node.js khi cả Redis và SQL Server đều không khả dụng
 const acquireMemoryLock = (normalizedKey, now, expiresAt, workerId) => {
   const existing = memoryLocks.get(normalizedKey);
   if (existing && existing.isLocked && existing.expiresAt > now && existing.lockedBy !== workerId) {
@@ -40,12 +40,13 @@ const acquireMemoryLock = (normalizedKey, now, expiresAt, workerId) => {
   return true;
 };
 
-// Giành khóa phân tán theo thứ tự ưu tiên Redis -> SQL Server -> RAM
+// Giành khóa phân tán (Distributed Lock) với thời hạn TTL theo thứ tự ưu tiên: Redis -> SQL Server -> RAM
 const acquireLock = async (lockKey, ttlSeconds = 60, workerId = DEFAULT_WORKER_ID) => {
   if (!lockKey || typeof lockKey !== 'string') {
     throw new Error('[DistributedLock] lockKey phải là chuỗi ký tự hợp lệ.');
   }
 
+  // Ưu tiên tầng 1: dùng khóa nguyên tử trên Redis (SET NX EX) khi Redis đang sẵn sàng
   if (isRedisReady()) {
     const redisAcquired = await acquireRedisLock(lockKey, ttlSeconds, workerId);
     if (redisAcquired !== null) return redisAcquired;
@@ -59,6 +60,7 @@ const acquireLock = async (lockKey, ttlSeconds = 60, workerId = DEFAULT_WORKER_I
     return acquireMemoryLock(normalizedKey, now, expiresAt, workerId);
   }
 
+  // Tầng 2 (SQL Server): dùng Transaction kèm khóa bi quan (Pessimistic Lock - SELECT FOR UPDATE) chống race condition
   try {
     return await sequelize.transaction(async (transaction) => {
       const existing = await CauHinhHeThong.findOne({
@@ -77,6 +79,7 @@ const acquireLock = async (lockKey, ttlSeconds = 60, workerId = DEFAULT_WORKER_I
       if (existing) {
         const val = existing.gia_tri || {};
         const exp = val.expiresAt ? new Date(val.expiresAt) : null;
+        // Chỉ cho phép chiếm lại khóa nếu đã mở, cùng chủ sở hữu, hoặc đã quá hạn TTL (tránh deadlock)
         const canSteal = !val.isLocked || val.lockedBy === workerId || (exp && exp <= now);
         if (!canSteal) return false;
 
@@ -97,12 +100,13 @@ const acquireLock = async (lockKey, ttlSeconds = 60, workerId = DEFAULT_WORKER_I
       return true;
     });
   } catch (error) {
+    // Nếu 2 tiến trình cùng tạo khóa mới đồng thời, lỗi trùng Unique Key nghĩa là tiến trình khác đã giành khóa trước
     if (error.name === 'SequelizeUniqueConstraintError') return false;
     return acquireMemoryLock(normalizedKey, now, expiresAt, workerId);
   }
 };
 
-// Giải phóng khóa phân tán đúng chủ sở hữu
+// Giải phóng khóa phân tán theo đúng chủ sở hữu (workerId) để không xóa nhầm khóa của tiến trình khác
 const releaseLock = async (lockKey, workerId = DEFAULT_WORKER_ID) => {
   if (!lockKey || typeof lockKey !== 'string') return false;
 
@@ -147,7 +151,7 @@ const releaseLock = async (lockKey, workerId = DEFAULT_WORKER_ID) => {
   }
 };
 
-// Bọc thực thi tác vụ với khóa phân tán để tránh chạy trùng giữa nhiều tiến trình
+// Hàm bọc tác vụ trong khóa phân tán: trả lỗi 409 nếu bật throwOnBusy và luôn giải phóng khóa trong khối finally
 const withDistributedLock = async (lockKey, ttlSeconds, taskFn, options = {}) => {
   const workerId = options.workerId || generateWorkerId();
   const prefix = options.logPrefix || '[DistributedLock]';

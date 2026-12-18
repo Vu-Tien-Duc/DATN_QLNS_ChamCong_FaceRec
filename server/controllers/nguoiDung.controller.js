@@ -13,7 +13,7 @@ const {
 const { assertBiometricConsentND13 } = require('../services/nhanSu/nguoiDungValidation.helper');
 const { sendSuccess } = require('../utils/phanHoiHttp');
 
-// Lọc các trường thông tin nhân sự hợp lệ từ request body
+// Lọc trường whitelist từ request body để chống lỗi Mass Assignment khi tạo/cập nhật nhân sự
 const mapUserBodyToCanonical = (body) => {
   if (!body || typeof body !== 'object') return {};
   const allowedFields = [
@@ -101,6 +101,7 @@ const registerFaceDescriptor = async (req, res) => {
     dong_y_thu_thap,
   } = req.body || {};
 
+  // Bắt buộc xác nhận đồng thuận thu thập dữ liệu sinh trắc học theo Nghị định 13/2023/NĐ-CP
   assertBiometricConsentND13(dong_y_thu_thap);
 
   const files = req.files || (req.file ? [req.file] : []);

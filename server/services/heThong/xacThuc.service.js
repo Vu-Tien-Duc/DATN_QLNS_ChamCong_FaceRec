@@ -76,6 +76,7 @@ const login = async ({ email, password, ip, userAgent }) => {
   });
 
   if (!user) {
+    // So khớp bcrypt giả khi không có user để đồng nhất thời gian phản hồi, chống Timing Attack dò email
     await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
     throw new ServiceError('Tài khoản hoặc mật khẩu không chính xác.', 401);
   }
@@ -195,6 +196,7 @@ const refreshToken = async ({ ma_lam_moi, ip, userAgent }) => {
   let txResult;
   try {
     txResult = await runInTransaction(async (transaction) => {
+      // Khóa bi quan (SELECT FOR UPDATE) bản ghi Refresh Token trong Transaction để xoay vòng nguyên tử
       const tokenDoc = await MaLamMoi.findOne({
         where: { chuoi_token: incomingHash },
         transaction,
@@ -288,6 +290,7 @@ const refreshToken = async ({ ma_lam_moi, ip, userAgent }) => {
     };
   }
 
+  // Phát hiện tái sử dụng Refresh Token (Replay Attack): thu hồi toàn bộ họ tokenFamily và ép đăng nhập lại
   if (txResult.outcome === 'replay') {
     const { tokenFamily, userId } = txResult;
     await revokeUserGraceTokens(userId, incomingToken);

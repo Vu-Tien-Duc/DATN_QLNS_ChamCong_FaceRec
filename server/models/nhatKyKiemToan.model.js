@@ -1,4 +1,4 @@
-// Mô hình bảng nhat_ky_kiem_toan: lưu nhật ký kiểm toán an ninh liên kết chuỗi băm SHA-256.
+// Model Sequelize cho bảng nhat_ky_kiem_toan dùng chuỗi băm SHA-256 Hash Chain bất biến chống sửa xóa
 const { DataTypes, Model } = require('sequelize');
 const crypto = require('crypto');
 const { sequelize } = require('../config/db');
@@ -9,9 +9,10 @@ const {
   extractSessionIdFromUserAgent,
 } = require('../utils/nguCanhKiemToan');
 
+// Mã băm khởi nguyên (Genesis Hash) gồm 64 số 0 dành cho bản ghi đầu tiên của chuỗi Audit Log
 const GENESIS_HASH = '0'.repeat(64);
 
-// Băm SHA-256 bản ghi kiểm toán nối với mã băm liền trước (v2: bao gồm cả IP và lý do thất bại)
+// Tính mã băm SHA-256 nối mã băm liền trước với toàn bộ nội dung bản ghi (gồm IP và lý do thất bại)
 const computeLogHash = (log, previousHash) => {
   const prev = previousHash !== undefined ? previousHash : (log.ma_bam_truoc || GENESIS_HASH);
   const timeStr = log.thoi_diem ? new Date(log.thoi_diem).toISOString() : new Date().toISOString();
@@ -34,7 +35,7 @@ const computeLogHash = (log, previousHash) => {
   return crypto.createHash('sha256').update(rawString).digest('hex');
 };
 
-// Công thức băm v1 cũ (tương thích ngược khi đối soát bản ghi lịch sử có sẵn trước nâng cấp v2)
+// Tính mã băm SHA-256 phiên bản v1 (chưa gồm IP và lý do thất bại) để đối soát các bản ghi lịch sử cũ
 const computeLogHashLegacyV1 = (log, previousHash) => {
   const prev = previousHash !== undefined ? previousHash : (log.ma_bam_truoc || GENESIS_HASH);
   const timeStr = log.thoi_diem ? new Date(log.thoi_diem).toISOString() : new Date().toISOString();
@@ -55,7 +56,7 @@ const computeLogHashLegacyV1 = (log, previousHash) => {
   return crypto.createHash('sha256').update(rawString).digest('hex');
 };
 
-// Tuần tự hóa việc ghi log trong tiến trình để chuỗi băm không bị phân nhánh.
+// Hàng đợi Promise tuần tự trong tiến trình (in-process mutex) chống phân nhánh chuỗi băm khi ghi song song
 let chainQueue = Promise.resolve();
 const runExclusive = (task) => {
   const next = chainQueue.then(task, task);
@@ -63,6 +64,7 @@ const runExclusive = (task) => {
   return next;
 };
 
+// Kết hợp mutex nội bộ với khóa phân tán Redis (Distributed Lock) để tuần tự hóa ghi chuỗi SHA-256 giữa nhiều worker
 const runWithAuditChainLock = async (task, { ttlSeconds = 5 } = {}) =>
   runExclusive(async () => {
     let redisHelpers = null;
@@ -81,6 +83,7 @@ const runWithAuditChainLock = async (task, { ttlSeconds = 5 } = {}) =>
     const lockTtl = Math.max(5, Number(ttlSeconds) || 5);
     let acquired = false;
     let redisUnavailable = false;
+    // Thử chiếm khóa Redis tối đa 60 lần (mỗi lần cách nhau 50ms = 3 giây)
     for (let i = 0; i < 60; i += 1) {
       const ok = await redisHelpers.acquireRedisLock(lockKey, lockTtl, workerId);
       if (ok === true) {
@@ -108,7 +111,7 @@ const runWithAuditChainLock = async (task, { ttlSeconds = 5 } = {}) =>
   });
 
 class NhatKyKiemToan extends Model {
-  // Giữ khóa tuần tự xuyên suốt thao tác INSERT để chuỗi Hash không bị phân nhánh khi ghi đồng thời
+  // Ghi đè save() để tự gắn IP/User-Agent từ AsyncLocalStorage và bọc toàn bộ lệnh INSERT trong khóa chuỗi băm
   save(options = {}) {
     if (!this.isNewRecord) {
       return super.save(options);
@@ -140,6 +143,7 @@ class NhatKyKiemToan extends Model {
     );
   }
 
+  // Ghi đè bulkCreate() để nối chuỗi SHA-256 liên tiếp cho từng bản ghi khi chèn hàng loạt trong cùng khóa
   static bulkCreate(records, options = {}) {
     const reqCtx = getAuditRequestContext();
     let firstRecordUa = null;
@@ -174,7 +178,7 @@ class NhatKyKiemToan extends Model {
     );
   }
 
-  // Kiểm tra tính toàn vẹn chuỗi băm của các bản ghi gần nhất (trả đủ thống kê & chi tiết bản ghi lỗi)
+  // Xác minh toàn vẹn chuỗi băm SHA-256 từ cũ đến mới nhằm phát hiện sửa đổi nội dung hoặc xóa bản ghi
   static async xacMinhChuoi({ limit = 1000, transaction = null } = {}) {
     const txOpt = transaction ? { transaction } : {};
     const [totalInDb, recentLogs] = await Promise.all([
@@ -200,7 +204,7 @@ class NhatKyKiemToan extends Model {
       }
     };
 
-    // Khi quét toàn bộ bảng, bản ghi đầu tiên bắt buộc phải nối từ GENESIS_HASH (phát hiện xóa log đầu bảng)
+    // Nếu quét đủ toàn bộ bảng thì bản ghi đầu tiên bắt buộc phải liên kết với GENESIS_HASH
     if (logs.length > 0 && logs.length === totalInDb && logs[0].ma_bam_truoc !== GENESIS_HASH) {
       brokenChainCount += 1;
       recordViolation(logs[0], 'Bản ghi đầu tiên không liên kết GENESIS_HASH (nghi xóa bản ghi đầu bảng)');
@@ -208,6 +212,7 @@ class NhatKyKiemToan extends Model {
 
     let prev = null;
     for (const log of logs) {
+      // Kiểm tra mắt xích liên kết ma_bam_truoc có khớp ma_bam_hien_tai của bản ghi liền trước không
       if (prev !== null && log.ma_bam_truoc !== prev) {
         brokenChainCount += 1;
         recordViolation(log, 'Chuỗi ma_bam_truoc không khớp ma_bam_hien_tai của bản ghi liền trước');
@@ -215,6 +220,7 @@ class NhatKyKiemToan extends Model {
       const prevHash = log.ma_bam_truoc || GENESIS_HASH;
       const expectedHash = computeLogHash(log, prevHash);
       const expectedLegacyHash = computeLogHashLegacyV1(log, prevHash);
+      // So sánh mã băm tính lại với ma_bam_hien_tai lưu trong CSDL để phát hiện sửa trực tiếp dữ liệu
       if (expectedHash !== log.ma_bam_hien_tai && expectedLegacyHash !== log.ma_bam_hien_tai) {
         recordViolation(log, 'Mã băm SHA-256 không khớp nội dung bản ghi', expectedHash);
       }
@@ -276,6 +282,7 @@ NhatKyKiemToan.init(
     tableName: 'nhat_ky_kiem_toan',
     timestamps: false,
     hooks: {
+      // Sequelize hook tự động lấy mã băm bản ghi cuối và tính ma_bam_hien_tai trước khi INSERT
       beforeCreate: async (log, options) => {
         const computeStep = async () => {
           if (!log.thoi_diem) {
@@ -283,6 +290,7 @@ NhatKyKiemToan.init(
           }
           if (log.ma_bam_hien_tai) return;
           if (!log.ma_bam_truoc) {
+            // Đọc bản ghi cuối kèm LOCK.UPDATE trong transaction để tránh trùng ma_bam_truoc
             const last = await NhatKyKiemToan.findOne({
               order: [['thoi_diem', 'DESC'], ['id', 'DESC']],
               attributes: ['ma_bam_hien_tai', 'thoi_diem'],
@@ -303,6 +311,7 @@ NhatKyKiemToan.init(
           await runWithAuditChainLock(computeStep);
         }
       },
+      // Sequelize hook tự động nối chuỗi mã băm SHA-256 liên tiếp cho danh sách bản ghi khi bulkCreate
       beforeBulkCreate: async (logs, options) => {
         if (!Array.isArray(logs) || logs.length === 0) return;
         const computeBulkStep = async () => {
@@ -337,6 +346,7 @@ NhatKyKiemToan.init(
           await runWithAuditChainLock(computeBulkStep);
         }
       },
+      // Khóa bất biến (Immutability): chặn mọi lệnh sửa hoặc xóa bản ghi Audit Log qua ORM
       beforeUpdate: () => {
         throw new Error('Nhật ký kiểm toán (Audit Log) là dữ liệu bất biến, không được phép chỉnh sửa.');
       },

@@ -25,6 +25,7 @@ const ALLOWED_CONFIG_KEYS = new Set([
   ...DEDICATED_AI_CONFIG_KEYS,
 ]);
 
+// Che dấu API Key bí mật (xxxx****yyyy) trước khi trả ra giao diện hoặc ghi vào nhật ký kiểm toán
 const maskSecretValue = (val) => {
   if (typeof val !== 'string') return '';
   const trimmed = val.trim();

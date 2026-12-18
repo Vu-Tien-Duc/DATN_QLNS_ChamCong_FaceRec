@@ -63,6 +63,7 @@ VaiTroNguoiDung.init(
     indexes: [
       { fields: ['nguoi_dung_id'] },
       { fields: ['ma_vai_tro'] },
+      // Filtered Unique Index chống gán trùng vai trò toàn trường và vai trò theo từng đơn vị
       { unique: true, name: 'UX_vai_tro_toan_truong', fields: ['nguoi_dung_id', 'ma_vai_tro'], where: { don_vi_id: { [Op.is]: null } } },
       { unique: true, name: 'UX_vai_tro_theo_don_vi', fields: ['nguoi_dung_id', 'ma_vai_tro', 'don_vi_id'], where: { don_vi_id: { [Op.ne]: null } } },
     ],

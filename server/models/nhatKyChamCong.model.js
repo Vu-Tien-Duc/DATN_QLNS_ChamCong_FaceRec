@@ -54,6 +54,7 @@ NhatKyChamCong.init(
     createdAt: 'tao_luc',
     updatedAt: 'cap_nhat_luc',
     validate: {
+      // Ràng buộc nghiệp vụ: giờ ra >= giờ vào (tối đa 24h) và bản ghi vắng mặt không chứa giờ vào/ra
       thoiGianHopLe() {
         const trangThai = this.trang_thai;
         const vaoMs = this.thoi_gian_vao ? new Date(this.thoi_gian_vao).getTime() : null;
@@ -81,6 +82,7 @@ NhatKyChamCong.init(
     indexes: [
       { fields: ['ngay_cong'] },
       { fields: ['nguoi_dung_id', 'ngay_cong', 'lich_trinh_id'] },
+      // Filtered Unique Index chống ghi trùng bản ghi chấm công cùng người dùng + ngày công + lịch trình
       {
         unique: true,
         name: 'UX_nhat_ky_cham_cong_user_day_schedule',

@@ -1,9 +1,10 @@
-// Giới hạn tần suất gọi API (Rate Limit): dùng Redis khi cấu hình REDIS_URL và tự fallback sang MemoryStore
+// Middleware giới hạn tần suất gọi API (Rate Limit) dùng Redis phân tán có fallback tự động sang MemoryStore
 const rateLimit = require('express-rate-limit');
 const { MemoryStore } = rateLimit;
 const net = require('net');
 const jwt = require('jsonwebtoken');
 
+// Lấy khóa bí mật JWT dùng để xác thực userId ngay tại lớp Rate Limit
 const getRateLimitJwtSecret = () => {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
   if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
@@ -12,7 +13,7 @@ const getRateLimitJwtSecret = () => {
   return null;
 };
 
-// Giải mã và xác thực chữ ký JWT tại RAM (0 query DB) để tách rate limit theo từng người dùng thay vì đếm chung IP Wi-Fi NAT
+// Xác thực chữ ký JWT trực tiếp trên RAM (không query DB) để tính Rate Limit riêng theo userId thay vì đếm chung IP NAT
 const extractVerifiedUserIdFromHeader = (req) => {
   if (req._rateLimitUserResolved) {
     return req._rateLimitUserId || null;
@@ -35,20 +36,21 @@ const extractVerifiedUserIdFromHeader = (req) => {
       return req._rateLimitUserId;
     }
   } catch {
-    // Token không hợp lệ hoặc hết hạn -> fallback tính rate limit chặt theo IP
+    // Token không hợp lệ hoặc hết hạn sẽ tự động fallback về giới hạn theo IP
   }
   return null;
 };
 
+// Đọc ngưỡng Rate Limit từ biến môi trường và đảm bảo không nhỏ hơn mức tối thiểu cho phép
 const parseLimitEnv = (rawValue, fallback, minAllowed = 10) => {
   const parsed = parseInt(String(rawValue ?? ''), 10);
   return Number.isFinite(parsed) && parsed >= minAllowed ? parsed : fallback;
 };
 
-// Lấy địa chỉ IP gốc của client
+// Lấy địa chỉ IP nguồn từ request Express
 const extractClientIp = (req) => req.ip || req.socket?.remoteAddress || 'unknown';
 
-// Chuẩn hóa địa chỉ IP (chuyển IPv4-mapped hoặc gom subnet IPv6 /64) để tính rate limit
+// Chuẩn hóa IPv4-mapped (::ffff:) và gom địa chỉ IPv6 theo subnet /64 để chống lách Rate Limit bằng cách xoay IPv6
 const getRateLimitIp = (req) => {
   const ip = extractClientIp(req);
   if (/^::ffff:\d{1,3}(?:\.\d{1,3}){3}$/i.test(ip)) {
@@ -66,7 +68,7 @@ const getRateLimitIp = (req) => {
   return `${groups.slice(0, 4).join(':')}::/64`;
 };
 
-// Kiểm tra request có xuất phát từ môi trường local hoặc dev/test
+// Kiểm tra môi trường phát triển/kiểm thử hoặc địa chỉ localhost để nới rộng ngưỡng Rate Limit khi dev
 const isLocalOrDev = (req) => {
   if (process.env.NODE_ENV === 'production') return false;
   if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') return true;
@@ -80,6 +82,7 @@ let RedisStoreCtor = null;
 let redisStoreHealthy = true;
 const rateLimitStores = new Map();
 
+// Khởi tạo Redis client dùng chung cho bộ đếm Rate Limit phân tán (hỗ trợ cả node-redis và ioredis)
 const initRateLimitRedisClient = () => {
   if (redisClientInitialized) return sharedRedisClient;
   redisClientInitialized = true;
@@ -119,7 +122,7 @@ const initRateLimitRedisClient = () => {
   }
 };
 
-// Tạo Redis Store độc lập kèm fallback tự động sang MemoryStore khi Redis lỗi kết nối
+// Tạo bộ lưu bộ đếm Rate Limit theo từng scope với cơ chế resilientStore tự động fallback sang MemoryStore khi Redis lỗi
 const getRateLimitStore = (scope = 'default') => {
   const client = initRateLimitRedisClient();
   if (!client || !RedisStoreCtor) {
@@ -170,7 +173,7 @@ const getRateLimitStore = (scope = 'default') => {
   return resilientStore;
 };
 
-// Khóa giới hạn đăng nhập theo cặp IP + định danh đăng nhập (email hoặc mã cán bộ)
+// Tạo khóa Rate Limit đăng nhập theo cặp IP và tài khoản (email hoặc mã cán bộ) để tránh khóa lan sang người dùng khác
 const getLoginRateKey = (req) => {
   const ip = getRateLimitIp(req);
   const rawIdentifier = req.body?.email || req.body?.ma_can_bo || '';
@@ -178,14 +181,14 @@ const getLoginRateKey = (req) => {
   return `login_${ip}_${identifier}`;
 };
 
-// Khóa giới hạn AI chat ưu tiên theo ID người dùng đang đăng nhập
+// Tạo khóa Rate Limit cho Trợ lý AI ưu tiên theo ID người dùng đã đăng nhập
 const getAiChatRateKey = (req) => {
   const userId = req.user?.id || req.user?.ma_can_bo;
   if (userId) return `ai_chat_user_${userId}`;
   return `ai_chat_ip_${getRateLimitIp(req)}`;
 };
 
-// Giới hạn quét khuôn mặt: tối đa 30 lượt/phút (dev/local: 200)
+// Rate Limit cho quét chấm công khuôn mặt Face ID: tối đa 30 lượt/phút trên production (dev/local: 200)
 const faceCheckInRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 200 : 30),
@@ -202,7 +205,7 @@ const faceCheckInRateLimit = rateLimit({
     }),
 });
 
-// Giới hạn riêng cho luồng phát hiện tư thế đầu 3D realtime (không dùng chung quota chấm công)
+// Rate Limit riêng cho luồng phát hiện tư thế khuôn mặt 3D realtime (600 lượt/phút trên production)
 const facePoseRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 1500 : 600),
@@ -219,7 +222,7 @@ const facePoseRateLimit = rateLimit({
     }),
 });
 
-// Giới hạn đăng nhập sai: tối đa 5 lần / 15 phút (dev/local: 50), không đếm lần đăng nhập đúng
+// Rate Limit chống tấn công Brute-Force đăng nhập: tối đa 5 lần thất bại / 15 phút (skipSuccessfulRequests không đếm lần đúng)
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 50 : 5),
@@ -240,7 +243,7 @@ const loginLimiter = rateLimit({
   },
 });
 
-// Giới hạn hỏi Trợ lý AI: tối đa 30 câu / phút (dev/local: 100)
+// Rate Limit cho endpoint hỏi đáp Trợ lý AI: tối đa 30 câu/phút trên production (dev/local: 100)
 const aiChatRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 100 : 30),
@@ -260,7 +263,7 @@ const aiChatRateLimit = rateLimit({
   },
 });
 
-// Giới hạn tải tệp lên: tối đa 30 tệp / phút (dev/local: 200)
+// Rate Limit cho luồng tải tệp lên hệ thống: tối đa 30 tệp/phút theo userId hoặc IP
 const uploadRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 200 : 30),
@@ -280,7 +283,7 @@ const uploadRateLimit = rateLimit({
   },
 });
 
-// Giới hạn đổi mật khẩu / OTP: tối đa 5 lần / 15 phút (dev/local: 30)
+// Rate Limit cho thao tác đổi mật khẩu và yêu cầu mã OTP: tối đa 5 lần / 15 phút trên production
 const passwordResetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: (req) => (isLocalOrDev(req) ? 30 : 5),
@@ -298,8 +301,7 @@ const passwordResetLimiter = rateLimit({
   },
 });
 
-// Giới hạn chung toàn API: tách riêng theo userId (400 req / 15 phút / user) cho tài khoản đã đăng nhập
-// và siết chặt theo IP (150 req / 15 phút / IP) cho khách chưa đăng nhập — tránh khóa nhầm cả mạng Wi-Fi NAT trường học.
+// Rate Limit chung toàn API: tách quota theo userId (400 req/15p) khi đã đăng nhập và theo IP (150 req/15p) cho khách chưa đăng nhập
 const apiGeneralLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   keyGenerator: (req) => {
@@ -331,7 +333,7 @@ const apiGeneralLimiter = rateLimit({
   },
 });
 
-// Giới hạn riêng cho đọc tệp/ảnh bảo vệ (/api/tai-tep/tep/..., /uploads/...) để không tiêu hao quota API nghiệp vụ
+// Rate Limit tách riêng cho đọc ảnh/tệp bảo mật (600 req/15p/user) để tải nhiều avatar không ăn vào quota API nghiệp vụ
 const mediaReadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   keyGenerator: (req) => {

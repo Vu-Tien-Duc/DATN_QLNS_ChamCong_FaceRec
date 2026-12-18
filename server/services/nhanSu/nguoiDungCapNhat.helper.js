@@ -1,4 +1,4 @@
-// Ki?m tra ph?m vi c?p nh?t h? s?, kh?a t?i kho?n v? ??ng b? HoSoCanBo / VaiTroNguoiDung.
+// Kiểm tra phạm vi cập nhật hồ sơ, điều kiện khóa tài khoản và đồng bộ HoSoCanBo / VaiTroNguoiDung.
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const {

@@ -97,6 +97,7 @@ const processFaceAttendance = async ({
     anh_dai_dien: user.anh_dai_dien,
   };
 
+  // Xác thực chính chủ 1:1: khuôn mặt AI nhận diện phải trùng đúng tài khoản đang đăng nhập
   if (expectedUserId && String(userId) !== String(expectedUserId)) {
     return {
       success: false,
@@ -135,6 +136,7 @@ const processFaceAttendance = async ({
         ? Math.ceil((COOLDOWN_MS - (Date.now() - lastScanTime)) / 1000)
         : 0;
 
+    // Kiểm tra thời gian chờ (Cooldown) 60 giây trên cả Redis và RAM để chống quét lặp liên tiếp
     const remainingSeconds = Math.max(redisRemaining, memoryRemaining);
     if (remainingSeconds > 0) {
       throw new ServiceError(

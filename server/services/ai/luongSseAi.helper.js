@@ -1,4 +1,4 @@
-// Quản lý vòng đời kết nối SSE streaming (headers, keepalive, hủy luồng khi client đóng) và header tải tệp RAG
+// Quản lý vòng đời kết nối Server-Sent Events (SSE) streaming (headers, keepalive, AbortController) và header tải tệp RAG.
 const RAG_CONTENT_TYPES = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -8,6 +8,7 @@ const RAG_CONTENT_TYPES = {
 };
 const RAG_INLINE_SAFE_TYPES = new Set(['pdf', 'txt', 'md']);
 
+// Khởi tạo phiên SSE stream: thiết lập text/event-stream, tắt buffering proxy (X-Accel-Buffering: no) và gắn AbortController
 const createSseStreamSession = (res, { keepaliveMs = 10000 } = {}) => {
   const abortController = new AbortController();
   let headersSent = false;
@@ -32,6 +33,7 @@ const createSseStreamSession = (res, { keepaliveMs = 10000 } = {}) => {
     return true;
   };
 
+  // Gửi ping comment ': keepalive' mỗi 10s để tránh proxy/trình duyệt ngắt kết nối khi LLM đang xử lý
   const ensureKeepaliveActive = () => {
     if (keepaliveTimer || res.writableEnded || abortController.signal.aborted) return;
     ensureHeaders();
@@ -57,6 +59,7 @@ const createSseStreamSession = (res, { keepaliveMs = 10000 } = {}) => {
     }
   };
 
+  // Hủy luồng LLM qua AbortController ngay khi client đóng kết nối để tránh lãng phí tài nguyên
   if (typeof res.on === 'function') {
     res.on('close', () => {
       if (!res.writableEnded && !res.writableFinished) {
@@ -77,6 +80,7 @@ const createSseStreamSession = (res, { keepaliveMs = 10000 } = {}) => {
   };
 };
 
+// Tạo HTTP header tải/xem tệp RAG an toàn: bật nosniff và mã hóa tên tệp tiếng Việt chuẩn RFC 5987
 const buildRagFileResponseHeaders = ({ doc, fileStream, isInlineRequested = false }) => {
   const fileType = String(doc.loai_tep || '').toLowerCase();
   const disposition = isInlineRequested && RAG_INLINE_SAFE_TYPES.has(fileType) ? 'inline' : 'attachment';

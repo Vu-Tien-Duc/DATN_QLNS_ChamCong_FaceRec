@@ -38,6 +38,7 @@ PhongBan.init(
     createdAt: 'tao_luc',
     updatedAt: 'cap_nhat_luc',
     validate: {
+      // Ngăn vòng lặp cây tổ chức: một đơn vị không thể tự chọn mình làm đơn vị cha
       khongTuLamCha() {
         if (this.id && this.don_vi_cha_id && String(this.id) === String(this.don_vi_cha_id)) {
           throw new Error('Đơn vị không thể là cha của chính nó');

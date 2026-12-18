@@ -1,4 +1,4 @@
-// Li?t k?, th?ng k? ph?n ?o?n, ??c t?p g?c t? MinIO v? x?a an to?n t?i li?u RAG.
+// Liệt kê, thống kê phân đoạn, đọc tệp gốc từ MinIO và xóa an toàn tài liệu RAG (SQL Server <-> MinIO).
 const { Op } = require('sequelize');
 const { sequelize } = require('../../config/db');
 const minioStorage = require('../../config/minio');
@@ -21,6 +21,7 @@ const canUserAccessDocument = (doc, user) => {
   return Boolean(user?.id && String(doc.nguoi_tai_id) === String(user.id));
 };
 
+// Gộp thống kê tổng số đoạn, số đoạn có vector và tổng số từ bằng 1 câu GROUP BY SQL
 const enrichDocumentsWithStats = async (docs = []) => {
   if (!Array.isArray(docs) || docs.length === 0) return [];
   const docIds = docs.map((d) => String(d.id));
@@ -157,6 +158,7 @@ const updateDocDeleteState = async (doc, fields, options = {}) => {
   await TaiLieuRag.update(fields, { where: { id: doc.id }, ...options });
 };
 
+// Xóa tệp vật lý trên MinIO trước rồi mới xóa hẳn bản ghi DB; nếu lỗi MinIO thì gắn delete_failed để cron dọn lại
 const finalizeSingleRagDeletion = async (doc) => {
   const storedPath = doc.duong_dan;
   if (storedPath && String(storedPath).startsWith('tai_lieu_rag/')) {

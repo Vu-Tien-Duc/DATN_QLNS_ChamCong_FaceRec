@@ -1,4 +1,4 @@
-// Module thuần chấm điểm, xếp hạng và chuẩn hóa kết quả truy xuất RAG (0 phụ thuộc CSDL/IO)
+// Bộ chấm điểm và xếp hạng truy xuất RAG theo mô hình Hybrid Search (Cosine Similarity + khớp từ khóa).
 const { extractKeywords, normalizeVietnameseText } = require('./docTaiLieuAi.service');
 
 const MIN_RAG_RELEVANCE_SCORE = 0.35;
@@ -10,6 +10,7 @@ const GENERIC_POLICY_WRAPPER_WORDS = new Set([
   'nhan', 'su', 'cong', 'tac', 'tai', 'lieu', 'file', 'chu', 'trinh',
 ]);
 
+// Tính độ tương đồng góc Cosine Similarity (0..1) giữa 2 vector nhúng Embedding để đo mức độ gần nghĩa
 const cosineSimilarity = (vecA, vecB) => {
   if (!Array.isArray(vecA) || !Array.isArray(vecB) || vecA.length === 0 || vecA.length !== vecB.length) {
     return 0;
@@ -30,7 +31,7 @@ const cosineSimilarity = (vecA, vecB) => {
   return denom > 0 ? Math.max(0, dot / denom) : 0;
 };
 
-// Tính điểm khớp từ khóa theo nguyên từ (whole-word) giữa truy vấn và một đoạn tài liệu
+// Tính điểm khớp từ khóa nguyên từ (whole-word): ưu tiên 75% từ khóa đặc thù và cộng 0.3 khi khớp nguyên cụm
 const computeKeywordScore = (queryKeywords, normalizedQuery, chunkKeywords = [], chunkText = '') => {
   if (!queryKeywords.length) {
     return { score: 0, matchedCount: 0, specificMatched: 0, specificTotal: 0, phraseMatched: false };
@@ -72,7 +73,7 @@ const computeKeywordScore = (queryKeywords, normalizedQuery, chunkKeywords = [],
   };
 };
 
-// Kiểm tra ngưỡng liên quan thực sự để tránh trích nguồn sai lệch (false positive)
+// Lọc ngưỡng tin cậy để loại bỏ đoạn văn nhiễu (False Positive), tránh AI trích dẫn nhầm nguồn
 const isReliableRagMatch = ({
   vecScore = 0,
   kwScore = 0,
@@ -100,6 +101,7 @@ const isReliableRagMatch = ({
   return matchedCount >= minMatched && kwScore >= MIN_RAG_RELEVANCE_SCORE;
 };
 
+// Hybrid Search: kết hợp 65% điểm vector Cosine Similarity + 35% điểm từ khóa rồi lọc Top-K theo ngưỡng tương đối
 const scoreAndRankChunks = ({ query, chunks = [], queryVector = null, topK = 4, includeZeroFallback = false }) => {
   if (!Array.isArray(chunks) || chunks.length === 0) return [];
 
@@ -146,6 +148,7 @@ const scoreAndRankChunks = ({ query, chunks = [], queryVector = null, topK = 4, 
   return [];
 };
 
+// Nhận diện ý định người dùng yêu cầu tóm tắt hoặc phân tích tổng quan toàn bộ tài liệu
 const isSummaryIntent = (query = '') => {
   const norm = normalizeVietnameseText(query);
   return /(tom tat|noi dung chinh|tong quan|tong hop|phan tich tai lieu|phan tich file|tai lieu nay noi gi|file nay noi gi|doc tai lieu|gioi thieu tai lieu|co gi)/.test(

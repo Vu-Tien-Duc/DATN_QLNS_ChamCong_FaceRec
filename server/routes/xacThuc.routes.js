@@ -25,21 +25,21 @@ const handleAvatarUpload = (req, res, next) => {
   });
 };
 
-// 1. Xác thực & Đăng nhập (Áp dụng Rate Limiting tối đa 5 lần / 15 phút)
+// Đăng nhập tài khoản (áp dụng Rate Limit tối đa 5 lần / 15 phút chống Brute-force)
 router.post('/dang-nhap', loginLimiter, login);
 
-// 2. Quản lý phiên & Token Rotation
+// Làm mới Access Token theo cơ chế Token Rotation và đăng xuất thu hồi phiên
 router.post('/lam-moi-token', refreshToken);
 router.post('/dang-xuat', attachOptionalUser, logout);
 
-// 3. Thông tin cá nhân & Đổi mật khẩu
+// Lấy hồ sơ người dùng đang đăng nhập và đổi mật khẩu cá nhân
 router.get('/ho-so', verifyToken, getMe);
 router.put('/doi-mat-khau', verifyToken, passwordResetLimiter, changePassword);
 
-// 4. Cập nhật ảnh đại diện
+// Cập nhật ảnh đại diện cá nhân (có kiểm tra Rate Limit và Magic Bytes tệp ảnh)
 router.put('/anh-dai-dien', verifyToken, uploadRateLimit, handleAvatarUpload, verifyUploadedFileMagicBytes, updateAvatar);
 
-// 5. Quên mật khẩu & Đặt lại mật khẩu bằng mã OTP (Public, có Rate Limiting)
+// Gửi OTP quên mật khẩu qua email và đặt lại mật khẩu (công khai, có Rate Limit)
 router.post('/quen-mat-khau', passwordResetLimiter, forgotPassword);
 router.post('/dat-lai-mat-khau', passwordResetLimiter, resetPassword);
 

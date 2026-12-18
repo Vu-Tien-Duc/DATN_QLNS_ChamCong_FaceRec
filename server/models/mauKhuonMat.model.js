@@ -11,6 +11,7 @@ MauKhuonMat.init(
   {
     id: uuidPk(),
     nguoi_dung_id: uuidFk(false),
+    // Tự động mã hóa AES-256-GCM vector đặc trưng 512 chiều và vector trung bình (Encryption at Rest)
     vector_dac_trung: encryptedJsonText('vector_dac_trung', []),
     vector_trung_binh: encryptedJsonText('vector_trung_binh', null),
     so_chieu_vector: {
@@ -40,6 +41,7 @@ MauKhuonMat.init(
     updatedAt: 'cap_nhat_luc',
     indexes: [
       { fields: ['nguoi_dung_id', 'mac_dinh'] },
+      // Filtered Unique Index đảm bảo mỗi người dùng chỉ có tối đa 1 bộ mẫu khuôn mặt đang kích hoạt mặc định
       { unique: true, name: 'UX_mau_khuon_mat_mac_dinh', fields: ['nguoi_dung_id'], where: { mac_dinh: true } },
     ],
   }

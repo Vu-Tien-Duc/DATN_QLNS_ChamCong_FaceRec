@@ -202,6 +202,7 @@ const registerFaceDescriptorForUser = async ({
       );
     }
 
+    // Tính vector tâm chuẩn hóa L2 (Centroid) từ các góc khuôn mặt để tăng độ chính xác nhận diện
     const vectorTrungBinh = computeNormalizedCentroid(vectorList) || vectorList[0];
 
     let newlyUploadedPhotoUrl = null;
@@ -464,7 +465,6 @@ const removeFaceDescriptorForUser = async ({ nguoi_dung_id, currentUser, ip }) =
   };
 };
 
-// Lấy thông tin mẫu khuôn mặt mặc định theo ID người dùng
 // Tìm người dùng theo UUID, email hoặc mã cán bộ
 const findTargetUserForFace = async (identifier) => {
   if (!identifier) return null;

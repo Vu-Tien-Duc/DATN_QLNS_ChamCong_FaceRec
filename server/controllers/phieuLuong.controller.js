@@ -147,6 +147,7 @@ const getPayrollSummary = async (req, res) => {
   let totalInsurance = 0;
   let totalOvertimePay = 0;
   let lockedCount = 0;
+  // Cộng dồn tổng quỹ lương Gross/Net, thuế TNCN, bảo hiểm, vượt giờ và số phiếu đã khóa sổ
   for (const p of payrolls) {
     totalNetSalary += Number(p.thuc_linh_net || 0);
     totalGrossSalary += Number(p.tong_thu_nhap_gross || 0);

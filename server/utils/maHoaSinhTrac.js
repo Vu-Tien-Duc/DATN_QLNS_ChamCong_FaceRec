@@ -1,15 +1,17 @@
-// Mã hóa và giải mã dữ liệu vector sinh trắc học khuôn mặt bằng AES-256-GCM (hỗ trợ đọc dữ liệu JSON cũ).
+// Mã hóa và giải mã vector sinh trắc học khuôn mặt theo chuẩn AES-256-GCM có xác thực toàn vẹn
 const crypto = require('crypto');
 
+// Thuật toán AES-256-GCM (AEAD) kèm vector khởi tạo IV 12 byte theo chuẩn NIST
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 const ENVELOPE_VERSION = 'v1';
 
 const DEV_FALLBACK_SECRET = 'datn-qlns-biometric-aes256-gcm-dev-key';
 
+// Băm SHA-256 chuỗi bí mật để chuẩn hóa thành khóa nhị phân đúng 32 byte (256 bit) cho AES-256
 const hashKey = (secret) => crypto.createHash('sha256').update(String(secret)).digest();
 
-// Tạo khóa AES-256 từ biến môi trường BIOMETRIC_ENCRYPTION_KEY (fail-fast trên production nếu thiếu)
+// Suy xuất khóa AES-256 từ BIOMETRIC_ENCRYPTION_KEY và chặn khởi chạy trên production nếu thiếu khóa
 const deriveAes256Key = () => {
   const envKey = String(process.env.BIOMETRIC_ENCRYPTION_KEY || '').trim();
   if (envKey) {
@@ -24,7 +26,7 @@ const deriveAes256Key = () => {
   return hashKey(rawSecret);
 };
 
-// Danh sách khóa giải mã ưu tiên: khóa chính trước, sau đó khóa xoay vòng (BIOMETRIC_ENCRYPTION_KEY_PREVIOUS) và khóa cũ (JWT_SECRET / dev)
+// Tạo danh sách khóa ứng viên hỗ trợ Key Rotation (ưu tiên khóa chính rồi tới khóa cũ trong BIOMETRIC_ENCRYPTION_KEY_PREVIOUS)
 const getDecryptionCandidateKeys = () => {
   const primary = deriveAes256Key();
   const seen = new Set([primary.toString('hex')]);
@@ -55,7 +57,7 @@ const getDecryptionCandidateKeys = () => {
   return keys;
 };
 
-// Kiểm tra dữ liệu đã ở định dạng phong bì mã hóa hay chưa
+// Kiểm tra đối tượng đã đúng cấu trúc phong bì mã hóa AES-256-GCM (gồm _enc, alg, iv, tag, data) hay chưa
 const isEncryptedEnvelope = (value) =>
   Boolean(
     value &&
@@ -68,17 +70,20 @@ const isEncryptedEnvelope = (value) =>
       typeof value.data === 'string'
   );
 
-// Mã hóa chuỗi hoặc JSON sang phong bì AES-256-GCM
+// Mã hóa chuỗi hoặc JSON sang phong bì AES-256-GCM kèm IV ngẫu nhiên và AuthTag chống giả mạo
 const encryptBiometricJson = (value) => {
   if (value === null || value === undefined) return null;
   if (isEncryptedEnvelope(value)) return JSON.stringify(value);
 
   const plaintext = typeof value === 'string' ? value : JSON.stringify(value);
   const key = deriveAes256Key();
+  // Sinh IV 12 byte ngẫu nhiên mỗi lần mã hóa để cùng một dữ liệu luôn tạo bản mã khác nhau
   const iv = crypto.randomBytes(IV_LENGTH);
+  // Khởi tạo bộ mã hóa đối xứng AES-256-GCM từ khóa 256-bit và IV
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
 
   const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  // Lấy thẻ xác thực AuthTag 16 byte để phát hiện mọi chỉnh sửa trái phép trên bản mã
   const authTag = cipher.getAuthTag();
 
   return JSON.stringify({
@@ -90,7 +95,7 @@ const encryptBiometricJson = (value) => {
   });
 };
 
-// Giải mã phong bì AES-256-GCM kèm metadata để phát hiện bản ghi cần mã hóa lại bằng khóa hiện tại
+// Giải mã phong bì AES-256-GCM kèm cờ needsReencryption để nhận biết bản ghi cần mã hóa lại bằng khóa mới
 const decryptBiometricJsonWithMeta = (raw, fallback = null) => {
   if (raw === null || raw === undefined || raw === '') {
     return { value: fallback, ok: true, decryptedWithPrimary: true, needsReencryption: false };
@@ -105,7 +110,7 @@ const decryptBiometricJsonWithMeta = (raw, fallback = null) => {
     }
   }
 
-  // Tương thích ngược với bản ghi JSON thuần chưa mã hóa cũ (cần mã hóa lại sang khóa hiện tại)
+  // Cho phép đọc ngược bản ghi JSON thuần chưa mã hóa và đánh dấu cần mã hóa lại
   if (!isEncryptedEnvelope(parsed)) {
     return { value: parsed, ok: true, decryptedWithPrimary: false, needsReencryption: true };
   }
@@ -118,6 +123,7 @@ const decryptBiometricJsonWithMeta = (raw, fallback = null) => {
   for (const { key, isPrimary } of getDecryptionCandidateKeys()) {
     try {
       const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+      // Gắn AuthTag để AES-GCM xác thực toàn vẹn dữ liệu trước khi trả kết quả giải mã
       decipher.setAuthTag(tag);
       const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
       return {
@@ -135,7 +141,7 @@ const decryptBiometricJsonWithMeta = (raw, fallback = null) => {
   return { value: fallback, ok: false, decryptedWithPrimary: false, needsReencryption: false };
 };
 
-// Giải mã phong bì AES-256-GCM về dữ liệu gốc (hỗ trợ đọc JSON cũ chưa mã hóa)
+// Giải mã phong bì AES-256-GCM và trả trực tiếp giá trị dữ liệu gốc
 const decryptBiometricJson = (raw, fallback = null) => decryptBiometricJsonWithMeta(raw, fallback).value;
 
 module.exports = {

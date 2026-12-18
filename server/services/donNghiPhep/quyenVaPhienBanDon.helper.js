@@ -1,4 +1,4 @@
-// Quy tắc thẩm quyền duyệt đơn đa cấp, Optimistic Locking, kiểm tra quỹ phép năm khi duyệt và phát sự kiện cập nhật đơn.
+// Quy tắc phân quyền duyệt đơn 2 cấp (RBAC), khóa lạc quan (Optimistic Locking), kiểm tra quỹ phép năm và phát Socket.IO.
 const {
   NguoiDung,
   HoSoCanBo,
@@ -16,7 +16,7 @@ const {
   formatLeaveRequestDoc,
 } = require('./tinhPhepNam.helper');
 
-// Kiểm tra thẩm quyền duyệt đơn đa cấp (chặn tự duyệt, kiểm tra phạm vi đơn vị và ủy quyền phó đơn vị)
+// Kiểm tra thẩm quyền duyệt đơn 2 cấp (RBAC): chặn tự duyệt, kiểm tra ủy quyền phó đơn vị và phạm vi đơn vị
 const validateLeaveApprovalPermission = async (currentUser, leaveRequest, deps = {}) => {
   const applicantId = String(leaveRequest.nguoi_dung_id);
   const currentUserId = String(currentUser.id);
@@ -29,6 +29,7 @@ const validateLeaveApprovalPermission = async (currentUser, leaveRequest, deps =
       }));
   const checkDeanScope = deps.isUserInDeanScope || isUserInDeanScope;
 
+  // Nguyên tắc tách bạch trách nhiệm (Separation of Duties): cấm người nộp tự duyệt đơn của chính mình
   if (applicantId === currentUserId) {
     return {
       allowed: false,
@@ -81,6 +82,7 @@ const validateLeaveApprovalPermission = async (currentUser, leaveRequest, deps =
       };
     }
 
+    // Kiểm tra quyền ủy quyền tạm thời (Delegation) nếu người duyệt chỉ giữ chức Phó đơn vị
     const effectivePerms = getEffectivePermissions(currentUser);
     const hasDelegation = effectivePerms.has(PERMISSIONS.DON_TU_DUYET_CAP_1);
     const isViceLeaderOnly =
@@ -111,7 +113,7 @@ const validateLeaveApprovalPermission = async (currentUser, leaveRequest, deps =
   return { allowed: false, message: 'Bạn không có quyền thực hiện hành động này.', status: 403 };
 };
 
-// Kiểm tra phiên bản bản ghi để chống ghi đè đồng thời (Optimistic Locking)
+// Khóa lạc quan (Optimistic Locking): đối chiếu mốc cap_nhat_luc để chặn xung đột ghi đè đồng thời (HTTP 409)
 const assertExpectedVersion = (request, expectedVersion) => {
   if (expectedVersion === undefined || !request?.cap_nhat_luc) {
     return;
@@ -137,7 +139,7 @@ const assertExpectedVersion = (request, expectedVersion) => {
   }
 };
 
-// Phát sự kiện Socket.IO khi trạng thái đơn thay đổi (approve / reject / cancel)
+// Chuẩn hóa dữ liệu đơn và đẩy thông báo thời gian thực (Realtime) qua Socket.IO khi trạng thái thay đổi
 const formatAndEmitLeaveUpdate = (updatedRequest, applicantId) => {
   const formatted = formatLeaveRequestDoc(updatedRequest);
   try {
@@ -152,7 +154,7 @@ const formatAndEmitLeaveUpdate = (updatedRequest, applicantId) => {
   return formatted;
 };
 
-// Kiểm tra quỹ phép năm khả dụng trước khi chốt duyệt đơn nghỉ phép
+// Kiểm tra quỹ phép năm khả dụng (hỗ trợ cả đơn vắt ngang 2 năm dương lịch) bên trong Transaction trước khi chốt duyệt
 const assertSufficientAnnualLeaveQuota = async (request, transaction) => {
   if (request.loai_don !== 'nghi_phep') return;
   const startDate = new Date(request.ngay_bat_dau);

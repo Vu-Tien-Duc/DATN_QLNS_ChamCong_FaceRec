@@ -39,6 +39,7 @@ const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// Kiểm tra chữ ký nhị phân (Magic Bytes) để xác thực đúng định dạng ảnh JPG, PNG hoặc WebP
 const detectImageSignature = (buffer) => {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
@@ -73,6 +74,7 @@ const getMaxLoginFailures = () => {
   return 5;
 };
 
+// Kiểm tra tài khoản có đang bị tạm khóa do đăng nhập sai quá 5 lần trong 15 phút (RAM + Redis)
 const checkUserLoginLockout = async (userId) => {
   const uid = String(userId);
   const now = Date.now();
@@ -104,6 +106,7 @@ const clearUserLoginFailures = async (userId) => {
   await redisSet(`${LOGIN_FAIL_PREFIX}${uid}`, '0', 1).catch(() => {});
 };
 
+// Áp dụng thời gian chờ 60 giây giữa các lần yêu cầu gửi mã OTP (chống spam email)
 const checkAndMarkOtpCooldown = async (emailHash) => {
   const now = Date.now();
   const localUntil = otpCooldownMap.get(emailHash);

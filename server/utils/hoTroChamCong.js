@@ -1,4 +1,4 @@
-// Tiện ích sinh trắc học khuôn mặt, định vị GPS/IP nội bộ trường và mã QR động chấm công.
+// Tiện ích định vị hàng rào địa lý Geofence (Haversine GPS), kiểm tra dải mạng IP CIDR và ghép nối QR/sinh trắc học.
 
 const net = require('net');
 const User = require('../models/nguoiDung.model');
@@ -24,9 +24,8 @@ const {
   invalidateFaceCache,
   findBestFaceMatch,
 } = require('./hoTroKhuonMat');
-// Hàng rào địa lý GPS và mạng nội bộ
 
-// Cấu hình mặc định khuôn viên trường từ biến môi trường (fallback khi DB CauHinhHeThong chưa nạp)
+// Tọa độ GPS và bán kính khuôn viên mặc định từ biến môi trường (dùng dự phòng khi CSDL chưa nạp)
 const CAMPUS_CONFIG = {
   name: process.env.CAMPUS_NAME || 'Khuôn viên Cơ sở chính - Trường Đại học',
   lat: Number(process.env.CAMPUS_LAT || '20.965483'),
@@ -34,12 +33,13 @@ const CAMPUS_CONFIG = {
   radiusMeters: Number(process.env.CAMPUS_RADIUS_METERS || '500'),
 };
 
-// Tính khoảng cách theo mét giữa 2 tọa độ GPS (công thức Haversine)
+// Tính khoảng cách đường chim bay (mét) giữa 2 tọa độ GPS bằng công thức cầu Haversine
 const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
   if (lat1 === undefined || lon1 === undefined || lat2 === undefined || lon2 === undefined) {
     return Infinity;
   }
-  const R = 6371e3; // Bán kính Trái Đất (mét)
+  // Bán kính trung bình Trái Đất tính theo mét (6.371 km)
+  const R = 6371e3;
   const rad = Math.PI / 180;
   const phi1 = lat1 * rad;
   const phi2 = lat2 * rad;
@@ -53,7 +53,7 @@ const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * c);
 };
 
-// Kiểm tra địa chỉ IP có thuộc dải mạng nội bộ trường hay không
+// Kiểm tra địa chỉ IP client có thuộc dải mạng nội bộ trường (CIDR Subnet) hay không
 const verifyCampusNetwork = (ip, customSubnets = null) => {
   if (!ip) {
     return { isCampusIp: false, ip: null, reason: 'Không có thông tin địa chỉ IP.' };
@@ -61,7 +61,7 @@ const verifyCampusNetwork = (ip, customSubnets = null) => {
 
   const cleanIp = String(ip).replace(/^::ffff:/, '').trim();
 
-  // Cho phép localhost phục vụ kiểm thử nội bộ
+  // Luôn chấp nhận địa chỉ loopback localhost phục vụ kiểm thử nội bộ
   if (['127.0.0.1', '::1', 'localhost'].includes(cleanIp)) {
     return { isCampusIp: true, ip: cleanIp, matchedSubnet: '127.0.0.1/32 (Localhost)' };
   }
@@ -83,10 +83,12 @@ const verifyCampusNetwork = (ip, customSubnets = null) => {
 
   const subnetsList = Array.isArray(configuredSubnets) ? configuredSubnets : defaultSubnets;
 
+  // Chuyển chuỗi IPv4 sang số nguyên không dấu 32-bit bằng phép dịch bit để so sánh mặt nạ mạng
   const ipToInt = (ipStr) => {
     return ipStr.split('.').reduce((acc, octet) => ((acc << 8) + parseInt(octet, 10)) >>> 0, 0);
   };
 
+  // Kiểm tra IPv4 có nằm trong dải CIDR bằng phép toán bitwise AND với subnet mask
   const isIpInCidr = (testIp, cidr) => {
     if (!net.isIPv4(testIp)) {
       return testIp === cidr;
@@ -116,6 +118,7 @@ const verifyCampusNetwork = (ip, customSubnets = null) => {
   return { isCampusIp: false, ip: cleanIp, reason: 'Địa chỉ IP ngoài dải mạng trường học.' };
 };
 
+// Đọc tọa độ GeoJSON ([kinh_do, vi_do]) và bán kính khuôn viên trường từ cache GEOFENCE_TRUONG
 const resolveCachedCampus = () => {
   const geofenceTruong = systemConfigService.getConfigSync('GEOFENCE_TRUONG');
   if (
@@ -138,7 +141,7 @@ const resolveCachedCampus = () => {
   return { ...CAMPUS_CONFIG, isFallback: true };
 };
 
-// Kiểm tra vị trí GPS và IP có nằm trong phạm vi trường hoặc đơn vị hay không
+// Kiểm định hàng rào địa lý Geofence kết hợp GPS và IP mạng trường theo mô hình 3 vùng (inside, warning, blocked)
 const validateGeofence = (clientLocation, targetLocation = null, maxRadius = null, clientIp = null) => {
   const activeCampus = resolveCachedCampus();
   const hasClientCoordinates =
@@ -150,7 +153,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
   }
 
   const cachedRadius = systemConfigService.getConfigSync('CAMPUS_GPS_RADIUS_METERS');
-  // Hỗ trợ maxRadius là số hoặc object { radiusMultiplier }
+  // Cho phép mở rộng bán kính theo hệ số radiusMultiplier khi áp dụng ngoại lệ đặc thù
   const radiusMultiplier =
     maxRadius && typeof maxRadius === 'object' && Number.isFinite(Number(maxRadius.radiusMultiplier)) && Number(maxRadius.radiusMultiplier) > 0
       ? Number(maxRadius.radiusMultiplier)
@@ -178,7 +181,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
       : []
   ).filter((t) => t && t.lat !== undefined && t.lat !== null && t.lng !== undefined && t.lng !== null);
 
-  // PA2: Nếu lịch dạy có tọa độ/phòng học cụ thể (isScheduleLocation), bắt buộc khớp đúng bán kính phòng đó (không fallback về khuôn viên chính)
+  // Áp dụng Strict Room Geofence: nếu lịch dạy gắn tọa độ phòng học cụ thể thì bắt buộc khớp đúng phòng đó
   const offCampusScheduleTargets = targets.filter((t) => {
     if (!t.isScheduleLocation) return false;
     const distFromCampus = calculateDistanceMeters(
@@ -294,8 +297,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
   const closestHardBlockRadius = Math.round(closestEffectiveRadius * hardBlockMultiplier);
   const targetDisplayName = closestTarget?.name || 'Khuôn viên trường';
 
-  // Vùng 1: Trong bán kính cho phép (d <= R) -> Hợp lệ
-  // Nếu IP ngoài mạng trường (ví dụ 4G/5G): chỉ gắn cảnh báo nhẹ isSuspicious (vi_tri_gia_lap), KHÔNG bật isFraud
+  // Vùng 1 (inside): trong bán kính hợp lệ; nếu dùng IP ngoài mạng trường (4G/5G) chỉ gắn cảnh báo nhẹ isSuspicious
   if (isInside) {
     const isSuspicious = Boolean(netCheck && !netCheck.isCampusIp);
     return {
@@ -324,7 +326,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
     };
   }
 
-  // Vùng 2: Vùng cảnh báo (R < d <= R_max) -> Vẫn cho chấm công nhưng gắn cờ nghi vấn gian lận (co_gian_lan = true), tạm chưa tính công chờ Admin/TCCB xác minh
+  // Vùng 2 (warning): ngoài bán kính chuẩn nhưng chưa vượt ngưỡng chặn cứng, cho ghi nhận kèm cờ gian lận chờ xác minh
   if (roundedDistance <= closestHardBlockRadius) {
     return {
       valid: true,
@@ -350,7 +352,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
     };
   }
 
-  // Vùng 3: Quá xa (d > R_max) -> Chặn cứng 403
+  // Vùng 3 (blocked): khoảng cách vượt quá ngưỡng chặn cứng (hardBlockRadius), từ chối chấm công 403
   return {
     valid: false,
     zone: 'blocked',
@@ -375,7 +377,7 @@ const validateGeofence = (clientLocation, targetLocation = null, maxRadius = nul
   };
 };
 
-// Lấy cấu hình tọa độ và bán kính khuôn viên trường hiện hành (chuẩn hóa tiếng Việt)
+// Trả về cấu hình tọa độ GPS khuôn viên trường và các ngưỡng kiểm tra hiện hành
 const getCampusConfig = () => {
   const campus = resolveCachedCampus();
   return {
@@ -389,6 +391,7 @@ const getCampusConfig = () => {
   };
 };
 
+// Chuẩn hóa mã phòng học (bỏ dấu Unicode NFD và tiền tố Phòng/Giảng đường) để đối chiếu tọa độ GPS
 const normalizeRoomCodeForGps = (val = '') =>
   String(val || '')
     .toLowerCase()
@@ -398,7 +401,7 @@ const normalizeRoomCodeForGps = (val = '') =>
     .replace(/^(phong|p\.?|giang\s*duong|gd\.?)\s+/i, '')
     .replace(/[^a-z0-9]/g, '');
 
-// Lấy danh sách tọa độ geofence bổ sung theo lịch giảng dạy, danh mục phòng học (DANH_SACH_PHONG_HOC) và khoa/phòng ban
+// Tổng hợp danh sách mục tiêu Geofence theo thứ tự ưu tiên: danh mục phòng học, tọa độ lịch dạy, rồi khoa/phòng ban
 const resolveUserGeofenceTargets = async (nguoi_dung_id, lich_trinh_id = null) => {
   if (!nguoi_dung_id && !lich_trinh_id) return [];
   try {
@@ -500,7 +503,7 @@ const resolveUserGeofenceTargets = async (nguoi_dung_id, lich_trinh_id = null) =
   }
 };
 
-// Cập nhật và lưu cấu hình tọa độ/bán kính khuôn viên trường
+// Kiểm tra phạm vi vĩ độ/kinh độ/bán kính và cập nhật cấu hình khuôn viên trường trong bộ nhớ
 const updateCampusConfig = (newConfig = {}) => {
   const updatedConfig = { ...CAMPUS_CONFIG };
   const validateNumber = (field, value, min, max) => {
@@ -547,16 +550,12 @@ const updateCampusConfig = (newConfig = {}) => {
   return { ...CAMPUS_CONFIG };
 };
 
-// Mã QR động chấm công
-
-// Lấy khóa bí mật dùng để ký và xác minh mã QR động
 const { createDynamicQRCode, verifyDynamicQRCode } = require('./hoTroMaQrChamCong');
 
-// T?o m? QR ??ng k? HMAC c? th?i h?n 20 gi?y
+// Tạo mã QR động chấm công ký HMAC-SHA256 kèm thông tin khuôn viên trường
 const generateDynamicQRCode = (meta = {}) => createDynamicQRCode(meta, CAMPUS_CONFIG);
 
 module.exports = {
-  // Sinh trắc học khuôn mặt
   euclideanDistance,
   cosineSimilarity,
   FACE_MATCH_THRESHOLD,
@@ -567,7 +566,6 @@ module.exports = {
   invalidateFaceCache,
   findBestFaceMatch,
 
-  // Định vị GPS và mạng nội bộ trường
   CAMPUS_CONFIG,
   MAX_GPS_ACCURACY_METERS,
   DEFAULT_GEOFENCE_HARD_BLOCK_MULTIPLIER,
@@ -581,7 +579,6 @@ module.exports = {
   updateCampusConfig,
   resolveUserGeofenceTargets,
 
-  // Mã QR động
   generateDynamicQRCode,
   verifyDynamicQRCode,
 };

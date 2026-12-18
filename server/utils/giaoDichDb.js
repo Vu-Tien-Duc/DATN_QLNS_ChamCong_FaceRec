@@ -1,7 +1,7 @@
-// Quản lý giao dịch ACID với SQL Server qua Sequelize (hỗ trợ dependency seam khi kiểm thử).
+// Tiện ích bọc giao dịch ACID (Transaction) trên SQL Server qua Sequelize, tự động rollback khi có lỗi.
 const { sequelize } = require('../config/db');
 
-// Tạo transaction runner từ một instance Sequelize hoặc adapter tương thích
+// Tạo hàm thực thi Transaction từ instance Sequelize (hỗ trợ Dependency Injection khi unit test)
 const createTransactionRunner = (db = sequelize) => {
   if (!db || typeof db.transaction !== 'function') {
     throw new Error('Transaction provider không hợp lệ (thiếu phương thức transaction).');
@@ -9,7 +9,7 @@ const createTransactionRunner = (db = sequelize) => {
   return async (workFn) => db.transaction(async (t) => workFn(t));
 };
 
-// Thực thi hàm nghiệp vụ bên trong một transaction ACID của Sequelize
+// Chạy nghiệp vụ trong 1 Transaction ACID: tự động commit khi thành công và rollback toàn bộ nếu phát sinh lỗi
 const runInTransaction = async (workFn, options = {}) => {
   const runner =
     typeof options?.transactionRunner === 'function'

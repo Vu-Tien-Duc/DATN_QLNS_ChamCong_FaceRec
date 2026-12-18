@@ -2,6 +2,7 @@
 const authService = require('../services/heThong/xacThuc.service');
 const { sendSuccess } = require('../utils/phanHoiHttp');
 
+// Cấu hình cookie chứa Refresh Token: httpOnly chống XSS, sameSite chống CSRF, thời hạn 7 ngày
 const COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',

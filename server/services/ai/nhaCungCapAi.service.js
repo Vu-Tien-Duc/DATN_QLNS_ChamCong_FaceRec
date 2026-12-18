@@ -1,5 +1,6 @@
-// Cổng gọi đa mô hình AI (AI Gateway): chỉ phụ trách xếp thứ tự nhà cung cấp và failover trên hợp đồng adapter chuẩn
+// Cổng điều phối đa mô hình AI (AI Gateway - Adapter Pattern): định tuyến tự động và chuyển đổi dự phòng (Failover).
 const dns = require('dns');
+// Ưu tiên phân giải DNS theo IPv4 trước để tránh lỗi timeout khi gọi API AI trên mạng không hỗ trợ IPv6
 if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder('ipv4first');
 }
@@ -35,6 +36,7 @@ const normalizePromptForRouting = (val = '') =>
 const MATH_OR_CODE_ROUTING_REGEX =
   /\b(code|lap trinh|javascript|typescript|react|node|python|sql|bug|thuat toan|toan|chung minh|phuong trinh|bat dang thuc|tich phan|dao ham|hinh vuong|tam giac|xac suat|logic|dirichlet|can bac|de thi toan)\b/;
 
+// Khởi tạo AI Gateway theo mẫu Adapter Pattern, cho phép đăng ký động nhiều nhà cung cấp LLM (Gemini, Groq, DeepSeek)
 const createAiGateway = ({
   adapters = createDefaultProviderAdapters(),
   env = null,
@@ -65,7 +67,7 @@ const createAiGateway = ({
   const getOfflineFallbackAdapter = () =>
     Array.from(registry.values()).find((adapter) => adapter.isOfflineFallback) || registry.get('offline_mock') || null;
 
-  // Tự động xếp thứ tự nhà cung cấp phù hợp với câu hỏi và chế độ hiện tại
+  // Định tuyến tự động (Auto-Routing): ưu tiên DeepSeek cho toán/code, Gemini cho đa phương thức và RAG
   const resolveAutoProviderOrder = ({
     prompt = '',
     mode = 'hr_work',
@@ -153,7 +155,7 @@ const createAiGateway = ({
     return Array.from(new Set([preferred, ...availableProviders, ...configuredIds].filter(Boolean)));
   };
 
-  // Điều phối gọi AI kèm failover tuần tự trên các adapter đã đăng ký
+  // Điều phối gọi LLM kèm Failover tuần tự (chặn failover nếu đã stream chunk) và fallback sang Offline Mock khi mất mạng
   const dispatchAIWithFailover = async ({
     prompt,
     systemInstruction = '',

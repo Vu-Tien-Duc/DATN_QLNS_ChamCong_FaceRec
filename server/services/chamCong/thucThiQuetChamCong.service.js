@@ -254,6 +254,7 @@ const executePunchPersistence = async ({
     const { finalStatus, earlyMinutes } = calculateCheckOutStatus(punchTime, khoiConfig, openLog.trang_thai);
     const diffMs = openLog.thoi_gian_vao ? punchTime.getTime() - new Date(openLog.thoi_gian_vao).getTime() : 0;
     const durationMins = Math.max(0, Math.round(diffMs / 60000));
+    // Quy đổi thời lượng làm việc thực tế sang số tiết giảng dạy theo quy tắc QUY_TAC_DIEM_DANH
     const soTietThucDay = await calculateActualTeachingPeriods(
       {
         lich_trinh_id: openLog.lich_trinh_id,
@@ -292,6 +293,7 @@ const executePunchPersistence = async ({
 
     try {
       attendanceRecord = await runInTransaction(async (transaction) => {
+        // Khóa bi quan (SELECT FOR UPDATE) bản ghi chấm công trong Transaction chống ghi đè đồng thời
         let targetAttendance = await NhatKyChamCong.findOne({
           where: {
             nguoi_dung_id,

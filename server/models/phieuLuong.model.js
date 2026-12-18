@@ -46,6 +46,7 @@ PhieuLuong.init(
     createdAt: 'tao_luc',
     updatedAt: 'cap_nhat_luc',
     indexes: [
+      // Khóa duy nhất tổng hợp đảm bảo mỗi nhân sự chỉ có đúng 1 phiếu lương trong mỗi kỳ tháng/năm
       { unique: true, name: 'UQ_phieu_luong_user_ky', fields: ['nguoi_dung_id', 'thang', 'nam'] },
       { fields: ['nam', 'thang', 'trang_thai'] },
     ],

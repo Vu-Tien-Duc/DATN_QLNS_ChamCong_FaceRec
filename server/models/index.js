@@ -26,7 +26,7 @@ const NhatKyKiemToan = require('./nhatKyKiemToan.model');
 const TaiLieuRag = require('./taiLieuRag.model');
 const PhanDoanTaiLieu = require('./phanDoanTaiLieu.model');
 
-// Thiết lập quan hệ khóa ngoại giữa các bảng (hạn chế CASCADE kép trên SQL Server)
+// Thiết lập quan hệ khóa ngoại (SQL Server cấm multiple cascade paths nên chỉ bật CASCADE cho bảng con trực tiếp)
 
 const noAction = { onDelete: 'NO ACTION', onUpdate: 'NO ACTION' };
 const cascade = { onDelete: 'CASCADE', onUpdate: 'NO ACTION' };

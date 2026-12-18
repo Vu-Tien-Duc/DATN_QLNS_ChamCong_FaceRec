@@ -11,6 +11,7 @@ const ATTENDANCE_METHOD_LABELS = {
   system_auto: 'Tự động hệ thống',
 };
 
+// Mã hóa ký tự đặc biệt HTML để chống lỗi chèn mã độc (HTML/XSS Injection) trong nội dung email
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')

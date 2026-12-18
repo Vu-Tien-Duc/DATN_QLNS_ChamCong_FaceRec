@@ -72,7 +72,7 @@ const createFaceServiceClient = (deps = {}) => {
     return 0.05;
   };
 
-  // Gọi HTTP request tới dịch vụ Python FastAPI Face Service kèm timeout và API key nội bộ
+  // Gọi HTTP tới Python FastAPI Face Service kèm x-internal-api-key và AbortSignal.timeout (504/503)
   const callFaceService = async ({ path, method = 'GET', body = null, headers = {}, timeoutMs = 20000 }) => {
     const apiKey = getApiKey();
     const mergedHeaders = {
@@ -260,7 +260,7 @@ const createFaceServiceClient = (deps = {}) => {
     return validateFaissStatsResponse(raw);
   };
 
-  // Tự đồng bộ vector từ SQL Server lên FAISS RAM khi Face Service vừa khởi động lại hoặc lệch số lượng
+  // Cơ chế tự phục hồi (Self-Healing): gom Promise chống gọi trùng và đồng bộ vector từ SQL Server lên FAISS RAM
   let inFlightWarmupPromise = null;
 
   const ensureRamCacheWarm = async (force = false) => {

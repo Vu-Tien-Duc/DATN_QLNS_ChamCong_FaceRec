@@ -25,6 +25,7 @@ const buildRagObjectKey = (userId, fileHash, originalname = 'tai_lieu') => {
   return `tai_lieu_rag/${String(userId)}/${fileHash.slice(0, 12)}-${uniquePart}-${safeBase}${ext}`;
 };
 
+// Dùng Gemini Multimodal OCR trích xuất văn bản dự phòng khi phát hiện tệp PDF dạng ảnh scan
 const extractTextFromScannedPdfWithGemini = async (buffer, { callGeminiFn = callGemini, env = process.env } = {}) => {
   if (!env?.GEMINI_API_KEY) return '';
   try {
@@ -73,6 +74,7 @@ const createDocumentIngestor = ({
   const ingestDocument = async ({ buffer, originalname, mimetype, tieu_de, pham_vi = 'toan_truong', currentUser }) => {
     const userId = assertCanIngestDocument(currentUser, checkManagePermission);
     const normalizedScope = pham_vi === 'ca_nhan' ? 'ca_nhan' : 'toan_truong';
+    // Chống nạp trùng tài liệu bằng mã băm SHA-256 của nội dung tệp
     const fileHash = crypto.createHash('sha256').update(buffer).digest('hex');
 
     const duplicateWhere =
@@ -115,6 +117,7 @@ const createDocumentIngestor = ({
       );
     }
 
+    // Phân đoạn văn bản (Chunking: 900 ký tự, overlap 150 ký tự) rồi nhúng vector hàng loạt bằng Gemini Embedding
     const chunksData = chunkText({
       text: extractedText,
       pages: parsed.pages,
@@ -181,6 +184,7 @@ const createDocumentIngestor = ({
         return doc;
       });
     } catch (dbErr) {
+      // Compensation: xóa tệp vừa tải lên MinIO nếu giao dịch lưu SQL Server thất bại để tránh rác lưu trữ
       await storage.deleteObject(uploadedObject.objectKey).catch(() => {});
       throw dbErr;
     }

@@ -68,7 +68,7 @@ router.get('/so-du', requireAnyPermission(PERMISSIONS.DON_TU_XEM_BAN_THAN, PERMI
 router.get('/giang-vien-day-thay', requireAnyPermission(PERMISSIONS.DON_TU_TAO, PERMISSIONS.DON_TU_XEM_BAN_THAN), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), getSubstituteLecturers);
 router.get('/:id', requireAnyPermission(PERMISSIONS.DON_TU_XEM_BAN_THAN, PERMISSIONS.DON_TU_XEM_DON_VI), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), getLeaveRequestById);
 
-// Hủy đơn (người tạo đơn hoặc admin/BGH)
+// Hủy đơn xin nghỉ (chỉ chính chủ người tạo đơn; tự động hoàn tác công nếu đơn đã duyệt trước ngày nghỉ)
 router.put('/:id/huy', requireAnyPermission(PERMISSIONS.DON_TU_HUY, PERMISSIONS.DON_TU_XEM_BAN_THAN), verifyRole(LEAVE_SELF_AND_LEADER_ROLES), cancelLeaveRequest);
 
 // Phê duyệt hoặc từ chối đơn nghỉ phép (Admin, Ban Giám Hiệu, TCCB, Lãnh đạo đơn vị hoặc Phó được ủy quyền)

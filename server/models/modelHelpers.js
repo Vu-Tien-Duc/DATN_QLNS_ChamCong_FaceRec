@@ -93,7 +93,7 @@ const trimmedString = (name, length, extra = {}) => ({
   },
 });
 
-// Cột văn bản mã hóa AES-256-GCM khi lưu và tự giải mã khi đọc
+// Cột mã hóa tại chỗ (Encryption at Rest): tự động mã hóa AES-256-GCM khi ghi và giải mã khi đọc qua Sequelize
 const encryptedJsonText = (name, fallback = null) => ({
   type: DataTypes.TEXT,
   allowNull: fallback === null,

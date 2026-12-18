@@ -18,10 +18,10 @@ const { UNIT_LEADER_ROLES } = require('../utils/vaiTro.utils');
 // Toàn bộ các thao tác người dùng đều yêu cầu đăng nhập
 router.use(verifyToken);
 
-// 1. Xem danh sách người dùng (Admin, BGH, TCCB và Trưởng khoa - Trưởng khoa tự động lọc theo khoa)
+// Xem danh sách nhân sự (Admin, BGH, TCCB, Đào tạo, Kế toán và lãnh đạo đơn vị theo phạm vi quản lý)
 router.get('/', verifyRole(['admin', 'bgh', 'tccb', 'dao_tao', 'ke_toan', ...UNIT_LEADER_ROLES]), getAllUsers);
 
-// 2. Thêm người dùng mới (Chỉ Admin / BGH / TCCB)
+// Thêm nhân sự mới và nhập hàng loạt từ Excel (chỉ Admin, BGH, TCCB)
 router.post('/', verifyRole(['admin', 'bgh', 'tccb']), createUser);
 
 // 2b. Thêm nhanh hàng loạt nhân sự từ Excel (Chỉ Admin / BGH / TCCB)
@@ -46,10 +46,10 @@ const allowSelfOrRoles = (allowedRoles = []) => {
   };
 };
 
-// 4. Xem chi tiết người dùng (Chính chủ, Admin, BGH, TCCB và Trưởng khoa của khoa đó)
+// Xem chi tiết hồ sơ nhân sự (chính chủ hoặc Admin, BGH, TCCB, lãnh đạo đơn vị)
 router.get('/:id', allowSelfOrRoles(['admin', 'bgh', 'tccb', ...UNIT_LEADER_ROLES]), getUserById);
 
-// 5. Cập nhật thông tin người dùng (Chính chủ, Admin, BGH, TCCB hoặc Trưởng khoa)
+// Cập nhật thông tin nhân sự (chính chủ hoặc Admin, BGH, TCCB, lãnh đạo đơn vị)
 router.put('/:id', allowSelfOrRoles(['admin', 'bgh', 'tccb', ...UNIT_LEADER_ROLES]), updateUser);
 
 // Vô hiệu hóa tài khoản (kich_hoat = false, chỉ Admin / BGH)

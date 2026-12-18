@@ -74,6 +74,7 @@ HoSoCanBo.init(
     createdAt: 'tao_luc',
     updatedAt: 'cap_nhat_luc',
     validate: {
+      // Ràng buộc nghiệp vụ ở tầng Model: ngày hết hạn hợp đồng phải sau ngày vào làm
       hanHopDongHopLe() {
         if (this.ngay_het_han_hop_dong && this.ngay_vao_lam
           && String(this.ngay_het_han_hop_dong) < String(this.ngay_vao_lam)) {

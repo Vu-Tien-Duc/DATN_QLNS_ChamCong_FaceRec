@@ -8,6 +8,7 @@ const {
 } = require('../controllers/cauHinhHeThong.controller');
 const { verifyToken, authorizeRoles } = require('../middlewares/xacThuc.middleware');
 
+// Toàn bộ nhóm cấu hình hệ thống yêu cầu đăng nhập và chỉ cho phép vai trò Admin
 router.use(verifyToken);
 router.use(authorizeRoles('admin'));
 

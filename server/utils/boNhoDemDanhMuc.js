@@ -1,4 +1,4 @@
-// Bộ đệm danh mục chuẩn hóa dùng chung (Redis + In-Memory fallback, chống stampede & race condition).
+// Bộ nhớ đệm danh mục theo mô hình Cache-Aside (Redis + fallback RAM), chống Cache Stampede và Race Condition.
 const { redisGetJson, redisSetJson, redisDel } = require('../config/redis');
 
 const CATALOG_CACHE_KEYS = Object.freeze({
@@ -9,6 +9,7 @@ const CATALOG_CACHE_KEYS = Object.freeze({
   DEPARTMENTS_EDGES: 'catalog:departments:edges',
 });
 
+// Lưu Promise đang truy vấn để gom request trùng (In-Flight Dedup) và phiên bản key chống ghi đè dữ liệu cũ
 const catalogInFlight = new Map();
 const catalogKeyVersions = new Map();
 
@@ -18,7 +19,7 @@ const bumpKeyVersion = (key) => {
   catalogKeyVersions.set(key, getKeyVersion(key) + 1);
 };
 
-// Đọc từ cache danh mục; nếu miss thì nạp 1 lần duy nhất (in-flight dedup) và lưu lại với TTL
+// Đọc cache theo mô hình Cache-Aside: nếu Cache Miss thì chỉ 1 truy vấn chạy (chống Cache Stampede) rồi lưu TTL
 const getOrSetCatalogCache = async (key, ttlSeconds, loaderFn, options = {}) => {
   const isCacheEnabled = Boolean(options.forceEnable) || process.env.NODE_ENV !== 'test';
   if (!isCacheEnabled) {
@@ -30,11 +31,13 @@ const getOrSetCatalogCache = async (key, ttlSeconds, loaderFn, options = {}) => 
     return cached;
   }
 
+  // Chống Cache Stampede (Thundering Herd): nếu đã có request khác đang nạp key này thì dùng chung Promise
   const existingInFlight = catalogInFlight.get(key);
   if (existingInFlight) {
     return existingInFlight;
   }
 
+  // Ghi nhận phiên bản key trước khi truy vấn DB; chỉ ghi vào cache nếu chưa bị invalidate trong lúc đang nạp
   const startVersion = getKeyVersion(key);
   const loadPromise = (async () => {
     try {
@@ -54,7 +57,7 @@ const getOrSetCatalogCache = async (key, ttlSeconds, loaderFn, options = {}) => 
   return loadPromise;
 };
 
-// Xóa ngay một hoặc nhiều khóa cache danh mục khỏi Redis và bộ nhớ tạm
+// Hủy cache (Cache Invalidation): tăng phiên bản key chống ghi ngược dữ liệu cũ rồi xóa khóa trên Redis
 const invalidateCatalogKeys = async (...keys) => {
   const flatKeys = keys.flat().filter((k) => typeof k === 'string' && k.length > 0);
   if (!flatKeys.length) return;
@@ -64,7 +67,7 @@ const invalidateCatalogKeys = async (...keys) => {
   await Promise.all(flatKeys.map((key) => redisDel(key)));
 };
 
-// Xóa cache danh mục phòng ban (tùy chọn giữ lại EDGES khi chỉ thay đổi số đếm nhân sự/môn học)
+// Xóa cache danh mục phòng ban (tùy chọn giữ lại EDGES khi cấu trúc cây cha-con không thay đổi)
 const invalidateDepartmentCatalogCache = async ({ includeEdges = true } = {}) => {
   const keys = [CATALOG_CACHE_KEYS.DEPARTMENTS_TREE, CATALOG_CACHE_KEYS.DEPARTMENTS_FLAT];
   if (includeEdges) {
@@ -73,7 +76,7 @@ const invalidateDepartmentCatalogCache = async ({ includeEdges = true } = {}) =>
   await invalidateCatalogKeys(keys);
 };
 
-// Duyệt BFS trên RAM từ danh sách cạnh (id, don_vi_cha_id) để mở rộng toàn bộ đơn vị con cháu (chống vòng lặp)
+// Duyệt cây đơn vị theo chiều rộng (BFS) trên RAM từ danh sách cạnh cha-con kèm tập visited chống vòng lặp
 const expandDepartmentIdsFromEdges = (rootDeptIds, edges) => {
   const normalizedRoots = (Array.isArray(rootDeptIds) ? rootDeptIds : [rootDeptIds])
     .filter((id) => id !== null && id !== undefined && String(id).trim() !== '')
@@ -117,7 +120,7 @@ const expandDepartmentIdsFromEdges = (rootDeptIds, edges) => {
   return result;
 };
 
-// Lấy danh sách cạnh phòng ban từ cache và mở rộng cây đơn vị con cháu không cần query vòng lặp DB
+// Nạp danh sách cạnh phòng ban từ cache (TTL 180 giây) rồi mở rộng toàn bộ đơn vị con cháu bằng BFS
 const expandDepartmentIdsFromCache = async (rootDeptIds, options = {}) => {
   const normalizedRoots = (Array.isArray(rootDeptIds) ? rootDeptIds : [rootDeptIds])
     .filter((id) => id !== null && id !== undefined && String(id).trim() !== '')

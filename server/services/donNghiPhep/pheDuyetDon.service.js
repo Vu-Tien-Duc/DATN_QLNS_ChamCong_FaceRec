@@ -1,4 +1,4 @@
-// Phê duyệt, từ chối và hủy đơn nghỉ phép đa cấp (Khoa -> BGH), chặn tự duyệt và đồng bộ/hoàn tác bảng công nguyên tử.
+// Nghiệp vụ duyệt, từ chối và hủy đơn 2 cấp (Khoa -> BGH) kết hợp Distributed Lock, Optimistic Locking và Transaction ACID.
 const {
   DonNghiPhep,
   LichSuDuyetDon,
@@ -37,7 +37,7 @@ const {
 const OPTIMISTIC_CONFLICT_MSG =
   'Xung đột phiên bản (Optimistic Locking): Đơn từ đã được chỉnh sửa hoặc xử lý bởi phiên làm việc khác. Vui lòng tải lại trang.';
 
-// Khóa bản ghi đơn trong transaction để đảm bảo chuyển trạng thái nguyên tử
+// Khóa bi quan (Pessimistic Lock - SELECT FOR UPDATE) kết hợp kiểm tra Optimistic Lock trong Transaction ACID
 const lockLeaveRequestForTransition = async (id, currentStatus, expectedVersion, transaction) => {
   const lockedRequest = await DonNghiPhep.findByPk(id, {
     lock: transaction.LOCK.UPDATE,
@@ -50,7 +50,7 @@ const lockLeaveRequestForTransition = async (id, currentStatus, expectedVersion,
   return lockedRequest;
 };
 
-// Nạp đơn, kiểm tra UUID, phiên bản, trạng thái đang chờ và thẩm quyền duyệt
+// Nạp đơn, kiểm tra UUID, khóa lạc quan (Optimistic Lock), trạng thái chờ và thẩm quyền RBAC của người duyệt
 const loadAndValidatePendingForApprover = async ({ id, expectedVersion, currentUser }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);
@@ -79,7 +79,7 @@ const loadAndValidatePendingForApprover = async ({ id, expectedVersion, currentU
   return { request, currentStatus, isBghOrHrActor, currentLevel, approvalLevelLabel };
 };
 
-// Ghi nhật ký kiểm toán sau khi SQL đã commit (không làm lỗi response chính)
+// Ghi nhật ký kiểm toán (Audit Log) bất đồng bộ sau khi SQL đã commit để không ảnh hưởng luồng phản hồi chính
 const recordLeaveAudit = ({ nguoi_thuc_hien_id, hanh_dong, doi_tuong_id, loai_doi_tuong = 'don_nghi_phep', dia_chi_ip, chi_tiet }) => {
   NhatKyKiemToan.create({
     nguoi_thuc_hien_id,
@@ -92,7 +92,7 @@ const recordLeaveAudit = ({ nguoi_thuc_hien_id, hanh_dong, doi_tuong_id, loai_do
   }).catch((err) => console.error('[AuditLog Error]:', err.message));
 };
 
-// Gửi email thông báo duyệt/từ chối đơn sau khi SQL đã commit
+// Gửi email SMTP thông báo kết quả duyệt/từ chối đơn bất đồng bộ sau khi giao dịch SQL đã commit
 const notifyApplicantLeaveEmail = async ({ updatedRequest, request, type, note }) => {
   const applicant =
     updatedRequest?.nguoi_dung?.email
@@ -121,18 +121,19 @@ const notifyApplicantLeaveEmail = async ({ updatedRequest, request, type, note }
   }).catch((mailError) => console.error('Gửi email từ chối đơn thất bại:', mailError.message));
 };
 
-// Phê duyệt đơn theo phân cấp Khoa -> BGH và đồng bộ công / lịch nguyên tử khi duyệt cuối
+// Phê duyệt đơn 2 cấp (Khoa -> BGH) trong Distributed Lock + Transaction ACID và đồng bộ bảng công/lịch dạy khi duyệt cuối
 const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, so_tiet_xac_nhan, currentUser, dia_chi_ip }) => {
   const { request, currentStatus, isBghOrHrActor, currentLevel, approvalLevelLabel } =
     await loadAndValidatePendingForApprover({ id, expectedVersion, currentUser });
 
   const cleanNote = typeof ghi_chu_duyet === 'string' ? ghi_chu_duyet.trim() : '';
   const currentUserId = currentUser.id;
+  // Quy tắc duyệt 2 cấp: đơn nghỉ trên 3 ngày bắt buộc qua Cấp 1 (Khoa) rồi chuyển tiếp lên Cấp 2 (BGH)
   const requiredLevels = Number(request.so_ngay ?? 1) > 3 ? 2 : 1;
   const isFinalApproval = isBghOrHrActor || currentLevel >= requiredLevels;
   const nextStatus = isFinalApproval ? 'approved' : 'pending_bgh';
 
-  // Kiểm tra xung đột lịch dạy bù / đổi ca TRƯỚC khi mở transaction (tránh self-deadlock khóa bảng don_nghi_phep trên SQL Server)
+  // Kiểm tra xung đột lịch dạy bù/đổi ca trước khi mở Transaction để tránh deadlock khóa bảng trên SQL Server
   if (isFinalApproval && ['day_bu', 'doi_ca'].includes(request.loai_don) && request.lich_trinh_id) {
     const targetSchedule = await LichTrinh.findByPk(request.lich_trinh_id);
     if (targetSchedule) {
@@ -149,6 +150,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
   const updatedRequest = await withDistributedLock(`leave_user_${request.nguoi_dung_id}`, 15, () =>
     runInTransaction(async (transaction) => {
     const lockedRequest = await lockLeaveRequestForTransition(request.id, currentStatus, expectedVersion, transaction);
+    // Kiểm tra lại quỹ phép năm bên trong khóa phân tán + Transaction để chống duyệt song song vượt hạn mức
     await assertSufficientAnnualLeaveQuota(lockedRequest, transaction);
 
     const [affectedCount] = await DonNghiPhep.update(
@@ -218,7 +220,7 @@ const approveLeaveRequestDomain = async ({ id, ghi_chu_duyet, expectedVersion, s
   return formatAndEmitLeaveUpdate(updatedRequest, request.nguoi_dung_id);
 };
 
-// Từ chối đơn xin phép và lưu lý do vào lịch sử duyệt
+// Từ chối đơn xin phép trong Distributed Lock + Transaction ACID và lưu lịch sử duyệt kèm lý do bắt buộc
 const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, currentUser, dia_chi_ip }) => {
   if (!ly_do_tu_choi || typeof ly_do_tu_choi !== 'string' || !ly_do_tu_choi.trim()) {
     throw new ServiceError('Lý do từ chối (ly_do_tu_choi) là chuỗi bắt buộc khi từ chối đơn.', 400);
@@ -277,7 +279,7 @@ const rejectLeaveRequestDomain = async ({ id, ly_do_tu_choi, expectedVersion, cu
   return formatAndEmitLeaveUpdate(updatedRequest, request.nguoi_dung_id);
 };
 
-// Hủy đơn (chỉ chính chủ) và hoàn tác bản ghi chấm công + ngoại lệ lịch trình trong cùng transaction
+// Hủy đơn (chỉ chính chủ) và hoàn tác bản ghi chấm công cùng ngoại lệ lịch trình trong 1 Transaction ACID
 const cancelLeaveRequestDomain = async ({ id, expectedVersion, currentUser, dia_chi_ip }) => {
   if (!id || !isValidUuid(String(id))) {
     throw new ServiceError('Mã đơn (id) không hợp lệ.', 400);

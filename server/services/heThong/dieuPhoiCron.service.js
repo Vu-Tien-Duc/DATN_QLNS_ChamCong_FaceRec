@@ -151,6 +151,7 @@ const createCronOrchestrator = (deps = {}) => {
     );
   };
 
+  // Đăng ký 3 lịch nền kèm Distributed Lock: quét khởi động (60s), quét mỗi 5 phút và chốt ngày 23:59 (UTC+7)
   const initCronJobs = () => {
     if (!cronLib) {
       logger.warn('[Cron Service] Bỏ qua initCronJobs vì node-cron không khả dụng.');

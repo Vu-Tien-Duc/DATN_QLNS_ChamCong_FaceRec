@@ -110,6 +110,7 @@ const generateMonthlyPayroll = async ({ thang, nam, don_vi_id, nguoi_dung_id, cu
             transaction,
           });
 
+          // Idempotent Upsert: nếu phiếu lương nháp đã tồn tại thì cập nhật và thay mới phụ cấp/giảm trừ để tránh nhân đôi
           if (payroll) {
             await payroll.update(payrollFields, { transaction });
             await PhuCapLuong.destroy({ where: { phieu_luong_id: payroll.id }, transaction });

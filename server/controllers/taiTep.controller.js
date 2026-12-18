@@ -15,6 +15,7 @@ const uploadSingleFile = async (req, res, next) => {
     if (!file.buffer || file.buffer.length === 0) {
       return sendError(res, 'Nội dung tệp rỗng hoặc không đọc được.', null, 400);
     }
+    // Xác thực chữ ký nhị phân (Magic Bytes) để chặn tệp giả mạo phần mở rộng
     if (!validateFileMagicBytes(file.buffer, file.mimetype)) {
       return sendError(
         res,
@@ -97,9 +98,11 @@ const downloadFile = async (req, res, next) => {
       return sendError(res, 'Tên file không hợp lệ.', null, 400);
     }
 
+    // Chuẩn hóa tên tệp bằng path.basename để chống lỗ hổng Path Traversal
     const safeFilename = path.basename(rawFilename);
     const policy = await taiTepService.resolveDownloadPolicy(safeFilename);
 
+    // Tệp công khai được stream trực tiếp; tệp nội bộ/nhạy cảm bắt buộc xác thực JWT và kiểm tra quyền
     if (policy.access === 'public') {
       return streamStoredFile(res, policy.objectKey, true);
     }

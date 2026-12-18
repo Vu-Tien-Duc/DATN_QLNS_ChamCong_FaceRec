@@ -45,7 +45,7 @@ const processScanQRCode = async ({
     throw new ServiceError('Mã qrToken là bắt buộc.', 400);
   }
 
-  // 1. Xác minh tính hợp lệ và thời hạn của Dynamic QR Token
+  // Xác minh chữ ký HMAC-SHA256 và thời hạn hiệu lực của mã QR động
   const verifyResult = verifyDynamicQRCode(qrToken);
   if (!verifyResult.valid) {
     throw new ServiceError(verifyResult.message || 'Mã QR không hợp lệ hoặc đã hết hạn.', 400);
@@ -89,7 +89,7 @@ const processScanQRCode = async ({
   const now = new Date();
   const { dateStr } = getVietnamDayRange(now);
 
-  // 2. Tra cứu bản ghi chấm công đang mở (hỗ trợ cả ca qua đêm, loại trừ bản ghi đã bị đánh dấu thiếu check-out)
+  // Tra cứu bản ghi chấm công đang mở trong ngày (loại trừ bản ghi đã đánh dấu thiếu check-out)
   const attendance = await NhatKyChamCong.findOne({
     where: {
       nguoi_dung_id,
@@ -135,7 +135,7 @@ const processScanQRCode = async ({
     }
   }
 
-  // 3. Kiểm tra GPS chống gian lận quét QR từ xa (bỏ qua nếu lịch trực tuyến)
+  // Kiểm tra hàng rào địa lý GPS Geofence chống quét QR từ xa (bỏ qua nếu là lịch dạy trực tuyến)
   const isCheckOutAction = !isCheckInAction;
   let isFraud = false;
   let fraudReason = null;
